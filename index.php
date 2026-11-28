@@ -4,7 +4,7 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/ai.php';
 require_once __DIR__ . '/includes/objednavky.php';
 require_once __DIR__ . '/includes/mcp.php'; // AI asistent cez MCP (verzia 2.6), vstup pre asistenta je mcp.php
-require_once __DIR__ . '/includes/asistent.php'; // hlasový asistent priamo v appke (verzia 2.7)
+require_once __DIR__ . '/includes/asistent.php'; // AI asistent priamo v appke (verzia 2.7)
 require_once __DIR__ . '/includes/vyziva.php'; // výživové hodnoty (verzia 3.0)
 // ?recept=ID (odkaz z upozornenia) otvorí náhľad daného receptu. Ak treba najprv
 // prihlásenie, číslo receptu sa prenesie cez login.php a vráti späť sem.
@@ -197,7 +197,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $result = ai_rozpoznaj($pdo, $userId, $_FILES['fotka'] ?? null, is_admin());
             break;
 
-        /* ---------------- Hlasový asistent v appke (includes/asistent.php, verzia 2.7) ---------------- */
+        /* ---------------- AI asistent v appke (includes/asistent.php, verzia 2.7) ---------------- */
         case 'asistent':
             // Odpoveď AI môže trvať aj desiatky sekúnd — session uvoľníme, aby appka medzitým nečakala.
             session_write_close();
@@ -206,8 +206,8 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $otazka = (string) ($_POST['text'] ?? '');
             $prepis = null;
             $asistentPripojenie = [
-                'id' => 0, 'nazov' => 'Hlasový asistent', 'user_id' => $userId, 'meno' => $menoAsistent, 'role' => $user['role'] ?? 'user',
-                'poznamka' => 'Pridané cez hlasového asistenta', 'cez' => 'hlasového asistenta',
+                'id' => 0, 'nazov' => 'AI asistent', 'user_id' => $userId, 'meno' => $menoAsistent, 'role' => $user['role'] ?? 'user',
+                'poznamka' => 'Pridané cez AI asistenta', 'cez' => 'AI asistenta',
             ];
             // 3.1: fotka do nákupu (po nástroji odfot_na_nakup telefón pošle fotku namiesto otázky)
             if (!empty($_FILES['fotka']['name']) && ($_POST['ucel'] ?? '') === 'nakup') {
@@ -410,7 +410,7 @@ $aiEnabled = ai_dostupne() && $currentUserId !== null;
 $aiZostava = $aiEnabled ? ai_zostava($pdo, $currentUserId) : null;
 // AI asistent (Claude…) cez MCP, verzia 2.6: bez sql/migracia-2.6.sql sa v nastaveniach neukáže.
 $aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null;
-// Hlasový asistent v appke (verzia 2.7): zapnutý s rovnakým kľúčom k AI ako recept z fotky, databázu netreba.
+// AI asistent v appke (verzia 2.7): zapnutý s rovnakým kľúčom k AI ako recept z fotky, databázu netreba.
 $asistentEnabled = $aiEnabled;
 // Oslovenie v mobilnej hlavičke: krstné meno (prvé slovo celého mena), inak prihlasovacie meno.
 $menoOslovenie = trim((string) ($user['full_name'] ?? ''));
@@ -481,7 +481,7 @@ header('X-Recepty-Offline: 1');
     </button>
     <?php if ($asistentEnabled): ?>
     <button type="button" class="btn app-bocna-asistent" onclick="openAsistent()" data-vyzaduje-siet>
-        <i class="bi bi-mic-fill" aria-hidden="true"></i>Hlasový asistent
+        <i class="bi bi-mic-fill" aria-hidden="true"></i>AI asistent
     </button>
     <?php endif; ?>
     <!-- Recepty a Objednané jedlo sú dve stránky v hlavnom obsahu, prepína ich script.js (data-stranka) -->
@@ -607,9 +607,9 @@ header('X-Recepty-Offline: 1');
             <input type="text" id="recipeSearch" class="form-control border-secondary-subtle py-2 <?= $asistentEnabled ? '' : 'rounded-end-pill ' ?>pe-3"
                    placeholder="Hľadaj podľa názvu alebo surovín..." aria-label="Hľadať recept" enterkeyhint="search">
             <?php if ($asistentEnabled): ?>
-            <!-- Mikrofón v hľadaní otvorí hlasového asistenta (verzia 2.7) -->
+            <!-- Mikrofón v hľadaní otvorí AI asistenta (verzia 2.7) -->
             <button type="button" class="btn recepty-mikrofon rounded-end-pill" onclick="openAsistent()"
-                    aria-label="Hlasový asistent" title="Hlasový asistent" data-vyzaduje-siet>
+                    aria-label="AI asistent" title="AI asistent" data-vyzaduje-siet>
                 <i class="bi bi-mic-fill" aria-hidden="true"></i>
             </button>
             <?php endif; ?>
@@ -1573,7 +1573,7 @@ header('X-Recepty-Offline: 1');
                     <?php if ($asistentEnabled): ?>
                     <button type="button" class="viac-riadok" onclick="openAsistent()" data-vyzaduje-siet>
                         <i class="bi bi-mic-fill viac-ikona" aria-hidden="true"></i>
-                        <span class="viac-text">Hlasový asistent<small>Povedz, čo potrebuješ</small></span>
+                        <span class="viac-text">AI asistent<small>Povedz, čo potrebuješ</small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
@@ -1600,7 +1600,7 @@ header('X-Recepty-Offline: 1');
     </div>
 </div>
 <?php if ($asistentEnabled): ?>
-<!-- ================= MODAL: Hlasový asistent (verzia 2.7) =================
+<!-- ================= MODAL: AI asistent (verzia 2.7) =================
      Mikrofón → rozpoznanie reči v prehliadači (inak diktovanie z klávesnice) →
      akcia 'asistent' (includes/asistent.php) → odpoveď prečíta telefón po slovensky.
      Ovláda script.js (openAsistent). -->
@@ -1609,7 +1609,7 @@ header('X-Recepty-Offline: 1');
     <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-md-down">
         <div class="modal-content asistent">
             <div class="modal-header">
-                <h5 class="modal-title" id="asistentTitle"><i class="bi bi-mic-fill me-2 text-warning" aria-hidden="true"></i>Hlasový asistent</h5>
+                <h5 class="modal-title" id="asistentTitle"><i class="bi bi-mic-fill me-2 text-warning" aria-hidden="true"></i>AI asistent</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body asistent-rozhovor" id="asistentRozhovor" aria-live="polite">

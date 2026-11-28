@@ -12,7 +12,7 @@
  *   bez-migracie  databáza je z predchádzajúcej verzie; základné veci (recepty, varenie,
  *                 hodnotenie, história) musia fungovať, nové funkcie len nesmú spadnúť
  *   asistent      appka beží s kľúčmi k falošnej AI (testy/falosna-ai.php); po prihlásení
- *                 sa overí len hlasový asistent (verzia 2.7). Premenná TEST_ASISTENT_SLUZBA
+ *                 sa overí len AI asistent (verzia 2.7). Premenná TEST_ASISTENT_SLUZBA
  *                 = ktorá služba má odpovedať (Gemini, Claude, OpenAI, Mistral, Groq), TEST_ASISTENT_ZALOHA=1
  *                 overí prepnutie na ďalšiu službu, keď prvá zlyhá.
  *
@@ -302,12 +302,12 @@ over($csrf !== null, 'Hlavná stránka obsahuje bezpečnostný token (CSRF)');
 $csrf = (string) $csrf;
 
 /* ---------------------------------------------------------------------- */
-/* 1a. Hlasový asistent (verzia 2.7) — len v režime „asistent", s falošnou   */
+/* 1a. AI asistent (verzia 2.7) — len v režime „asistent", s falošnou   */
 /*     AI službou. Overí celý rozhovor aj s nástrojmi appky a končí.        */
 /* ---------------------------------------------------------------------- */
 if ($rezim === 'asistent') {
     $sluzba = getenv('TEST_ASISTENT_SLUZBA') ?: 'Gemini';
-    echo "\nHlasový asistent ($sluzba)\n";
+    echo "\nAI asistent ($sluzba)\n";
     $stranka = $p->get('index.php')->telo;
     over(str_contains($stranka, 'id="asistentModal"') && substr_count($stranka, 'onclick="openAsistent()"') >= 3,
         'S kľúčom k AI je asistent v appke (okno, bočná ponuka, hlavička, Viac)');
@@ -342,8 +342,8 @@ if ($rezim === 'asistent') {
     over(($recept['name'] ?? '') === $nazov && count($recept['suroviny'] ?? []) === 3, 'Recept od asistenta je v appke aj so surovinami',
         json_encode($recept, JSON_UNESCAPED_UNICODE));
     $o = akcia($p, $csrf, 'get_logs', ['recipe_id' => $receptId]);
-    over(in_array('Pridané cez hlasového asistenta', array_column($o->json()['logs'] ?? [], 'note'), true),
-        'V histórii je, že recept pridal hlasový asistent', $o->popis());
+    over(in_array('Pridané cez AI asistenta', array_column($o->json()['logs'] ?? [], 'note'), true),
+        'V histórii je, že recept pridal AI asistent', $o->popis());
     // 3.0: po uložení receptu AI odhadne výživové hodnoty jeho surovín (falošná AI: 200 kcal / 100 g, 1 ks = 50 g).
     // Múka 300 g + Vajcia 4 ks (200 g) + Kakao 2 PL (30 g) = 530 g → 1060 kcal / 8 porcií = 133 kcal
     $vyziva = recepty_zo_stranky($p->get('index.php')->telo)[$receptId]['vyziva'] ?? null;

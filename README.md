@@ -16,7 +16,7 @@ Videá, ako sa pridáva recept (z fotky cez AI aj ručne), a ďalšie ukážky z
 
 - **Recepty** s kategóriou, časom prípravy, porciami, postupom a **galériou fotiek** (každé varenie môže mať vlastnú fotku s dátumom).
 - **Suroviny z číselníka.** Vyhľadávanie ignoruje veľké písmená a diakritiku, pri preklepe appka ponúkne „Nemysleli ste Paradajky?“.
-- **Hľadanie receptov po slovensky.** Nezáleží na páde ani na diakritike: „kuraciu cigánsku“ nájde „Kuracia cigánska“, „gulášu“ nájde „Hovädzí guláš“. Keď nič nesedí presne, appka skúsi podobné názvy („rezne“ → „Vyprážaný rezeň“). Platí v hľadaní aj pre hlasového asistenta.
+- **Hľadanie receptov po slovensky.** Nezáleží na páde ani na diakritike: „kuraciu cigánsku“ nájde „Kuracia cigánska“, „gulášu“ nájde „Hovädzí guláš“. Keď nič nesedí presne, appka skúsi podobné názvy („rezne“ → „Vyprážaný rezeň“). Platí v hľadaní aj pre AI asistenta.
 - **Výživové hodnoty na porciu** (kcal, bielkoviny, sacharidy, tuky, cukry, nasýtené tuky, vláknina, soľ) ako všeobecný odhad zo surovín. Hodnoty surovín doplní AI samo, admin ich môže opraviť. Pozri [Výživové hodnoty](#výživové-hodnoty).
 - **Prepočet porcií** s prevodom jednotiek (2000 g → 2 kg, 0,5 PL → 1½ ČL).
 - **Spoločný nákupný zoznam.** Zlúči suroviny z viacerých receptov, dá sa odškrtávať a poslať do Google Keep. Zmeny od ostatných sa ukážu do pár sekúnd a keď niekto niečo pridá, ostatným príde upozornenie.
@@ -26,8 +26,8 @@ Videá, ako sa pridáva recept (z fotky cez AI aj ručne), a ďalšie ukážky z
 - **Prihlásenie** heslom alebo odtlačkom prsta či Face ID, s možnosťou zostať prihlásený 90 dní.
 - **Recepty bez internetu** (len na čítanie).
 - **Recept z fotky.** AI (Gemini, Claude alebo OpenAI) z fotky jedla alebo kuchárky navrhne celý recept, ty ho skontroluješ a uložíš. Nepovinné.
-- **Hlasový asistent v appke.** Ťukneš na mikrofón (vo vyhľadávaní, na PC v bočnej ponuke) a povieš, čo potrebuješ: „čo treba kúpiť?", „kedy sme naposledy robili guláš?", „navrhni recept na bábovku a ulož ho", „v guláši daj tri cibule". Odpoveď prečíta telefón svojím slovenským hlasom. Používa ten istý kľúč k AI ako recept z fotky, nikto si nemusí zakladať žiadny účet. Pozri [Hlasový asistent](#hlasový-asistent).
-- **Kuchárky v PDF.** Admin nahrá kuchárky v PDF (v Správe alebo cez FTP do priečinka `kucharky/`), appka z nich vytiahne text a hlasový asistent aj Claude v nich hľadajú, čo by sa dalo uvariť, aj s názvom knihy a stranou. Pozri [Kuchárky v PDF](#kuchárky-v-pdf).
+- **AI asistent v appke.** Ťukneš na mikrofón (vo vyhľadávaní, na PC v bočnej ponuke) a povieš, čo potrebuješ: „čo treba kúpiť?", „kedy sme naposledy robili guláš?", „navrhni recept na bábovku a ulož ho", „v guláši daj tri cibule". Odpoveď prečíta telefón svojím slovenským hlasom. Používa ten istý kľúč k AI ako recept z fotky, nikto si nemusí zakladať žiadny účet. Pozri [AI asistent](#ai-asistent).
+- **Kuchárky v PDF.** Admin nahrá kuchárky v PDF (v Správe alebo cez FTP do priečinka `kucharky/`), appka z nich vytiahne text a AI asistent aj Claude v nich hľadajú, čo by sa dalo uvariť, aj s názvom knihy a stranou. Pozri [Kuchárky v PDF](#kuchárky-v-pdf).
 - **AI asistent (Claude).** Appka sa dá pripojiť k asistentovi Claude. Potom mu stačí napísať alebo povedať, nech recept nájde a uloží do appky, zapíše varenie alebo pridá suroviny do nákupu. Každý si v nastaveniach vytvorí vlastnú adresu a všetko sa zapisuje pod jeho menom. Nepovinné, pozri [AI asistent](#ai-asistent-claude).
 - **Rozloženie pre telefón** (spodná lišta Recepty, Objednané, Pridať, Nákup, Viac, formulár v troch krokoch) a **pre PC** (bočná ponuka), svetlý a tmavý vzhľad. Rýchle dvojité ťuknutie stránku na telefóne nepriblíži, zväčšiť sa dá dvoma prstami.
 - **Správa** používateľov, kategórií a surovín pre admina, v rovnakom vzhľade ako zvyšok appky (na PC bočná ponuka, na telefóne spodná lišta).
@@ -95,7 +95,7 @@ Prvé spustenie trvá pár minút (stiahne sa PHP 8.4 s Apache, MariaDB 10.11 a 
 - **Kód sa nekopíruje.** Priečinok projektu je pripojený do kontajnera, zmena v súbore je vidno po obnovení stránky. Pri CSS a JS si prehliadač drží starú verziu v cache service workera, kým sa nezvýši `CACHE_NAME` (alebo v nástrojoch prehliadača zaškrtni *Update on reload*).
 - **Nová verzia z GitHubu:** po `git pull` stačí `docker compose up --build`. Pri štarte sa vždy spustí `sql/instalacia.sql` aj všetky migrácie (dajú sa spúšťať opakovane), takže lokálna databáza sa doplní sama, a keď sa zmení `composer.lock`, knižnice sa stiahnu znova.
 - **Nastavenie** je v `docker-compose.yml` (databáza, `APP_HOST=localhost`, lokálne kľúče na upozornenia, `APP_DEBUG=1`). Heslá v ňom platia len pre tento počítač. Port `8080` sa dá zmeniť premennou `RECEPTY_PORT`.
-- **AI** (recept z fotky, hlasový asistent): skopíruj `docker/.env.example` ako `docker/.env` a doplň kľúč. Ak máš v projekte aj `includes/.env`, appka si z neho vezme to, čo Docker nenastavuje (napr. AI kľúče), databázu a adresu však vždy prepíše Docker.
+- **AI** (recept z fotky, AI asistent): skopíruj `docker/.env.example` ako `docker/.env` a doplň kľúč. Ak máš v projekte aj `includes/.env`, appka si z neho vezme to, čo Docker nenastavuje (napr. AI kľúče), databázu a adresu však vždy prepíše Docker.
 - **Fotky a kuchárky** sa ukladajú do `uploads/` a `kucharky/` v projekte, rovnako ako na serveri (na GitHub nejdú).
 - Appka je dostupná len z tohto počítača (`127.0.0.1`). Biometria na `http://localhost` nefunguje, potrebuje HTTPS, všetko ostatné áno.
 - **Claude Code:** v `.claude/launch.json` je nastavenie náhľadu — Claude Code spustí `docker compose up` a appku ukáže na porte 8080.
@@ -126,7 +126,7 @@ Potom v **Nginx Proxy Manager** pridaj Proxy Host `recepty.home` → IP servera,
 - Fotky, kuchárky a databáza sú v `RECEPTY_DATA` (predvolene `/data/recepty-test`), mimo priečinka s kódom. Priečinok `/opt/recepty-test` spravuje aktualizátor — ručné zmeny v ňom pri ďalšej verzii zmiznú.
 - Keď `docker compose up` hlási `Pool overlaps with other one`, rozsah siete `RECEPTY_SIET` už používa iný stack. Obsadené rozsahy vypíše `sudo docker network inspect $(sudo docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'`, v `.env` daj voľný a spusti `sudo docker compose up -d`.
 - Na inú vetvu sa dá prepnúť v `.env` (`RECEPTY_VETVA`) a `sudo docker compose up -d`.
-- Appka beží cez obyčajné `http://`, takže na telefóne nejde pridať na plochu, upozornenia ani biometria. Všetko ostatné (aj hlasový asistent s písaním) sa dá vyskúšať.
+- Appka beží cez obyčajné `http://`, takže na telefóne nejde pridať na plochu, upozornenia ani biometria. Všetko ostatné (aj AI asistent s písaním) sa dá vyskúšať.
 - Aktualizátor má prístup k Dockeru na serveri (`docker.sock`, rovnako ako Portainer) a spúšťa kód z vetvy `test`. Do repozitára môžeš nahrávať len ty, takže beží len tvoj kód.
 - Na skúšku so skutočnými receptami: exportuj databázu v phpMyAdmin na hostingu a na serveri ju nahraj príkazom `sudo docker compose exec -T db mariadb -u recepty -pHESLO_Z_ENV recepty < zaloha.sql`.
 
@@ -152,11 +152,11 @@ Vzor je v `includes/.env.example`. Súbor obsahuje heslá, preto nepatrí na Git
 | `VAPID_SUBJECT` | Kontakt na správcu v tvare `mailto:meno@domena.sk`. |
 | `CRON_KEY` | Tajný kľúč pre `cron.php`, aspoň 16 znakov. Prázdny = cron vypnutý. |
 | `APP_DEBUG` | `1` zobrazí presnú chybu na obrazovke. V prevádzke nechaj `0`. |
-| `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY` | Kľúče k AI (recept z fotky, hlasový asistent, výživa). Stačí jeden, bez kľúča sú tieto funkcie vypnuté. Gemini a Groq majú bezplatnú verziu, pozri [AI zadarmo](#ai-zadarmo-gemini--groq). Groq fotky nevie. |
+| `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY` | Kľúče k AI (recept z fotky, AI asistent, výživa). Stačí jeden, bez kľúča sú tieto funkcie vypnuté. Gemini a Groq majú bezplatnú verziu, pozri [AI zadarmo](#ai-zadarmo-gemini--groq). Groq fotky nevie. |
 | `AI_PORADIE` | V akom poradí služby skúšať, predvolene `gemini,groq,claude,openai,mistral`. Keď prvá zlyhá (minutý limit, výpadok), skúsi sa ďalšia. |
 | `AI_DENNY_LIMIT` | Koľko fotiek môže jeden používateľ poslať za deň, predvolene `20` (`0` = bez limitu). |
-| `AI_ASISTENT_MODEL_GEMINI`, `…_CLAUDE`, `…_OPENAI`, `…_MISTRAL`, `…_GROQ` | Iný model len pre hlasového asistenta (napr. rýchlejší `gemini-flash-lite-latest`). Prázdne = rovnaké ako pri fotke. |
-| `AI_ASISTENT_DENNY_LIMIT` | Koľko otázok môže jeden používateľ položiť hlasovému asistentovi za deň, predvolene `100` (`0` = bez limitu). Počíta sa zvlášť od fotiek. |
+| `AI_ASISTENT_MODEL_GEMINI`, `…_CLAUDE`, `…_OPENAI`, `…_MISTRAL`, `…_GROQ` | Iný model len pre AI asistenta (napr. rýchlejší `gemini-flash-lite-latest`). Prázdne = rovnaké ako pri fotke. |
+| `AI_ASISTENT_DENNY_LIMIT` | Koľko otázok môže jeden používateľ položiť AI asistentovi za deň, predvolene `100` (`0` = bez limitu). Počíta sa zvlášť od fotiek. |
 | `AI_PREPIS_PORADIE` | Poradie služieb pri prepise hlasu z iPhonu, napr. `groq,gemini`. Prázdne = Groq prvý (ak má kľúč), potom `AI_PORADIE`. |
 | `AI_PREPIS_MODEL_GROQ`, `…_GEMINI`, `…_MISTRAL`, `…_OPENAI` | Modely na prepis hlasu (viac oddelených čiarkou), aby prepis nemíňal limit modelu, ktorý odpovedá. Prázdne = Groq `whisper-large-v3,whisper-large-v3-turbo`, Gemini modely asistenta, Mistral `voxtral-mini-latest`, OpenAI `gpt-4o-mini-transcribe`. |
 | `KUCHARKY_PRIECINOK` | Iný priečinok s kuchárkami v PDF (celá cesta na serveri). Prázdne = `kucharky/` v appke. |
@@ -182,11 +182,11 @@ AI_MODEL_GEMINI=gemini-flash-lite-latest,gemini-3.8-flash   # model s vyšším 
 
 V bezplatných verziách môžu Google aj Groq používať poslané otázky, nahrávky a fotky podľa svojich podmienok; platené verzie sú prísnejšie. **Mistral** appka vie tiež (`MISTRAL_API_KEY`, aj prepis cez Voxtral), ale jeho API je od novembra 2026 len s predplateným kreditom. Za pár centov mesačne je spoľahlivejší aj Claude Haiku (`ANTHROPIC_API_KEY`).
 
-## Hlasový asistent
+## AI asistent
 
 Zapne sa sám, keď je v `.env` kľúč k aspoň jednej AI službe (tie isté ako pri recepte z fotky, v poradí `AI_PORADIE`). Databázu netreba meniť.
 
-1. Mikrofón je vo vyhľadávaní receptov, v okne **Viac** a na PC v bočnej ponuke (**Hlasový asistent**). Na **Androide** (a v Chrome/Edge na PC) stačí podržať prst na ikone appky a vybrať **Hlasový asistent**; položku sa dá potiahnuť na plochu ako samostatnú ikonu. Otvorí appku rovno v asistentovi, mikrofón sa zapne ťuknutím (bez neho by telefón odpoveď nahlas neprečítal). iPhone takú ponuku pri webových appkách nemá.
+1. Mikrofón je vo vyhľadávaní receptov, v okne **Viac** a na PC v bočnej ponuke (**AI asistent**). Na **Androide** (a v Chrome/Edge na PC) stačí podržať prst na ikone appky a vybrať **AI asistent**; položku sa dá potiahnuť na plochu ako samostatnú ikonu. Otvorí appku rovno v asistentovi, mikrofón sa zapne ťuknutím (bez neho by telefón odpoveď nahlas neprečítal). iPhone takú ponuku pri webových appkách nemá.
 2. Android a PC rozpoznajú reč priamo v prehliadači (slovenčina). **iPhone** nahrá zvuk a prepíše ho AI na serveri (Groq, Gemini, Mistral alebo OpenAI, Claude zvuk neprijíma) — rozpoznávanie v Safari totiž po prvom prečítaní odpovede nahlas zamrzne. Nahrávanie skončí samo po chvíli ticha (kto hovorí dlhšie, napr. diktuje recept, tomu znesie aj trojsekundovú pauzu), ťuknutím alebo po 2,5 minútach, mikrofón sa hneď uvoľní. Čítanie nahlas na iPhone stlmí mikrofón, preto sa pred nahrávaním zastaví a chvíľu sa počká; keď mikrofón aj tak nič nezachytí, nahrávka sa nepošle a appka povie, nech to skúsiš znova. Admin vidí pod každou nahrávkou jej dĺžku a hlasitosť a môže si ju vypočuť. Kde nejde ani jedno, appka ponúkne pole na písanie, do ktorého sa dá nadiktovať mikrofónom na klávesnici.
 3. Otázka ide na server (`includes/asistent.php`). AI dostane tie isté nástroje ako asistent cez MCP (nájdi, zobraz, ulož recept, zapíš varenie, história receptu, čo sme varili, hodnotenie, nákup) a volá ich, kým nemá odpoveď. Hľadanie receptu nezáleží na páde („kedy sme robili kuraciu cigánsku?“), pri preklepe vráti podobný recept a asistent povie, že presne taký nie je. Rady a návrhy („čím nahradím smotanu?", „čo uvarím z…", „prečo mi spľasla piškóta?") a diktovanie receptu dostanú dlhšie premýšľanie modelu (Gemini a OpenAI `medium`, Groq `medium`), krátke príkazy idú rýchlo ako doteraz.
 4. Odpoveď má dve časti: krátku prečíta telefón svojím hlasom a podrobnosti (celý recept, postup, zoznam varení) ukáže pod ňou na obrazovke. Ťuknutie na reproduktor prečíta aj podrobnosti. (iPhone nečíta v tichom režime; pri každej odpovedi je aj tlačidlo reproduktora). Na iPhone znie najlepšie **Laura (vylepšená)**: Nastavenia → Prístupnosť → Hovorený obsah → Hlasy → Slovenčina. Čítanie nahlas sa dá v okne vypnúť.
@@ -197,11 +197,11 @@ Keď poprosíš „ulož mi to do poznámok" (recept, nákup…), pri odpovedi s
 
 **Kedy, kto, ako:** na „kedy sme robili kuraciu cigánsku?" asistent povie všetky dátumy (aj s dňom v týždni), kto varil, koľkokrát, ako ju kto ohodnotil a čo v nej je. Zvládne aj „čo sme varili minulý týždeň / v nedeľu / v októbri" a hodnotenie hlasom („daj tomu päť hviezdičiek"). Dátumy berie zo záznamov Uvarené v histórii receptu; varenie zapísané omylom a v recepte opravené na skorší dátum vynechá.
 
-**Úprava receptu hlasom:** „v guláši daj tri cibule namiesto dvoch", „pridaj do bábovky kypriaci prášok", „vyhoď z toho papriku", „zmeň to na šesť porcií a prepočítaj", „pridaj na koniec krok…", „premenuj to na…". Asistent recept nájde, pozrie jeho suroviny a postup a na obrazovke ukáže, čo sa zmení (pred → po). Uloží až po „áno, ulož", v histórii receptu je „Upravené cez hlasového asistenta" aj so zmenami. Upraviť sa dá názov, porcie (aj s prepočtom množstiev), čas, kategória, postup a suroviny; fotky a mazanie receptu ostávajú v appke.
+**Úprava receptu hlasom:** „v guláši daj tri cibule namiesto dvoch", „pridaj do bábovky kypriaci prášok", „vyhoď z toho papriku", „zmeň to na šesť porcií a prepočítaj", „pridaj na koniec krok…", „premenuj to na…". Asistent recept nájde, pozrie jeho suroviny a postup a na obrazovke ukáže, čo sa zmení (pred → po). Uloží až po „áno, ulož", v histórii receptu je „Upravené cez AI asistenta" aj so zmenami. Upraviť sa dá názov, porcie (aj s prepočtom množstiev), čas, kategória, postup a suroviny; fotky a mazanie receptu ostávajú v appke.
 
 **Recept hlasom:** recept sa dá nadiktovať naraz alebo po častiach (názov, suroviny, postup, porcie, kedy sa varil). Asistent si ho skladá, na obrazovke ukazuje, čo už má, a pýta sa na to, čo chýba. Hotový recept ukáže celý na kontrolu a uloží ho až po „áno, ulož". Opravy („nie dve, ale tri vajcia") zapracuje. Na Androide končí rozpoznávanie reči pri prvej dlhšej pauze, preto je lepšie diktovať po častiach; asistent sa sám opýta na ďalšiu.
 
-Všetko, čo asistent zapíše, je pod menom prihláseného používateľa, nový recept má v histórii „Pridané cez hlasového asistenta" a ostatným príde upozornenie (aj pri pridaní do nákupu). Rozhovor si pamätá posledných 12 správ, kým je okno otvorené. Keď služba zlyhá skôr, než asistent niečo zapísal, skúsi sa ďalšia v poradí.
+Všetko, čo asistent zapíše, je pod menom prihláseného používateľa, nový recept má v histórii „Pridané cez AI asistenta" a ostatným príde upozornenie (aj pri pridaní do nákupu). Rozhovor si pamätá posledných 12 správ, kým je okno otvorené. Keď služba zlyhá skôr, než asistent niečo zapísal, skúsi sa ďalšia v poradí.
 
 ## Kuchárky v PDF
 
@@ -209,7 +209,7 @@ Rodinné kuchárky v PDF sa dajú dať appke „prečítať". Potrebuje `sql/mig
 
 1. **Správa → Kuchárky** (len admin): vyber jedno alebo viac PDF a zvoľ **Nahrať**. Hneď sa spracujú, priebeh je vidno pri každej knihe. Väčšie súbory, než dovolí hosting (`upload_max_filesize`), nahraj cez FTP do priečinka `kucharky/` — v Správe sa ukážu ako nové a spracujú sa tlačidlom **Spracovať**, alebo samy cez `cron.php` (najviac 3 pri jednom spustení).
 2. Appka vytiahne text každej strany (knižnica [smalot/pdfparser](https://github.com/smalot/pdfparser), pribalená v `includes/kniznice/pdfparser`) a uloží ho do databázy s fulltextovým indexom. Názov knihy vezme z PDF, inak zo súboru. Kniha s ~1000 stranami sa spracuje za pár desiatok sekúnd.
-3. Hlasový asistent aj Claude dostanú nástroj `hladaj_v_kucharkach`: na otázku „čo uvariť z kuracích stehien?" nájdu najvhodnejšie strany a odporučia recept s knihou a stranou. Recept z knihy uložia do appky len na požiadanie.
+3. AI asistent aj Claude dostanú nástroj `hladaj_v_kucharkach`: na otázku „čo uvariť z kuracích stehien?" nájdu najvhodnejšie strany a odporučia recept s knihou a stranou. Recept z knihy uložia do appky len na požiadanie.
 
 PDF musí obsahovať text (dá sa v ňom označiť text). Naskenované kuchárky bez textu sa označia ako **Bez textu (sken)**. Priečinok `kucharky/` je z internetu zablokovaný (`.htaccess`), PDF nie sú na GitHube a nasadenie ich nenahráva ani nemaže. V Správe sa dá hľadanie vyskúšať, kniha prečítať znova (po výmene súboru) alebo zmazať aj so súborom.
 
@@ -222,7 +222,7 @@ V náhľade receptu sú výživové hodnoty **na porciu** (pri recepte bez porci
 3. Appka z nich spočíta recept: množstvo × hodnota na 100 g, sčíta a vydelí porciami. Prepočet porcií v náhľade výživu na porciu nemení. Suroviny bez množstva („podľa chuti") alebo bez hodnôt sa nezarátajú a pod hodnotami je napísané, ktoré to sú.
 4. V Správe → Suroviny je pri každej surovine **Výživové hodnoty**: hodnoty sa dajú opraviť (napr. podľa etikety). Ručne zadané hodnoty AI už neprepíše.
 
-Hlasový asistent aj Claude dostanú výživu v nástroji `zobraz_recept`, takže odpovedia aj na „koľko kalórií má porcia guláša?". Bez migrácie 3.0 appka beží ďalej, len výživu neukazuje.
+AI asistent aj Claude dostanú výživu v nástroji `zobraz_recept`, takže odpovedia aj na „koľko kalórií má porcia guláša?". Bez migrácie 3.0 appka beží ďalej, len výživu neukazuje.
 
 ## AI asistent (Claude)
 
@@ -312,7 +312,7 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 | `includes/webpush.php` | Odosielanie upozornení (šifrovanie a podpis cez openssl a curl). |
 | `includes/objednavky.php` | Objednané jedlo: načítanie, kontrola a uloženie objednávok aj s fotkou, kto ich môže zmazať. |
 | `includes/ai.php` | Recept z fotky: volanie AI služieb, kontrola odpovede, párovanie surovín, denný limit. |
-| `includes/asistent.php` | Hlasový asistent: rozhovor s AI (Gemini, Claude, OpenAI) s volaním nástrojov appky, prepis nahrávky z iPhonu, text do poznámok, nákup z fotky, denný limit. |
+| `includes/asistent.php` | AI asistent: rozhovor s AI (Gemini, Claude, OpenAI) s volaním nástrojov appky, prepis nahrávky z iPhonu, text do poznámok, nákup z fotky, denný limit. |
 | `includes/vyziva.php` | Výživové hodnoty: prepočet dávok na gramy, výpočet receptu na porciu, odhad hodnôt surovín cez AI, uloženie a kontrola. |
 | `includes/kucharky.php` | Kuchárky v PDF: nahratie, čítanie textu po stranách, fulltextové hľadanie. |
 | `includes/kniznice/pdfparser/` | Pribalená knižnica smalot/pdfparser 2.13.1 (LGPL-3.0) na čítanie PDF, bez Composera. |
@@ -322,7 +322,7 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 | `webauthn/` | Serverová časť biometrie. |
 | `sql/` | `instalacia.sql` pre novú inštaláciu a `migracia-X.Y.sql` pre aktualizácie. |
 | `uploads/recipes/`, `uploads/objfood/` | Fotky receptov a fotky objednaného jedla. |
-| `testy/`, `.github/workflows/` | Automatické testy a nahrávanie na server. `testy/falosna-ai.php` je falošná AI služba pre test hlasového asistenta, `testy/hladanie.php` test hľadania so skloňovaním a textu upozornenia na nákup, `testy/vyziva.php` test výživových hodnôt. |
+| `testy/`, `.github/workflows/` | Automatické testy a nahrávanie na server. `testy/falosna-ai.php` je falošná AI služba pre test AI asistenta, `testy/hladanie.php` test hľadania so skloňovaním a textu upozornenia na nákup, `testy/vyziva.php` test výživových hodnôt. |
 | `docker/`, `docker-compose.yml` | [Lokálne spustenie v Dockeri](#docker-lokálne): obraz PHP 8.4 s Apache (`docker/Dockerfile`), príprava pri štarte (`docker/entrypoint.sh`: knižnice, databáza, lokálny admin), nastavenie PHP a Apache. `.claude/launch.json` je náhľad pre Claude Code. `docker/homelab/` je [testovacia appka na domácom serveri](#testovanie-na-domácom-serveri) s aktualizátorom z vetvy `test`. Na server sa nenahrávajú. |
 | `ukazky/` | Ukážkové fotky appky: náhľad v tomto README a galéria v `ukazky/README.md`. Na server sa nenahrávajú. |
 
@@ -366,7 +366,7 @@ Okrem pravidla o migráciách, ktoré len pridávajú, všetko ostatné skontrol
 
 ### Testy
 
-`testy/spusti-testy.sh` beží na GitHube pri každom nahratí do `main` a pred nahratím na server. Overí syntax PHP, pravidlá vyššie, novú inštaláciu, beh novej appky nad databázou predchádzajúcej verzie, migrácie a celý priechod appkou (`testy/smoke.php` sa prihlási, pridá a upraví recept, použije nákup, správu, pripojí sa ako AI asistent cez `mcp.php` a ďalšie) a hlasového asistenta s falošnou AI službou (`testy/falosna-ai.php`) pre Gemini, Claude aj OpenAI vrátane prepnutia na záložnú službu, a hľadanie so skloňovaním aj text upozornenia na nákup (`testy/hladanie.php`) a výživové hodnoty (`testy/vyziva.php`). Offline režim v prehliadači treba vyskúšať ručne.
+`testy/spusti-testy.sh` beží na GitHube pri každom nahratí do `main` a pred nahratím na server. Overí syntax PHP, pravidlá vyššie, novú inštaláciu, beh novej appky nad databázou predchádzajúcej verzie, migrácie a celý priechod appkou (`testy/smoke.php` sa prihlási, pridá a upraví recept, použije nákup, správu, pripojí sa ako AI asistent cez `mcp.php` a ďalšie) a AI asistenta s falošnou AI službou (`testy/falosna-ai.php`) pre Gemini, Claude aj OpenAI vrátane prepnutia na záložnú službu, a hľadanie so skloňovaním aj text upozornenia na nákup (`testy/hladanie.php`) a výživové hodnoty (`testy/vyziva.php`). Offline režim v prehliadači treba vyskúšať ručne.
 
 Na vlastnom počítači (PHP 8.4.1+, bežiaca MariaDB, stiahnutý `vendor/`):
 
@@ -391,7 +391,7 @@ Chyby sa zapisujú do `includes/debug-log.txt`. S `APP_DEBUG=1` v `.env` sa pres
 | Upozornenia nechodia | Používateľ ich nepovolil, appka nebeží na HTTPS, alebo je v logu `PUSH ZLYHAL`. Na iPhone len v appke z plochy. V **Správe → Používatelia** je pri každom vidno, na koľkých zariadeniach ich má zapnuté; kto ich má vypnuté, vidí v appke pásik so Zapnúť. Keď ich niekto v telefóne zablokoval, appka ich zapnúť nevie, musí ich povoliť v nastaveniach telefónu (pásik ukáže kde). |
 | Biometria hlási chybu | `APP_HOST` nesedí s doménou alebo appka nebeží na HTTPS. |
 | Pri novom recepte sa „Naposledy varené“ neuložilo | Safari na iPhone ukazuje v prázdnom dátumovom poli dnešný dátum, hoci v ňom nič nie je. Použi tlačidlo Dnes / Včera alebo v kalendári ťukni na deň; pod poľom je napísané, čo sa uloží. |
-| Hlasový asistent nepočuje | Prehliadač nemá povolený mikrofón (na iPhone Nastavenia → Safari → Mikrofón). Vždy sa dá nadiktovať do poľa mikrofónom na klávesnici. |
+| AI asistent nepočuje | Prehliadač nemá povolený mikrofón (na iPhone Nastavenia → Safari → Mikrofón). Vždy sa dá nadiktovať do poľa mikrofónom na klávesnici. |
 | iPhone sa pýta na mikrofón stále znova | Appka na ploche (PWA) si na iPhone povolenie nepamätá medzi spusteniami — to je obmedzenie iOS. Kým je appka otvorená, pýta sa raz. V Safari pomôže Nastavenia → Safari → Mikrofón → Povoliť. |
 | Na iPhone asistent hovorí „Mikrofón nič nezachytil“ alebo nerozumie | Mikrofón dával ticho (napr. hneď po čítaní nahlas). Ťukni znova; keď to nepomôže, zavri asistenta a otvor ho znova. Admin vidí pod nahrávkou hlasitosť a môže si ju vypočuť — keď je skoro nulová, ticho dáva iPhone. |
 | Asistent hlási „Bezplatný limit AI je na dnes minutý" alebo admin vidí „minutý limit alebo kredit (429)" | Bezplatné verzie majú limit na každý model (Gemini sa obnoví okolo 9:00 nášho času). Pridaj ďalšiu bezplatnú službu Groq (`GROQ_API_KEY`, `AI_PORADIE=gemini,groq`), daj na prvé miesto model s vyšším limitom, alebo zapni platenie. |
@@ -425,7 +425,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
-- **3.4** **Upozornenie na uvarený recept:** keď niekto ťukne na Uvarené (alebo to zapíše asistent či Claude), ostatným príde napr. *Mama uvaril(a) „Guláš" — naposledy pred mesiacom*, ťuknutie otvorí recept. Posiela sa len pri varení dnes alebo včera (dopisovanie staršej histórie neupozorňuje) a keď ten istý recept v ten deň zapíšu dvaja, príde jedno. **Úprava receptu hlasom:** „v guláši daj tri cibule", „pridaj do bábovky kypriaci prášok", „zmeň to na šesť porcií a prepočítaj" — asistent ukáže zmeny (pred → po) a uloží ich až po súhlase, v histórii receptu je, čo sa zmenilo. Nový nástroj `uprav_recept` aj pre Claude cez MCP. Databáza sa nemení.
+- **3.4** **Upozornenie na uvarený recept:** keď niekto ťukne na Uvarené (alebo to zapíše asistent či Claude), ostatným príde napr. *Mama uvaril(a) „Guláš" — naposledy pred mesiacom*, ťuknutie otvorí recept. Posiela sa len pri varení dnes alebo včera (dopisovanie staršej histórie neupozorňuje) a keď ten istý recept v ten deň zapíšu dvaja, príde jedno. **Úprava receptu hlasom:** „v guláši daj tri cibule", „pridaj do bábovky kypriaci prášok", „zmeň to na šesť porcií a prepočítaj" — asistent ukáže zmeny (pred → po) a uloží ich až po súhlase, v histórii receptu je, čo sa zmenilo. Nový nástroj `uprav_recept` aj pre Claude cez MCP. **AI asistent:** hlasový asistent sa premenoval na AI asistent, keďže už zvláda viac než hlasové otázky. **Brave:** rozpoznávanie reči v Brave hneď skončí chybou, preto Brave rovno nahráva a prepisuje na serveri ako iPhone; keď rozpoznávanie v prehliadači zlyhá aj inde, appka sa prepne na nahrávanie. Databáza sa nemení.
 - **3.3** Hlasový asistent ako skúsený kuchár. Na „kedy sme robili…" povie všetky varenia, kto varil, hodnotenia a suroviny (nové nástroje `historia_receptu`, `co_sme_varili`, `ohodnot_recept` — aj pre Claude cez MCP), zvládne „čo sme varili minulý týždeň" a hodnotenie hlasom. Recept sa dá nadiktovať po častiach, asistent ho ukáže na kontrolu a uloží až po súhlase; otázka môže mať do 4000 znakov a nahrávka z iPhonu do 2,5 minúty s dlhšou pauzou pri diktovaní. Odpoveď má krátku časť na čítanie nahlas a podrobnosti na obrazovke. Rady a návrhy dostanú dlhšie premýšľanie modelu. **Android:** podržanie ikony appky ponúkne skratky **Hlasový asistent** a **Nákupný zoznam**. **Upozornenia:** posielajú sa s vysokou prioritou (prídu hneď aj v úspornom režime), kto ich má vypnuté, uvidí v appke pásik s tlačidlom Zapnúť, a v Správe pri používateľoch je vidno, kto ich má zapnuté. Vypnuté upozornenia v telefóne appka obísť nemôže. **Licencia:** od tejto verzie [AGPL-3.0](#licencia) namiesto MIT, staršie verzie ostávajú pod MIT. **Docker na lokálne spustenie:** `docker compose up --build` spustí appku na http://localhost:8080 s PHP 8.4, Apache a MariaDB 10.11, databáza sa pripraví sama a prihlásiť sa dá ako admin / recepty ([návod](#docker-lokálne)), s náhľadom pre Claude Code (`.claude/launch.json`) a testom Dockeru na GitHube (`docker.yml`). **Testovanie na domácom serveri:** `docker/homelab/` spustí testovaciu kópiu, ktorá si sama nasadzuje nové commity z vetvy `test` ([návod](#testovanie-na-domácom-serveri)). Na server sa z toho nič nenahráva. Databáza sa nemení.
 - **3.2.1** Nákupný zoznam: menu **Vymazať** (Len kúpené / Celý zoznam) sa na telefóne otváralo smerom dole a schovalo sa pod spodnú lištu. Teraz sa otvára nahor a položky sú väčšie na ťuknutie. Databáza sa nemení.
 - **3.2** Ďalšie AI služby, aby appka nezávisela len od limitu Gemini. **Groq** (`GROQ_API_KEY`, bezplatný plán bez karty): prepis hlasu z iPhonu cez Whisper ako prvá voľba (vlastný denný limit, nemíňa Gemini) a asistent aj výživa ako záloha; fotky Groq nevie a preskočí sa. **Mistral** (`MISTRAL_API_KEY`, API s kreditom): asistent, prepis cez Voxtral, fotky aj výživa. Poradie a modely na prepis: `AI_PREPIS_PORADIE`, `AI_PREPIS_MODEL_GROQ` / `_GEMINI` / `_MISTRAL`. Keď majú minutý limit všetky služby, appka povie „Bezplatný limit AI je na dnes minutý…" namiesto všeobecnej chyby. Databáza sa nemení.

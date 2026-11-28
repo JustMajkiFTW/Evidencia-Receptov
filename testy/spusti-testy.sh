@@ -7,7 +7,7 @@
 #   2. syntax všetkých PHP súborov,
 #   3. pravidlá pre novú verziu (testy/kontrola-pravidiel.sh),
 #   4. novú inštaláciu: sql/instalacia.sql (aj dvakrát po sebe), celý priechod appkou
-#      a hlasového asistenta s falošnou AI (testy/falosna-ai.php) pre Gemini, Claude, OpenAI, Mistral aj Groq,
+#      a AI asistenta s falošnou AI (testy/falosna-ai.php) pre Gemini, Claude, OpenAI, Mistral aj Groq,
 #      hľadanie so skloňovaním a text upozornenia na nákup (testy/hladanie.php),
 #      výživové hodnoty — prepočet, ukladanie, text pre asistenta (testy/vyziva.php),
 #   5. databázu z predchádzajúcej verzie BEZ migrácie — appka na nej musí bežať,
@@ -149,7 +149,7 @@ kontrola_logov() {
     : > "$log"
 }
 
-# Hlasový asistent (2.7) s falošnou AI službou (testy/falosna-ai.php): každá služba zvlášť,
+# AI asistent (2.7) s falošnou AI službou (testy/falosna-ai.php): každá služba zvlášť,
 # pri Gemini aj zlyhanie (503) s prepnutím na Claude a model bez krátkeho premýšľania (400).
 AI_PORT="${TEST_AI_PORT:-8766}"
 AI_PID=""
@@ -175,7 +175,7 @@ asistent_s_falosnou_ai() { # $1 = databáza
             AI_MODEL_GEMINI="gemini-bez-premyslania gemini-zaloha" AI_ASISTENT_DENNY_LIMIT=21 || continue
         if ! TEST_ASISTENT_SLUZBA="$sluzba" TEST_ASISTENT_ZALOHA="$zaloha" \
                 "$PHP" testy/smoke.php "http://127.0.0.1:$PORT" "$ADMIN_MENO" "$ADMIN_HESLO" asistent "$CRON_KEY"; then
-            zlyhanie "Hlasový asistent ($sluzba) má zlyhané kontroly (výpis vyššie)."
+            zlyhanie "AI asistent ($sluzba) má zlyhané kontroly (výpis vyššie)."
         fi
         zastav_server
         kontrola_logov

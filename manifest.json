@@ -37,9 +37,9 @@
   ],
   "shortcuts": [
     {
-      "name": "Hlasový asistent",
+      "name": "AI asistent",
       "short_name": "Asistent",
-      "description": "Otvorí hlasového asistenta receptov",
+      "description": "Otvorí AI asistenta receptov",
       "url": "./index.php?asistent=hlas",
       "icons": [
         {

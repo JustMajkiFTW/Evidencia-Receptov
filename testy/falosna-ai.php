@@ -1,6 +1,6 @@
 <?php
 /**
- * falosna-ai.php — falošná AI služba pre test hlasového asistenta (verzia 2.7, prepis hlasu 2.8).
+ * falosna-ai.php — falošná AI služba pre test AI asistenta (verzia 2.7, prepis hlasu 2.8).
  *
  * Spúšťa ju testy/spusti-testy.sh ako router vstavaného servera PHP:
  *   php -S 127.0.0.1:8766 testy/falosna-ai.php

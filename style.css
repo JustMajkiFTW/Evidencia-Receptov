@@ -2924,7 +2924,7 @@ a.sprava-filter.is-active:hover { color: #1c1917; }
     .ai-asistent-nova, .ai-asistent-adresa { flex-direction: column; }
 }
 
-/* ── Hlasový asistent (verzia 2.7): tlačidlá s mikrofónom a okno rozhovoru ── */
+/* ── AI asistent (verzia 2.7): tlačidlá s mikrofónom a okno rozhovoru ── */
 .app-bocna-asistent {
     min-height: 52px;
     margin: -.25rem 0 .75rem;

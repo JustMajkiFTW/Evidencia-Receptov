@@ -69,7 +69,7 @@ foreach ($pripady as [[$datum, $predosle], $ocakavane]) {
     $text = made_notify_text('Mama', 'Guláš', $datum, $predosle);
     over($text === $ocakavane, ($ocakavane ?? 'bez upozornenia') . ' (' . $datum . ', predtým ' . ($predosle ?? 'nikdy') . ')', (string) $text);
 }
-over(made_notify_text('Ocko', 'Guláš', $dnes, null, 'hlasového asistenta') === 'Ocko uvaril(a) „Guláš" — prvýkrát (cez hlasového asistenta)',
+over(made_notify_text('Ocko', 'Guláš', $dnes, null, 'AI asistenta') === 'Ocko uvaril(a) „Guláš" — prvýkrát (cez AI asistenta)',
     'Upozornenie povie, že varenie zapísal asistent');
 
 if (getenv('TEST_DB_NAME')) {
@@ -84,11 +84,11 @@ if (getenv('TEST_DB_NAME')) {
         $u = shopping_notify_text($pdo, $kto, 'Majki', $receptId, null, 7);
         over(($u['text'] ?? '') === 'Majki pridal(a) do nákupu suroviny na „Kuracia cigánska (test nákupu)" (7)'
             && $u['tag'] === 'nakup-recept-' . $receptId, 'Recept v nákupe: názov receptu a počet surovín', json_encode($u, JSON_UNESCAPED_UNICODE));
-        $u = shopping_notify_text($pdo, $kto, 'Majki', $receptId, null, 2, 'hlasového asistenta');
-        over(str_ends_with($u['text'] ?? '', '(2) (cez hlasového asistenta)'), 'Cez asistenta je to v upozornení', json_encode($u, JSON_UNESCAPED_UNICODE));
+        $u = shopping_notify_text($pdo, $kto, 'Majki', $receptId, null, 2, 'AI asistenta');
+        over(str_ends_with($u['text'] ?? '', '(2) (cez AI asistenta)'), 'Cez asistenta je to v upozornení', json_encode($u, JSON_UNESCAPED_UNICODE));
 
-        $u = shopping_notify_text($pdo, $kto, 'Majki', null, 'Zemiaky', 6, 'hlasového asistenta', 'Zemiakové placky');
-        over(($u['text'] ?? '') === 'Majki pridal(a) do nákupu suroviny na „Zemiakové placky" (6) (cez hlasového asistenta)'
+        $u = shopping_notify_text($pdo, $kto, 'Majki', null, 'Zemiaky', 6, 'AI asistenta', 'Zemiakové placky');
+        over(($u['text'] ?? '') === 'Majki pridal(a) do nákupu suroviny na „Zemiakové placky" (6) (cez AI asistenta)'
             && str_starts_with($u['tag'], 'nakup-jedlo-'), 'Suroviny z kuchárky: názov jedla, recept sa neukladá', json_encode($u, JSON_UNESCAPED_UNICODE));
 
         foreach (['Mlieko', 'Chlieb'] as $nazov) {

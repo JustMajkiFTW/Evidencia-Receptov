@@ -1,5 +1,5 @@
 # Kuchárky v PDF (verzia 2.8) nie sú dostupné z internetu — číta ich len appka
-# (includes/kucharky.php) a hľadá v nich hlasový asistent. PDF sem nahraj cez FTP
+# (includes/kucharky.php) a hľadá v nich AI asistent. PDF sem nahraj cez FTP
 # alebo v appke: Správa → Kuchárky.
 
 # Apache 2.4+

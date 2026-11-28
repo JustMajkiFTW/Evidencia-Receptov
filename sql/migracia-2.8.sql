@@ -3,7 +3,7 @@
 --
 -- Novinka: kuchárky v PDF. PDF z priečinka kucharky/ na serveri (nahrané cez
 -- FTP alebo v appke: Správa → Kuchárky) appka prečíta po stranách a text
--- uloží sem. Hlasový asistent (aj Claude cez MCP) v nich potom hľadá recepty
+-- uloží sem. AI asistent (aj Claude cez MCP) v nich potom hľadá recepty
 -- a odporúča, čo uvariť, aj s názvom knihy a stranou.
 --
 -- Spusti RAZ nad existujúcou databázou:

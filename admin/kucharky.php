@@ -3,7 +3,7 @@
  * Správa — Kuchárky v PDF (len admin, verzia 2.8).
  * Nahratie PDF do priečinka kucharky/ (alebo cez FTP), spracovanie textu po
  * jednom súbore (aby to hosting stihol), zoznam kníh, zmazanie a skúšobné hľadanie.
- * Logika je v includes/kucharky.php, hľadá v nich hlasový asistent aj Claude.
+ * Logika je v includes/kucharky.php, hľadá v nich AI asistent aj Claude.
  */
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/functions.php';
@@ -96,7 +96,7 @@ sprava_zaciatok($pdo, 'kucharky', 'Kuchárky v PDF');
         </div>
     <?php else: ?>
         <p class="sprava-popis">
-            Kuchárky v PDF (s textom, nie skeny) appka prečíta a hlasový asistent v nich potom hľadá, čo uvariť, aj s knihou a stranou.
+            Kuchárky v PDF (s textom, nie skeny) appka prečíta a AI asistent v nich potom hľadá, čo uvariť, aj s knihou a stranou.
             PDF sa dajú nahrať tu, alebo cez FTP do priečinka <code><?= htmlspecialchars(basename($priecinok)) ?>/</code>
             — nové sa spracujú samy (cez cron), alebo tlačidlom nižšie. Z internetu sa k nim nikto nedostane.
         </p>

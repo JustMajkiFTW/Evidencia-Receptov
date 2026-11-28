@@ -3713,7 +3713,7 @@ function openAiAsistent() {
 }
 
 /* ========================================================================
-   Hlasový asistent v appke (verzia 2.7). Mikrofón → rozpoznanie reči
+   AI asistent v appke (verzia 2.7). Mikrofón → rozpoznanie reči
    v prehliadači (sk-SK); kde nefunguje (niektoré prehliadače, appka z plochy
    bez povolenia), ostáva pole na písanie s diktovaním z klávesnice.
    Text ide na server (akcia 'asistent', includes/asistent.php), odpoveď
@@ -3736,7 +3736,9 @@ const asistent = (function initAsistent() {
     const jeIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const mozeNahravat = modalEl.dataset.prepis === '1' && typeof window.MediaRecorder === 'function'
         && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    let rezim = (jeIOS || !Rozpoznavanie) && mozeNahravat ? 'nahravanie' : (Rozpoznavanie ? 'rozpoznavanie' : 'klavesnica');
+    // Brave má SpeechRecognition, ale bez Google servera hneď skončí chybou „network“ → nahrávať a prepísať na serveri.
+    const jeBrave = !!navigator.brave;
+    let rezim = (jeIOS || jeBrave || !Rozpoznavanie) && mozeNahravat ? 'nahravanie' : (Rozpoznavanie ? 'rozpoznavanie' : 'klavesnica');
     let rozpoznavanie = null;
     let nahravanie = null; // { stop(), zrus() } počas nahrávania
     let stav = 'caka'; // caka | pocuva | premysla | hovori
@@ -4206,7 +4208,7 @@ const asistent = (function initAsistent() {
             if (posledny) stavEl.textContent = '„' + posledny + '“';
         };
         rozpoznavanie.onerror = (e) => {
-            if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) {
+            if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported'].includes(e.error)) {
                 chyba = 'nejde';
             } else if (e.error === 'no-speech') {
                 chyba = 'Nič som nepočul. Ťukni na mikrofón a skús znova.';
@@ -4376,12 +4378,12 @@ const asistent = (function initAsistent() {
     };
 })();
 
-/** Hlasový asistent (bočná ponuka na PC, hlavička a okno Viac na telefóne). */
+/** AI asistent (bočná ponuka na PC, hlavička a okno Viac na telefóne). */
 function openAsistent() {
     if (asistent) asistent.otvor();
 }
 
-/* Skratka „Hlasový asistent" (3.3): podržanie ikony appky na Androide a v Chrome/Edge na PC
+/* Skratka „AI asistent" (3.3): podržanie ikony appky na Androide a v Chrome/Edge na PC
    (manifest.json → shortcuts) otvorí appku s ?asistent=hlas a rovno okno asistenta.
    Mikrofón sa zapne až ťuknutím — bez neho by telefón odpoveď nahlas neprečítal. */
 (function asistentZoSkratky() {

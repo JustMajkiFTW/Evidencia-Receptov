@@ -1775,7 +1775,7 @@ function delete_recipe(PDO $pdo, int $recipeId, int $userId, string $role): arra
 
 /** Zápis do recipe_logs — kto, kedy a čo s receptom urobil. */
 /**
- * Kedy sa recepty varili (3.3, hlasový asistent): záznamy „Uvarené" z histórie receptu
+ * Kedy sa recepty varili (3.3, AI asistent): záznamy „Uvarené" z histórie receptu
  * (dátum varenia je v poznámke „— varené 2. 10. 2026", inak deň zápisu) a k tomu posledné
  * varenie uložené pri recepte. Záznam s dátumom po poslednom varení receptu sa vynechá —
  * taký dátum niekto v recepte opravil (napr. omylom zapísané varenie).

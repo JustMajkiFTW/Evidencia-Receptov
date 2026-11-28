@@ -5,7 +5,7 @@
  * PDF v priečinku kucharky/ (chránený .htaccess, z internetu nedostupný) appka
  * prečíta po stranách pribalenou knižnicou smalot/pdfparser (includes/kniznice)
  * a text uloží do tabuliek kucharky a kucharky_strany (migracia-2.8.sql).
- * Hlasový asistent aj asistent cez MCP v nich potom hľadajú nástrojom
+ * AI asistent aj asistent cez MCP v nich potom hľadajú nástrojom
  * hladaj_v_kucharkach a odporúčajú recepty aj s knihou a stranou.
  *
  * - Nahrať: FTP do kucharky/, alebo Správa → Kuchárky (admin/kucharky.php).

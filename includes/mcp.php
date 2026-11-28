@@ -874,7 +874,7 @@ function mcp_pridaj_recept(PDO $pdo, array $pripojenie, array $a): array
     vyziva_dopln_recept($pdo, $id); // výživové hodnoty nových surovín, AI až po odpovedi (3.0)
 
     // V histórii receptu bude vidno, že ho pridal asistent (pod menom používateľa).
-    // 'poznamka' a 'cez' posiela hlasový asistent v appke (2.7), pri MCP sa skladajú z názvu pripojenia.
+    // 'poznamka' a 'cez' posiela AI asistent v appke (2.7), pri MCP sa skladajú z názvu pripojenia.
     $pdo->prepare("UPDATE recipe_logs SET note = ? WHERE recipe_id = ? AND action = 'created'")
         ->execute([$pripojenie['poznamka'] ?? 'Pridané cez AI asistenta (' . $pripojenie['nazov'] . ')', $id]);
     send_push_notification(

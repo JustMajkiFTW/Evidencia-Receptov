@@ -1,6 +1,6 @@
 <?php
 /**
- * asistent.php — hlasový asistent priamo v appke (verzia 2.7).
+ * asistent.php — AI asistent priamo v appke (verzia 2.7).
  *
  * Telefón rozpozná reč (alebo ju používateľ nadiktuje z klávesnice) a pošle
  * text sem. AI služba z .env (tie isté kľúče ako recept z fotky, poradie
@@ -82,7 +82,7 @@ function asistent_pokyny(PDO $pdo, array $pripojenie): string
     $o = ASISTENT_ODDELOVAC;
     return mcp_pokyny($pripojenie) . "\n\n"
         // 3.3: skúsený kuchár, odpoveď v dvoch častiach (nahlas krátko, na obrazovke podrobne)
-        . 'Používateľ s tebou hovorí cez hlasového asistenta priamo v appke. Si skúsený domáci kuchár a pomocník rodiny: '
+        . 'Používateľ s tebou hovorí cez AI asistenta priamo v appke. Si skúsený domáci kuchár a pomocník rodiny: '
         . 'poradíš s varením a pečením, náhradami surovín, teplotami a časmi, prepočtom porcií, čo uvariť zo zvyškov alebo z toho, čo je doma, '
         . 'a poznáš rodinné recepty aj to, kedy a ako sa varili (nástroje). Odpovedaj vecne a správne; keď si niečím nie si istý, povedz to. '
         . "\n\nTVAR ODPOVEDE: Prvá časť sa prečíta nahlas slovenským hlasom — krátko, jedna až tri vety, celými vetami po slovensky, "
