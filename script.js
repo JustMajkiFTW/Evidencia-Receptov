@@ -4638,10 +4638,29 @@ const letaky = (function initLetaky() {
         return wrap;
     }
 
-    /** Leták z webu obchodu: v appke z plochy sa otvorí v okne nad appkou (iPhone Safari, Android Chrome). */
+    /**
+     * Leták z webu obchodu v samostatnom okne: na PC vyskakovacie okno vedľa appky, na telefóne
+     * okno nad appkou (iPhone: Safari s tlačidlom Hotovo, Android: Chrome). Bez 'noopener' vo window.open —
+     * s ním prehliadač nevráti okno a appka by si myslela, že sa neotvorilo.
+     */
     function otvorWeb(adresa) {
-        const okno = window.open(adresa, '_blank', 'noopener');
-        if (!okno) location.href = adresa;
+        const telefon = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
+        let okno = null;
+        if (telefon) {
+            okno = window.open(adresa, '_blank');
+        } else {
+            const sirka = Math.min(1200, screen.availWidth - 80);
+            const vyska = Math.min(950, screen.availHeight - 80);
+            const vlavo = Math.max(0, Math.round((screen.availWidth - sirka) / 2));
+            const hore = Math.max(0, Math.round((screen.availHeight - vyska) / 2));
+            okno = window.open(adresa, 'letak', 'popup=yes,width=' + sirka + ',height=' + vyska + ',left=' + vlavo + ',top=' + hore);
+        }
+        if (okno) {
+            try { okno.opener = null; } catch (err) { /* iný pôvod */ }
+            okno.focus?.();
+        } else {
+            showToast('Prehliadač nedovolil otvoriť okno s letákom.', true, { label: 'Otvoriť tu', onClick: () => { location.href = adresa; } });
+        }
     }
 
     function riadokAkcie(a, sObchodom = false) {

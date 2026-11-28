@@ -51,6 +51,25 @@ function letaky_available(PDO $pdo): bool
     return $available;
 }
 
+/** Stránka s letákmi obchodu: LETAKY_STRANKA_KAUFLAND=… v .env, keď obchod zmení adresu. */
+function letaky_stranka(string $obchod): string
+{
+    $nastavena = ai_env('LETAKY_STRANKA_' . strtoupper($obchod));
+    return preg_match('~^https://~', $nastavena) ? $nastavena : LETAKY_OBCHODY[$obchod]['stranka'];
+}
+
+/**
+ * Adresa, ktorá sa otvorí po ťuknutí na dlaždicu. Billa ukazuje prehliadač letáka až po súhlase
+ * s cookies (inak len „Stiahnuť PDF"), preto sa otvorí rovno PDF letáka na prezeranie (bez sťahovania).
+ */
+function letaky_adresa_na_prezeranie(string $obchod, string $adresa, ?string $pdf): string
+{
+    if ($obchod === 'billa' && $pdf !== null && str_starts_with($pdf, 'https://view.publitas.com/')) {
+        return (string) strtok($pdf, '?'); // bez response-content-disposition=attachment
+    }
+    return $adresa;
+}
+
 function letaky_automaticky(): bool
 {
     return ai_env('LETAKY_AUTOMATICKY') !== '0' && function_exists('curl_init');
@@ -133,6 +152,7 @@ function letaky_datum($hodnota): ?string
 function letaky_zisti_obchod(string $obchod, ?string &$poznamka = null): array
 {
     $info = LETAKY_OBCHODY[$obchod];
+    $info['stranka'] = letaky_stranka($obchod);
     [$kod, $telo, $chyba] = letaky_http_get($info['stranka']);
     if ($chyba !== '' || $kod !== 200 || letaky_je_overenie($kod, $telo)) {
         $poznamka = $chyba !== '' ? 'stránka sa nenačítala (' . $chyba . ')'
@@ -225,7 +245,7 @@ function letaky_zisti_obchod(string $obchod, ?string &$poznamka = null): array
 function letaky_tyzdenny(string $obchod): array
 {
     $od = letaky_posledny_den(LETAKY_OBCHODY[$obchod]['den']);
-    return ['kluc' => 'tyzden-' . $od, 'nazov' => 'Aktuálny leták', 'adresa' => LETAKY_OBCHODY[$obchod]['stranka'],
+    return ['kluc' => 'tyzden-' . $od, 'nazov' => 'Aktuálny leták', 'adresa' => letaky_stranka($obchod),
         'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
 }
 
@@ -602,7 +622,7 @@ function letaky_nahraj(PDO $pdo, int $userId, string $obchod, $file): array
     }
     $od = letaky_posledny_den(LETAKY_OBCHODY[$obchod]['den']);
     $id = letaky_uloz($pdo, $obchod, ['kluc' => 'nahrane-' . date('YmdHis') . '-' . substr(sha1($ciel), 0, 6), 'nazov' => 'Nahratý leták',
-        'adresa' => LETAKY_OBCHODY[$obchod]['stranka'], 'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)], $userId);
+        'adresa' => letaky_stranka($obchod), 'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)], $userId);
     // AI číta aj minútu — až po odpovedi, nahratý súbor sa potom zmaže.
     po_odpovedi(static function () use ($pdo, $id, $ciel, $mime, $obchod): void {
         try {
@@ -784,12 +804,12 @@ function letaky_prehlad(PDO $pdo): array
         $stmt->execute([$kluc, $dnes, $dnes]);
         $letaky = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $mapuj = static fn(array $l): array => [
-            'id' => (int) $l['id'], 'nazov' => $l['nazov'], 'adresa' => $l['adresa'],
+            'id' => (int) $l['id'], 'nazov' => $l['nazov'], 'adresa' => letaky_adresa_na_prezeranie($l['obchod'], $l['adresa'], $l['pdf']),
             'platne_od' => $l['platne_od'], 'platne_do' => $l['platne_do'], 'stav' => $l['stav'],
             'zdroj' => $l['zdroj_akcii'], 'pocet_akcii' => (int) $l['pocet_akcii'], 'nahraty' => $l['pridal'] !== null,
         ];
         $obchody[] = [
-            'kluc' => $kluc, 'nazov' => $info['nazov'], 'farba' => $info['farba'], 'text' => $info['text'], 'stranka' => $info['stranka'],
+            'kluc' => $kluc, 'nazov' => $info['nazov'], 'farba' => $info['farba'], 'text' => $info['text'], 'stranka' => letaky_stranka($kluc),
             'letak' => $letaky ? $mapuj($letaky[0]) : null,
             'dalsie' => array_map($mapuj, array_slice($letaky, 1, 3)),
         ];
