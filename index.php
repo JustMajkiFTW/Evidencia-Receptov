@@ -6,6 +6,7 @@ require_once __DIR__ . '/includes/objednavky.php';
 require_once __DIR__ . '/includes/mcp.php'; // AI asistent cez MCP (verzia 2.6), vstup pre asistenta je mcp.php
 require_once __DIR__ . '/includes/asistent.php'; // AI asistent priamo v appke (verzia 2.7)
 require_once __DIR__ . '/includes/vyziva.php'; // výživové hodnoty (verzia 3.0)
+require_once __DIR__ . '/includes/hlas.php'; // AI hlas asistenta (verzia 3.5)
 // ?recept=ID (odkaz z upozornenia) otvorí náhľad daného receptu. Ak treba najprv
 // prihlásenie, číslo receptu sa prenesie cez login.php a vráti späť sem.
 $openRecipeId = (isset($_GET['recept']) && ctype_digit((string) $_GET['recept'])) ? (int) $_GET['recept'] : 0;
@@ -38,7 +39,7 @@ $action = $_POST['action'] ?? $_GET['action'] ?? null;
 if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recipe', 'delete_photo', 'get_logs', 'rate_recipe', 'save_push_subscription',
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
-        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent'], true)
+        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -196,6 +197,22 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         case 'ai_rozpoznaj':
             $result = ai_rozpoznaj($pdo, $userId, $_FILES['fotka'] ?? null, is_admin());
             break;
+
+        /* ---------------- AI hlas (includes/hlas.php, verzia 3.5) ---------------- */
+        case 'asistent_hlas':
+            // Zvuk odpovede asistenta: WAV (Gemini) alebo MP3 (Google). Pri chybe JSON — appka prečíta hlasom telefónu.
+            session_write_close();
+            $zvuk = hlas_vyrob((string) ($_POST['text'] ?? ''));
+            if (!$zvuk['ok']) {
+                http_response_code(503);
+                $result = ['success' => false, 'error' => 'AI hlas teraz nejde.'] + (is_admin() ? ['detail' => $zvuk['chyba']] : []);
+                break;
+            }
+            header('Content-Type: ' . $zvuk['mime']);
+            header('Content-Length: ' . strlen($zvuk['data']));
+            header('Cache-Control: private, max-age=3600');
+            echo $zvuk['data'];
+            exit;
 
         /* ---------------- AI asistent v appke (includes/asistent.php, verzia 2.7) ---------------- */
         case 'asistent':
@@ -454,7 +471,7 @@ header('X-Recepty-Offline: 1');
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=49">
+    <link rel="stylesheet" href="style.css?v=50">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -1605,7 +1622,7 @@ header('X-Recepty-Offline: 1');
      akcia 'asistent' (includes/asistent.php) → odpoveď prečíta telefón po slovensky.
      Ovláda script.js (openAsistent). -->
 <div class="modal fade" id="asistentModal" tabindex="-1" aria-hidden="true" aria-labelledby="asistentTitle"
-     data-prepis="<?= asistent_prepis_dostupny() ? '1' : '0' ?>">
+     data-prepis="<?= asistent_prepis_dostupny() ? '1' : '0' ?>" data-hlas="<?= hlas_dostupny() ? '1' : '0' ?>">
     <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-md-down">
         <div class="modal-content asistent">
             <div class="modal-header">
@@ -1637,6 +1654,14 @@ header('X-Recepty-Offline: 1');
                 <div class="form-check form-switch asistent-nahlas" id="asistentNahlasWrap">
                     <input class="form-check-input" type="checkbox" role="switch" id="asistentNahlas" checked>
                     <label class="form-check-label" for="asistentNahlas">Čítať odpovede nahlas</label>
+                </div>
+                <!-- AI hlas (3.5): prirodzenejší a iPhone ho prečíta aj v tichom režime; inak hlas telefónu -->
+                <div class="asistent-hlas d-none" id="asistentHlasWrap" role="group" aria-label="Hlas">
+                    <span class="asistent-hlas-popis">Hlas:</span>
+                    <input type="radio" class="btn-check" name="asistentHlas" id="asistentHlasAi" value="ai" autocomplete="off">
+                    <label class="btn btn-outline-secondary btn-sm" for="asistentHlasAi">AI hlas</label>
+                    <input type="radio" class="btn-check" name="asistentHlas" id="asistentHlasTelefon" value="telefon" autocomplete="off">
+                    <label class="btn btn-outline-secondary btn-sm" for="asistentHlasTelefon">Hlas telefónu</label>
                 </div>
             </div>
         </div>
@@ -1893,7 +1918,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=51"></script>
+<script src="script.js?v=52"></script>
 </body>
 </html>
 <?php

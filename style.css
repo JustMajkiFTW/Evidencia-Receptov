@@ -3035,6 +3035,9 @@ a.sprava-filter.is-active:hover { color: #1c1917; }
 .asistent-pisanie .form-control { min-height: 50px; font-size: 1.05rem; border-radius: 14px; }
 .asistent-pisanie .btn { min-width: 54px; border-radius: 14px; }
 .asistent-nahlas { font-size: .95rem; color: var(--app-muted-text); margin: 0; }
+/* AI hlas / hlas telefónu (3.5) */
+.asistent-hlas { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; justify-content: center; font-size: .95rem; color: var(--app-muted-text); }
+.asistent-hlas .btn { min-height: 40px; padding: .35rem .85rem; border-radius: 12px; font-size: .95rem; }
 @media (prefers-reduced-motion: reduce) {
     [data-stav="pocuva"] .asistent-mikrofon, [data-stav="premysla"] .asistent-mikrofon .bi { animation: none; }
 }

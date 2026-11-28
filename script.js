@@ -3728,9 +3728,15 @@ const asistent = (function initAsistent() {
     const mikrofon = $('asistentMikrofon');
     const textEl = $('asistentText');
     const nahlas = $('asistentNahlas');
+    // AI hlas (3.5): zvuk zo servera cez <audio> — znie prirodzenejšie a iPhone ho prehrá aj v tichom režime
+    // (hlas telefónu speechSynthesis tichý režim stlmí). Keď nejde, číta hlas telefónu.
+    const aiHlas = modalEl.dataset.hlas === '1';
+    const prehravac = aiHlas ? new Audio() : null;
+    if (prehravac) prehravac.setAttribute('playsinline', '');
 
     const Rozpoznavanie = window.SpeechRecognition || window.webkitSpeechRecognition;
     const mozeHovorit = 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
+    const vieCitat = mozeHovorit || aiHlas;
     // iPhone (2.8): rozpoznávanie reči v Safari po prvom prečítaní odpovede nahlas zamrzne (chyba WebKitu),
     // preto sa tam zvuk nahrá a prepíše na serveri. Inde (Android, PC) rozpoznáva reč priamo prehliadač.
     const jeIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -3747,7 +3753,7 @@ const asistent = (function initAsistent() {
     let odomknute = false;  // iOS: prvé čítanie nahlas musí začať priamo po ťuknutí
 
     // Čítať nahlas: zapamätané v tomto zariadení
-    if (!mozeHovorit) {
+    if (!vieCitat) {
         $('asistentNahlasWrap').classList.add('d-none');
     } else {
         try { nahlas.checked = localStorage.getItem('asistentNahlas') !== '0'; } catch (err) { /* súkromný režim */ }
@@ -3755,6 +3761,20 @@ const asistent = (function initAsistent() {
             try { localStorage.setItem('asistentNahlas', nahlas.checked ? '1' : '0'); } catch (err) { /* nič */ }
             if (!nahlas.checked) prestanHovorit();
         });
+    }
+
+    // Ktorý hlas (3.5): AI hlas alebo hlas telefónu — zapamätané v tomto zariadení. Prepínač len keď sú oba.
+    let volbaHlasu = aiHlas ? 'ai' : 'telefon';
+    if (aiHlas && mozeHovorit) {
+        try { if (localStorage.getItem('asistentHlas') === 'telefon') volbaHlasu = 'telefon'; } catch (err) { /* súkromný režim */ }
+        $('asistentHlasWrap').classList.remove('d-none');
+        $(volbaHlasu === 'ai' ? 'asistentHlasAi' : 'asistentHlasTelefon').checked = true;
+        modalEl.querySelectorAll('input[name="asistentHlas"]').forEach((volba) => volba.addEventListener('change', () => {
+            if (!volba.checked) return;
+            volbaHlasu = volba.value;
+            try { localStorage.setItem('asistentHlas', volbaHlasu); } catch (err) { /* nič */ }
+            prestanHovorit();
+        }));
     }
 
     const POPIS = {
@@ -3875,7 +3895,7 @@ const asistent = (function initAsistent() {
             el.classList.add('ma-podrobnosti');
         }
         // Pri odpovedi tlačidlo „prečítať" — ťuknutie spustí čítanie vždy (aj keď ho iPhone sám nepustil).
-        if (rola === 'asistent' && mozeHovorit) {
+        if (rola === 'asistent' && vieCitat) {
             const citaj = document.createElement('button');
             citaj.type = 'button';
             citaj.className = 'asistent-precitaj';
@@ -3941,6 +3961,64 @@ const asistent = (function initAsistent() {
 
     /** $rucne = ťuknutie na „prečítať" (číta sa aj pri vypnutom čítaní nahlas). */
     function hovor(text, rucne = false) {
+        if (!vieCitat || (!nahlas.checked && !rucne)) return;
+        const cisty = naCitanie(text);
+        if (aiHlas && volbaHlasu === 'ai' && cisty.length <= 2000) {
+            hovorAi(cisty, text, rucne);
+            return;
+        }
+        hovorTelefonom(text, rucne);
+    }
+
+    /* ---------- AI hlas (3.5) ---------- */
+    let ziadostHlasu = null; // požiadavka na zvuk, ktorá práve beží (AbortController)
+    let adresaZvuku = '';
+
+    async function hovorAi(cisty, text, rucne) {
+        if (!cisty) return;
+        if (ziadostHlasu) ziadostHlasu.abort();
+        const ziadost = new AbortController();
+        ziadostHlasu = ziadost;
+        if (mozeHovorit && (speechSynthesis.speaking || speechSynthesis.pending)) {
+            speechSynthesis.cancel();
+            poslednyCancel = Date.now();
+        }
+        prehravac.pause();
+        nastavStav('hovori', 'Chystám hlas…');
+        const plati = () => ziadostHlasu === ziadost && !ziadost.signal.aborted && stav === 'hovori';
+        try {
+            const formData = new FormData();
+            formData.append('action', 'asistent_hlas');
+            formData.append('csrf_token', csrfToken());
+            formData.append('text', cisty);
+            const odpoved = await fetch('index.php', { method: 'POST', body: formData, signal: ziadost.signal });
+            if (!odpoved.ok || !(odpoved.headers.get('Content-Type') || '').startsWith('audio/')) throw new Error('AI hlas nejde');
+            const zvuk = await odpoved.blob();
+            if (!plati()) return;
+            if (adresaZvuku) URL.revokeObjectURL(adresaZvuku);
+            adresaZvuku = URL.createObjectURL(zvuk);
+            prehravac.src = adresaZvuku;
+            prehravac.onended = () => {
+                poslednaRec = Date.now();
+                if (ziadostHlasu === ziadost && stav === 'hovori') nastavStav('caka');
+            };
+            await prehravac.play();
+            if (plati()) stavEl.textContent = POPIS.hovori();
+        } catch (err) {
+            if (!plati()) return;
+            if (err && err.name === 'NotAllowedError') {
+                // iPhone nepustil zvuk bez ťuknutia
+                nastavStav('caka', 'Ťukni na reproduktor pri odpovedi a prečítam ju.');
+                return;
+            }
+            // AI hlas nejde (limit, výpadok) → hlas telefónu
+            nastavStav('caka');
+            if (mozeHovorit) hovorTelefonom(text, rucne);
+        }
+    }
+
+    /** Hlas telefónu (speechSynthesis). */
+    function hovorTelefonom(text, rucne = false) {
         if (!mozeHovorit || (!nahlas.checked && !rucne)) return;
         const casti = poVetach(naCitanie(text));
         if (!casti.length) return;
@@ -3985,6 +4063,14 @@ const asistent = (function initAsistent() {
 
     function prestanHovorit() {
         clearTimeout(kontrolaStartu);
+        if (ziadostHlasu) {
+            ziadostHlasu.abort();
+            ziadostHlasu = null;
+        }
+        if (prehravac && !prehravac.paused) {
+            prehravac.pause();
+            poslednyCancel = Date.now();
+        }
         if (mozeHovorit && (speechSynthesis.speaking || speechSynthesis.pending)) {
             speechSynthesis.cancel();
             poslednyCancel = Date.now();
@@ -3993,7 +4079,15 @@ const asistent = (function initAsistent() {
     }
 
     /** iPhone: prvé čítanie musí začať priamo pri ťuknutí, potom už ide aj samo. Tiché „odomknutie" sa neruší. */
+    let prehravacOdomknuty = false;
     function odomkniHlas() {
+        // AI hlas: iPhone dovolí prehrať zvuk neskôr (po odpovedi) len v prehrávači, ktorý raz pustilo ťuknutie.
+        if (prehravac && !prehravacOdomknuty) {
+            prehravacOdomknuty = true;
+            prehravac.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+            const pokus = prehravac.play();
+            if (pokus && pokus.catch) pokus.catch(() => { prehravacOdomknuty = false; });
+        }
         if (!mozeHovorit || odomknute) return;
         odomknute = true;
         const u = new SpeechSynthesisUtterance(' ');
@@ -4006,8 +4100,15 @@ const asistent = (function initAsistent() {
     /** iPhone (2.8.1): čítanie nahlas stlmí mikrofón (chyba WebKitu 218815) — pred nahrávaním
      *  sa čítanie zastaví a chvíľu sa počká, kým telefón prepne zvuk späť na mikrofón. */
     async function pockajNaKoniecReci() {
-        if (!mozeHovorit) return;
-        if (speechSynthesis.speaking || speechSynthesis.pending) {
+        if (ziadostHlasu) {
+            ziadostHlasu.abort();
+            ziadostHlasu = null;
+        }
+        if (prehravac && !prehravac.paused) { // AI hlas (3.5)
+            prehravac.pause();
+            poslednyCancel = Date.now();
+        }
+        if (mozeHovorit && (speechSynthesis.speaking || speechSynthesis.pending)) {
             speechSynthesis.cancel();
             poslednyCancel = Date.now();
         }

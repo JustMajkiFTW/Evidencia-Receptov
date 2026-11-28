@@ -181,6 +181,15 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
     if ($m[1] === 'gemini-bez-premyslania' && ($telo['generationConfig']['thinkingConfig']['thinkingLevel'] ?? '') === 'minimal') {
         chyba(400, 'thinkingLevel is not supported for this model.');
     }
+    // AI hlas (3.5): odpoveď so zvukom ako Gemini TTS — surové PCM 24 kHz v inlineData. „HLAS429" = minutý limit.
+    if (in_array('AUDIO', $telo['generationConfig']['responseModalities'] ?? [], true)) {
+        if (str_contains((string) ($telo['contents'][0]['parts'][0]['text'] ?? ''), 'HLAS429')) {
+            chyba(429, 'Resource has been exhausted (e.g. check quota).');
+        }
+        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [
+            ['inlineData' => ['mimeType' => 'audio/L16;codec=pcm;rate=24000', 'data' => base64_encode(str_repeat("\x00\x01", 2400))]],
+        ]], 'finishReason' => 'STOP']]]);
+    }
     $casti = $telo['contents'][0]['parts'] ?? [];
     $vyziva = vyziva_odpoved((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''),
         (string) ($casti ? ($casti[count($casti) - 1]['text'] ?? '') : ''))

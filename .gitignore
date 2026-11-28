@@ -15,3 +15,4 @@ docker/.env
 .claude/settings.local.json
 docker/homelab/.env
 nasadene.txt
+includes/cache/

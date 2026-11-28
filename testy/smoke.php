@@ -364,6 +364,22 @@ if ($rezim === 'asistent') {
         && ($o->json()['zmeny'] ?? null) === false && $vajcia() === 4.0, 'Úprava receptu hlasom najprv len ukáže zmeny (nič nezapíše)', $o->popis());
     $o = $spytaj("uprav $receptId vajcia 5 potvrď");
     over(uspech($o) && ($o->json()['zmeny'] ?? null) === true && $vajcia() === 5.0, 'Po potvrdení asistent úpravu receptu uloží', $o->popis());
+    // 3.5: AI hlas — Gemini TTS vráti PCM, appka z neho spraví WAV; bez kľúča Gemini AI hlas nie je
+    $stranka = $p->get('index.php')->telo;
+    if ($sluzba === 'Gemini') {
+        over(str_contains($stranka, 'data-hlas="1"') && str_contains($stranka, 'id="asistentHlasAi"'), 'S kľúčom Gemini je v asistentovi AI hlas');
+        $o = akcia($p, $csrf, 'asistent_hlas', ['text' => "Ahoj, tu je tvoj recept $znacka."]);
+        over($o->kod === 200 && str_starts_with($o->hlavicky['content-type'] ?? '', 'audio/wav') && str_starts_with($o->telo, 'RIFF')
+            && strlen($o->telo) === 44 + 4800, 'AI hlas vráti zvuk WAV', 'HTTP ' . $o->kod . ' ' . ($o->hlavicky['content-type'] ?? '') . ' ' . strlen($o->telo) . ' B');
+        $o = akcia($p, $csrf, 'asistent_hlas', ['text' => "Ahoj, tu je tvoj recept $znacka."]);
+        over($o->kod === 200 && str_starts_with($o->telo, 'RIFF'), 'Rovnaký text druhýkrát z uloženého zvuku', $o->popis());
+        $o = akcia($p, $csrf, 'asistent_hlas', ['text' => "HLAS429 $znacka"]);
+        over($o->kod === 503 && ($o->json()['success'] ?? null) === false, 'Pri minutom limite AI hlas odpovie chybou (appka prečíta hlasom telefónu)', $o->popis());
+        $o = akcia($p, $csrf, 'asistent_hlas', ['text' => "Ďalší text $znacka"]);
+        over($o->kod === 503, 'Po minutom limite sa AI hlas do konca dňa neskúša', $o->popis());
+        $o = akcia($p, $csrf, 'asistent_hlas', ['text' => '']);
+        over($o->kod === 503, 'Prázdny text AI hlas nevyrobí', $o->popis());
+    }
     $o = $spytaj('Povedz mi celý recept');
     over(uspech($o) && ($o->json()['odpoved'] ?? '') === 'Tu je celý recept, podrobnosti máš na obrazovke.'
         && ($o->json()['podrobnosti'] ?? '') === "Palacinky\n- 250 g Múka hladká\n- 2 Vajcia\n1. Vymiešaj cesto.\n2. Opeč na panvici.",
