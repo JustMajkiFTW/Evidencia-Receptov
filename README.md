@@ -27,6 +27,7 @@ Videá, ako sa pridáva recept (z fotky cez AI aj ručne), a ďalšie ukážky z
 - **Recepty bez internetu** (len na čítanie).
 - **Recept z fotky.** AI (Gemini, Claude alebo OpenAI) z fotky jedla alebo kuchárky navrhne celý recept, ty ho skontroluješ a uložíš. Nepovinné.
 - **AI asistent v appke.** Ťukneš na mikrofón (vo vyhľadávaní, na PC v bočnej ponuke) a povieš, čo potrebuješ: „čo treba kúpiť?", „kedy sme naposledy robili guláš?", „navrhni recept na bábovku a ulož ho", „v guláši daj tri cibule". Odpoveď prečíta telefón svojím slovenským hlasom. Používa ten istý kľúč k AI ako recept z fotky, nikto si nemusí zakladať žiadny účet. Pozri [AI asistent](#ai-asistent).
+- **Letáky** Kauflandu, Tesca, Lidla a Billy: ťuknutie otvorí aktuálny leták z webu obchodu, AI z neho vytiahne potraviny v akcii a appka upozorní, keď sú v jednom obchode v akcii aspoň tri suroviny niektorého receptu. Akcie vidno aj pri položkách nákupu a v recepte. Pozri [Letáky](#letáky).
 - **Kuchárky v PDF.** Admin nahrá kuchárky v PDF (v Správe alebo cez FTP do priečinka `kucharky/`), appka z nich vytiahne text a AI asistent aj Claude v nich hľadajú, čo by sa dalo uvariť, aj s názvom knihy a stranou. Pozri [Kuchárky v PDF](#kuchárky-v-pdf).
 - **AI asistent (Claude).** Appka sa dá pripojiť k asistentovi Claude. Potom mu stačí napísať alebo povedať, nech recept nájde a uloží do appky, zapíše varenie alebo pridá suroviny do nákupu. Každý si v nastaveniach vytvorí vlastnú adresu a všetko sa zapisuje pod jeho menom. Nepovinné, pozri [AI asistent](#ai-asistent-claude).
 - **Rozloženie pre telefón** (spodná lišta Recepty, Objednané, Pridať, Nákup, Viac, formulár v troch krokoch) a **pre PC** (bočná ponuka), svetlý a tmavý vzhľad. Rýchle dvojité ťuknutie stránku na telefóne nepriblíži, zväčšiť sa dá dvoma prstami.
@@ -214,6 +215,17 @@ Rodinné kuchárky v PDF sa dajú dať appke „prečítať". Potrebuje `sql/mig
 
 PDF musí obsahovať text (dá sa v ňom označiť text). Naskenované kuchárky bez textu sa označia ako **Bez textu (sken)**. Priečinok `kucharky/` je z internetu zablokovaný (`.htaccess`), PDF nie sú na GitHube a nasadenie ich nenahráva ani nemaže. V Správe sa dá hľadanie vyskúšať, kniha prečítať znova (po výmene súboru) alebo zmazať aj so súborom.
 
+## Letáky
+
+Od verzie 3.6, potrebuje migráciu `sql/migracia-3.6.sql`. Obchody: **Kaufland, Tesco, Lidl, Billa** (na PC v bočnej ponuke, na telefóne vo **Viac → Letáky**).
+
+- **Dlaždice obchodov** s platnosťou letáka a značkou **NOVÝ**. Ťuknutie otvorí aktuálny leták priamo z webu obchodu — v appke z plochy sa otvorí v okne nad appkou (iPhone: tlačidlo Hotovo vráti späť). Do vlastnej stránky letáky vložiť nejde, Lidl aj Tesco to zakazujú (`frame-ancestors`).
+- **Zistenie nového letáka:** cron (a pri otvorení Letákov najviac raz za 6 hodín) pozrie verejné stránky s letákmi: Lidl (odkazy „…/online-letak-platny-od-…" a údaje letáka s PDF na stiahnutie), Tesco (odkazy „…/tesco-letak-RRRR-MM-DD"), Billa (tlačidlo „Stiahnuť PDF"). Kaufland chráni web overením „nie som robot" (Cloudflare) — **appka ho neobchádza**: keď stránka nepustí, dlaždica otvára stránku s letákom a akcie sa hľadajú inak. `LETAKY_AUTOMATICKY=0` automatiku vypne.
+- **Akcie cez AI (Gemini, `GEMINI_API_KEY`):** z PDF, ktoré obchod sám ponúka (Lidl, Billa), z letáka, ktorý nahrá admin (PDF alebo fotka, dole v okne Letáky), inak cez vyhľadávanie Google (Tesco, Kaufland — menej presné). AI vypíše len potraviny (bez drogérie, alkoholu…) a napáruje ich na suroviny appky. Samotný leták sa neukladá, len zoznam akcií; staré letáky sa po mesiaci zmažú.
+- **Recepty, na ktoré je teraz akcia:** aspoň **3 suroviny** receptu v akcii v jednom obchode (soľ, voda a korenie sa nerátajú).
+- **Upozornenie** napr. *V akcii v Lidli 🛒 — Kuracie prsia, paprika a smotana — čo tak uvariť „Kuracia cigánska"?*: najviac jedno na obchod za týždeň, len 9:00–20:00, prednosť má recept, ktorý sa aspoň 2 týždne nevaril. Ťuknutie otvorí recept.
+- **V nákupe** pri položke „v akcii v Lidli 1,49 € (s Lidl Plus)" (najlacnejšia akcia), **v recepte** sekcia Suroviny v akcii po obchodoch. AI asistent aj Claude majú nástroj `akcie_v_letakoch` („čo je v akcii", „kde je lacné maslo").
+
 ## Výživové hodnoty
 
 V náhľade receptu sú výživové hodnoty **na porciu** (pri recepte bez porcií za celý recept): energia, bielkoviny, sacharidy (z toho cukry), tuky (z toho nasýtené), vláknina a soľ. Je to **všeobecný odhad**, nie údaj z etikety. Potrebuje `sql/migracia-3.0.sql` a kľúč k AI v `.env` (ten istý ako pri recepte z fotky).
@@ -244,6 +256,7 @@ Asistent koná pod menom toho, komu adresa patrí: recept od neho má v históri
 | `pridaj_recept` | Uloží nový recept. Suroviny napáruje na číselník (aj s iným poradím slov alebo preklepom), nové pridá. Rovnaký názov druhýkrát neuloží. |
 | `uprav_recept` | Upraví recept, ktorý už v appke je: názov, porcie (aj s prepočtom množstiev), čas, kategóriu, postup a suroviny (pridať, zmeniť, odobrať). Bez `potvrdene` len vráti prehľad zmien a nič neuloží. |
 | `zapis_varenie` | Ako tlačidlo Uvarené, aj so spätným dátumom. Ostatným príde upozornenie. |
+| `akcie_v_letakoch` | Čo je v akcii v letákoch (podľa dotazu, najlacnejšie prvé), bez dotazu recepty, na ktoré sú suroviny v akcii. Len s migráciou 3.6. |
 | `pridaj_do_nakupu`, `zobraz_nakup` | Suroviny receptu do nákupu (aj na iný počet porcií) a čo treba kúpiť. |
 | `hladaj_v_kucharkach` | Hľadá v [kuchárkach v PDF](#kuchárky-v-pdf), vráti strany s textom, knihou a číslom strany. Len keď sú nejaké spracované. |
 
@@ -300,7 +313,7 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 | `index.php` | Hlavná stránka so všetkými oknami a spracovanie všetkých akcií. |
 | `login.php`, `logout.php` | Prihlásenie a odhlásenie. |
 | `install.php` | Sprievodca prvou inštaláciou, potom sa maže. |
-| `cron.php` | Denné pripomienky, spracovanie nových kuchárok v PDF a doplnenie výživových hodnôt surovín, chránené kľúčom `CRON_KEY`. |
+| `cron.php` | Denné pripomienky, spracovanie nových kuchárok v PDF, doplnenie výživových hodnôt surovín a letáky (nové letáky, akcie, upozornenie), chránené kľúčom `CRON_KEY`. |
 | `mcp.php` | Vstup pre AI asistenta (MCP): overí kľúč z adresy a odpovie na správy JSON-RPC. Bez session a bez prihlásenia. |
 | `script.js` | Logika hlavnej stránky v prehliadači, aj rozloženie pre telefón a PC. Stránky Recepty a Objednané jedlo (`index.php#objednane`) sa prepínajú bez načítania, tlačidlo Späť v prehliadači funguje. Adresa `index.php?otvor=pridat`, `nakup`, `viac` alebo `objednavky` otvorí príslušné okno (odkazy zo Správy). |
 | `suroviny.js` | Výber surovín, kľúč suroviny, návrh pri preklepe a prepočet jednotiek. |
@@ -316,6 +329,7 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 | `includes/asistent.php` | AI asistent: rozhovor s AI (Gemini, Claude, OpenAI) s volaním nástrojov appky, prepis nahrávky z iPhonu, text do poznámok, nákup z fotky, denný limit. |
 | `includes/hlas.php` | AI hlas asistenta (3.5): zvuk z Gemini TTS (PCM zabalené do WAV) alebo Google Cloud TTS (MP3), uložené zvuky v `includes/cache/hlas/`, preskočenie služby po minutom limite. |
 | `includes/vyziva.php` | Výživové hodnoty: prepočet dávok na gramy, výpočet receptu na porciu, odhad hodnôt surovín cez AI, uloženie a kontrola. |
+| `includes/letaky.php` | Letáky (3.6): zistenie aktuálnych letákov z webov obchodov, čítanie akcií cez Gemini (PDF, nahratý súbor, vyhľadávanie), recepty v akcii a upozornenie. |
 | `includes/kucharky.php` | Kuchárky v PDF: nahratie, čítanie textu po stranách, fulltextové hľadanie. |
 | `includes/kniznice/pdfparser/` | Pribalená knižnica smalot/pdfparser 2.13.1 (LGPL-3.0) na čítanie PDF, bez Composera. |
 | `kucharky/` | PDF kuchárky (nie sú na GitHube, z internetu zablokované). |
@@ -341,6 +355,7 @@ Celá štruktúra s komentármi je v `sql/instalacia.sql`.
 | Objednané jedlo | `objednane_jedla` (Wolt, Bolt Food…, s receptami nesúvisí), `objednavky_hodnotenia` |
 | AI asistent | `ai_pripojenia` (adresy pre Claude a iných, len odtlačky kľúčov) |
 | Kuchárky v PDF | `kucharky` (súbory a stav spracovania), `kucharky_strany` (text strán s fulltextovým indexom) |
+| Letáky | `letaky` (aktuálne letáky obchodov), `letaky_akcie` (potraviny v akcii), `letaky_upozornenia` (kedy prišlo upozornenie) |
 
 | Migrácia | Čo pridá |
 |---|---|
@@ -427,6 +442,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
+- **3.6** **Letáky** Kauflandu, Tesca, Lidla a Billy (bočná ponuka, Viac): dlaždice s platnosťou a značkou NOVÝ, ťuknutie otvorí aktuálny leták z webu obchodu. Nový leták appka zistí sama (cron, alebo pri otvorení Letákov), ochranu webu proti robotom neobchádza. AI (Gemini) z letáka vytiahne potraviny v akcii — z PDF obchodu, z letáka nahratého adminom alebo cez vyhľadávanie — a napáruje ich na suroviny. **Recepty, na ktoré je teraz akcia** (aspoň 3 suroviny v jednom obchode) a **upozornenie** „čo tak uvariť…" najviac raz za týždeň na obchod. Akcie aj pri položkách v nákupe a v náhľade receptu, nástroj `akcie_v_letakoch` pre asistenta a Claude. Migrácia `migracia-3.6.sql`.
 - **3.5** **AI hlas asistenta:** odpoveď číta AI hlas (Gemini TTS s tým istým kľúčom) namiesto hlasu telefónu — znie prirodzenejšie a iPhone ho prehrá aj v **tichom režime**, lebo appka ho púšťa ako bežný zvuk. Pod oknom asistenta prepínač **AI hlas / Hlas telefónu**. Keď AI hlas nejde (limit, výpadok, dlhý text), číta hlas telefónu ako doteraz; po minutom limite sa do konca dňa neskúša. Rovnaký text sa nevyrába dvakrát (zvuky týždeň v `includes/cache/hlas/`). Nepovinne Google Cloud Text-to-Speech (`HLAS_GOOGLE_API_KEY`). Databáza sa nemení.
 - **3.4** **Upozornenie na uvarený recept:** keď niekto ťukne na Uvarené (alebo to zapíše asistent či Claude), ostatným príde napr. *Mama uvaril(a) „Guláš" — naposledy pred mesiacom*, ťuknutie otvorí recept. Posiela sa len pri varení dnes alebo včera (dopisovanie staršej histórie neupozorňuje) a keď ten istý recept v ten deň zapíšu dvaja, príde jedno. **Úprava receptu hlasom:** „v guláši daj tri cibule", „pridaj do bábovky kypriaci prášok", „zmeň to na šesť porcií a prepočítaj" — asistent ukáže zmeny (pred → po) a uloží ich až po súhlase, v histórii receptu je, čo sa zmenilo. Nový nástroj `uprav_recept` aj pre Claude cez MCP. **AI asistent:** hlasový asistent sa premenoval na AI asistent, keďže už zvláda viac než hlasové otázky. **Brave:** rozpoznávanie reči v Brave hneď skončí chybou, preto Brave rovno nahráva a prepisuje na serveri ako iPhone; keď rozpoznávanie v prehliadači zlyhá aj inde, appka sa prepne na nahrávanie. Databáza sa nemení.
 - **3.3** Hlasový asistent ako skúsený kuchár. Na „kedy sme robili…" povie všetky varenia, kto varil, hodnotenia a suroviny (nové nástroje `historia_receptu`, `co_sme_varili`, `ohodnot_recept` — aj pre Claude cez MCP), zvládne „čo sme varili minulý týždeň" a hodnotenie hlasom. Recept sa dá nadiktovať po častiach, asistent ho ukáže na kontrolu a uloží až po súhlase; otázka môže mať do 4000 znakov a nahrávka z iPhonu do 2,5 minúty s dlhšou pauzou pri diktovaní. Odpoveď má krátku časť na čítanie nahlas a podrobnosti na obrazovke. Rady a návrhy dostanú dlhšie premýšľanie modelu. **Android:** podržanie ikony appky ponúkne skratky **Hlasový asistent** a **Nákupný zoznam**. **Upozornenia:** posielajú sa s vysokou prioritou (prídu hneď aj v úspornom režime), kto ich má vypnuté, uvidí v appke pásik s tlačidlom Zapnúť, a v Správe pri používateľoch je vidno, kto ich má zapnuté. Vypnuté upozornenia v telefóne appka obísť nemôže. **Licencia:** od tejto verzie [AGPL-3.0](#licencia) namiesto MIT, staršie verzie ostávajú pod MIT. **Docker na lokálne spustenie:** `docker compose up --build` spustí appku na http://localhost:8080 s PHP 8.4, Apache a MariaDB 10.11, databáza sa pripraví sama a prihlásiť sa dá ako admin / recepty ([návod](#docker-lokálne)), s náhľadom pre Claude Code (`.claude/launch.json`) a testom Dockeru na GitHube (`docker.yml`). **Testovanie na domácom serveri:** `docker/homelab/` spustí testovaciu kópiu, ktorá si sama nasadzuje nové commity z vetvy `test` ([návod](#testovanie-na-domácom-serveri)). Na server sa z toho nič nenahráva. Databáza sa nemení.

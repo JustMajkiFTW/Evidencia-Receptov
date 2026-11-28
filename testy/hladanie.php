@@ -10,6 +10,8 @@
  */
 
 require __DIR__ . '/../includes/functions.php';
+require __DIR__ . '/../includes/ai.php';
+require __DIR__ . '/../includes/letaky.php';
 
 $zlyhania = 0;
 function over(bool $podmienka, string $popis, string $detail = ''): void
@@ -71,6 +73,17 @@ foreach ($pripady as [[$datum, $predosle], $ocakavane]) {
 }
 over(made_notify_text('Ocko', 'Guláš', $dnes, null, 'AI asistenta') === 'Ocko uvaril(a) „Guláš" — prvýkrát (cez AI asistenta)',
     'Upozornenie povie, že varenie zapísal asistent');
+
+echo "\nLetáky (3.6)\n";
+$u = letaky_upozornenie_text(['obchod' => 'lidl', 'nazov' => 'Kuracia cigánska', 'suroviny' => [
+    ['surovina' => 'Kuracie prsia'], ['surovina' => 'Paprika'], ['surovina' => 'Smotana na varenie']]]);
+over($u['nadpis'] === 'V akcii v Lidli 🛒' && $u['text'] === 'Kuracie prsia, paprika a smotana na varenie — čo tak uvariť „Kuracia cigánska"?',
+    'Text upozornenia na recept, na ktorý sú suroviny v akcii', $u['nadpis'] . ' / ' . $u['text']);
+over(letaky_posledny_den(4, '2026-11-29') === '2026-11-26' && letaky_posledny_den(1, '2026-11-30') === '2026-11-30'
+    && letaky_posledny_den(3, '2026-11-24') === '2026-11-18', 'Začiatok týždenného letáka (posledný štvrtok, pondelok, streda)');
+over(letaky_je_overenie(403, '') && letaky_je_overenie(200, '<title>Just a moment...</title>') && !letaky_je_overenie(200, '<html>Leták</html>'),
+    'Overenie „nie som robot" appka spozná (a neobchádza)');
+over(letaky_datum('2026-12-06T00:00:00') === '2026-12-06' && letaky_datum('2026-02-31') === null && letaky_datum('') === null, 'Dátum z letáka');
 
 if (getenv('TEST_DB_NAME')) {
     echo "\nUpozornenie na nákup\n";

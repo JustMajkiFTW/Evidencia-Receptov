@@ -1,0 +1,805 @@
+<?php
+/**
+ * letaky.php — letáky obchodov (verzia 3.6): Kaufland, Tesco, Lidl, Billa.
+ *
+ * - Raz denne (cron.php, alebo pri otvorení Letákov) appka zistí aktuálny leták
+ *   každého obchodu z jeho verejnej stránky s letákmi. V appke sa potom otvorí
+ *   leták priamo z webu obchodu (do vlastnej stránky ho obchody vložiť nedovolia).
+ *   Ochranu webu proti robotom (napr. overenie Cloudflare) appka neobchádza —
+ *   keď stránka nepustí, leták sa len otvára odkazom a akcie sa hľadajú inak.
+ * - AI (Gemini) z letáka vytiahne potraviny v akcii: z PDF, ktoré obchod sám
+ *   ponúka na stiahnutie (Lidl, Billa), z PDF alebo fotky, ktorú nahrá admin,
+ *   inak vyhľadávaním Google. Samotný leták sa neukladá, len zoznam akcií.
+ * - Keď sú v jednom obchode v akcii aspoň LETAKY_MIN_SUROVIN suroviny niektorého
+ *   receptu, príde upozornenie „čo tak uvariť…" — najviac jedno na obchod za týždeň.
+ * - LETAKY_AUTOMATICKY=0 vypne automatické zisťovanie letákov (ostane ručné nahratie).
+ */
+
+const LETAKY_OBCHODY = [
+    'kaufland' => ['nazov' => 'Kaufland', 'v' => 'v Kauflande', 'farba' => '#e10915', 'text' => '#ffffff',
+        'stranka' => 'https://www.kaufland.sk/letak.html', 'den' => 4],          // leták od štvrtka
+    'tesco'    => ['nazov' => 'Tesco', 'v' => 'v Tescu', 'farba' => '#00539f', 'text' => '#ffffff',
+        'stranka' => 'https://www.tesco.sk/akciove-ponuky/letaky-a-katalogy', 'den' => 3], // od stredy
+    'lidl'     => ['nazov' => 'Lidl', 'v' => 'v Lidli', 'farba' => '#0050aa', 'text' => '#fff000',
+        'stranka' => 'https://www.lidl.sk/c/online-letak/s10008489', 'den' => 1],  // od pondelka
+    'billa'    => ['nazov' => 'Billa', 'v' => 'v Bille', 'farba' => '#ffd200', 'text' => '#1d1d1b',
+        'stranka' => 'https://www.billa.sk/letaky-a-akcie/letaky', 'den' => 4],
+];
+const LETAKY_MIN_SUROVIN = 3;          // koľko surovín receptu musí byť v akcii v jednom obchode
+const LETAKY_UPOZORNENIE_DNI = 6;      // najviac jedno upozornenie na obchod za týždeň
+const LETAKY_KONTROLA_HODIN = 6;       // pri otvorení Letákov sa obchody kontrolujú najviac raz za 6 hodín
+const LETAKY_MAX_POKUSOV = 3;          // koľkokrát skúsiť prečítať leták, kým sa to vzdá
+const LETAKY_INLINE_MAX = 15 * 1024 * 1024;  // väčšie PDF ide do Gemini cez File API
+const LETAKY_STIAHNUT_MAX = 80 * 1024 * 1024;
+const LETAKY_AI_TIMEOUT = 300;
+/** Suroviny, ktoré sa do „aspoň 3 v akcii" nerátajú (sú vždy doma). */
+const LETAKY_NERATAT = ['sol', 'voda', 'korenie', 'korenie cierne', 'cierne korenie', 'korenie mlete cierne'];
+
+function letaky_available(PDO $pdo): bool
+{
+    static $available = null;
+    if ($available === null) {
+        try {
+            $pdo->query('SELECT 1 FROM letaky LIMIT 1');
+            $pdo->query('SELECT 1 FROM letaky_akcie LIMIT 1');
+            $pdo->query('SELECT 1 FROM letaky_upozornenia LIMIT 1');
+            $available = suroviny_available($pdo);
+        } catch (Throwable $e) {
+            $available = false; // bez sql/migracia-3.6.sql appka funguje ďalej, len bez letákov
+        }
+    }
+    return $available;
+}
+
+function letaky_automaticky(): bool
+{
+    return ai_env('LETAKY_AUTOMATICKY') !== '0' && function_exists('curl_init');
+}
+
+/** Vie appka čítať akcie z letákov? (potrebuje Gemini — vie PDF aj vyhľadávanie Google) */
+function letaky_ai_dostupne(): bool
+{
+    return function_exists('curl_init') && ai_env('GEMINI_API_KEY') !== '';
+}
+
+function letaky_cache_priecinok(): string
+{
+    $priecinok = __DIR__ . '/cache/letaky';
+    if (!is_dir($priecinok)) {
+        @mkdir($priecinok, 0775, true);
+    }
+    return $priecinok;
+}
+
+/* ----------------------------------------------------------------------
+   Zistenie aktuálnych letákov z verejných stránok obchodov
+   ---------------------------------------------------------------------- */
+
+/** GET verejnej stránky obchodu. Návrat: [kód, telo, chyba]. */
+function letaky_http_get(string $url, int $timeout = 20, array $hlavicky = []): array
+{
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS      => 5,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_ENCODING       => '',
+        CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; EvidenciaReceptov/3.6; rodinna appka na recepty)',
+        CURLOPT_HTTPHEADER     => array_merge(['Accept-Language: sk-SK,sk;q=0.9'], $hlavicky),
+    ]);
+    $telo = curl_exec($ch);
+    $kod = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $chyba = curl_error($ch);
+    curl_close($ch);
+    return [$kod, is_string($telo) ? $telo : '', $chyba];
+}
+
+/** Stránka je overenie „nie som robot" (Cloudflare a pod.) — appka ho neobchádza. */
+function letaky_je_overenie(int $kod, string $telo): bool
+{
+    return in_array($kod, [403, 429, 503], true)
+        || preg_match('/cf-chl|challenge-platform|Just a moment|Len chvíľu|Vyžaduje sa overenie|captcha/i', substr($telo, 0, 20000)) === 1;
+}
+
+/** Posledný deň v týždni $den (1 = pondelok … 7 = nedeľa) najneskôr dnes. */
+function letaky_posledny_den(int $den, ?string $dnes = null): string
+{
+    $d = new DateTime($dnes ?? app_today());
+    $posun = ((int) $d->format('N') - $den + 7) % 7;
+    return $d->modify('-' . $posun . ' days')->format('Y-m-d');
+}
+
+function letaky_plus_dni(string $datum, int $dni): string
+{
+    return (new DateTime($datum))->modify(($dni >= 0 ? '+' : '') . $dni . ' days')->format('Y-m-d');
+}
+
+/** Platný dátum RRRR-MM-DD z textu, inak null. */
+function letaky_datum($hodnota): ?string
+{
+    if (!is_string($hodnota) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})/', trim($hodnota), $m)) {
+        return null;
+    }
+    return checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]) : null;
+}
+
+/**
+ * Letáky jedného obchodu, ako ich ukazuje jeho stránka. Návrat: zoznam
+ * ['kluc', 'nazov', 'adresa', 'pdf', 'platne_od', 'platne_do'] (prázdny = nič sa nenašlo)
+ * a do $poznamka čo sa stalo (pre záznam).
+ */
+function letaky_zisti_obchod(string $obchod, ?string &$poznamka = null): array
+{
+    $info = LETAKY_OBCHODY[$obchod];
+    [$kod, $telo, $chyba] = letaky_http_get($info['stranka']);
+    if ($chyba !== '' || $kod !== 200 || letaky_je_overenie($kod, $telo)) {
+        $poznamka = $chyba !== '' ? 'stránka sa nenačítala (' . $chyba . ')'
+            : (letaky_je_overenie($kod, $telo) ? 'stránka chce overenie „nie som robot", neobchádzam ho' : 'stránka vrátila ' . $kod);
+        return [];
+    }
+    $letaky = [];
+    switch ($obchod) {
+        case 'lidl':
+            // Odkazy „…/l/sk/letak/online-letak-platny-od-30-11-2026/ar/0" (potraviny; spotrebný tovar vynecháme).
+            preg_match_all('~/l/sk/letak/(online-letak-platny-od-(\d{2})-(\d{2})-(\d{4}))/ar/0~', $telo, $zhody, PREG_SET_ORDER);
+            foreach ($zhody as $z) {
+                $id = $z[1];
+                if (isset($letaky[$id])) {
+                    continue;
+                }
+                $od = sprintf('%s-%s-%s', $z[4], $z[3], $z[2]);
+                $letak = ['kluc' => $id, 'nazov' => 'Leták od ' . (int) $z[2] . '. ' . (int) $z[3] . '.',
+                    'adresa' => 'https://www.lidl.sk/l/sk/letak/' . $id . '/ar/0', 'pdf' => null,
+                    'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
+                // Údaje letáka (dátumy a PDF na stiahnutie), ktoré načítava aj prehliadač letákov Lidl.
+                [$k, $j] = letaky_http_get('https://endpoints.leaflets.schwarz/v4/flyer?flyer_identifier=' . rawurlencode($id)
+                    . '&region_id=0&region_code=0', 15, ['Accept: application/json']);
+                $data = $k === 200 ? json_decode($j, true) : null;
+                $f = is_array($data) ? ($data['flyer'] ?? null) : null;
+                if (is_array($f)) {
+                    $letak['pdf'] = is_string($f['pdfUrl'] ?? null) && str_starts_with($f['pdfUrl'], 'https://') ? $f['pdfUrl'] : null;
+                    $letak['platne_od'] = letaky_datum($f['offerStartDate'] ?? null) ?? letaky_datum($f['startDate'] ?? null) ?? $letak['platne_od'];
+                    $letak['platne_do'] = letaky_datum($f['offerEndDate'] ?? null) ?? letaky_datum($f['endDate'] ?? null) ?? $letak['platne_do'];
+                    if (is_string($f['name'] ?? null) && trim($f['name']) !== '') {
+                        $letak['nazov'] = mb_substr(trim($f['name']) . (is_string($f['title'] ?? null) ? ' — ' . trim($f['title']) : ''), 0, 150, 'UTF-8');
+                    }
+                }
+                $letaky[$id] = $letak;
+            }
+            break;
+
+        case 'tesco':
+            // Odkazy „…/hypermarkety/tesco-letak-2026-11-25/1" — leták od stredy na týždeň.
+            preg_match_all('~/akciove-ponuky/letaky-a-katalogy/hypermarkety/(tesco-letak-(\d{4}-\d{2}-\d{2}))/\d+~', $telo, $zhody, PREG_SET_ORDER);
+            foreach ($zhody as $z) {
+                $od = letaky_datum($z[2]);
+                if ($od === null || isset($letaky[$z[1]])) {
+                    continue;
+                }
+                $letaky[$z[1]] = ['kluc' => $z[1], 'nazov' => 'Leták hypermarkety od ' . format_sk_date($od),
+                    'adresa' => 'https://www.tesco.sk' . $z[0], 'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
+            }
+            break;
+
+        case 'billa':
+            // Tlačidlo „Stiahnuť PDF" vedie na PDF letáka (view.publitas.com/…/BILLA_letak_W48_2026.pdf).
+            preg_match_all('~https://view\.publitas\.com/[^"\'\s<>]+?\.pdf[^"\'\s<>]*~', html_entity_decode($telo, ENT_QUOTES), $zhody);
+            foreach (array_unique($zhody[0]) as $pdf) {
+                // „…_W48_2026.pdf" = 48. týždeň; platnosť (od štvrtka) potom spresní AI podľa letáka
+                if (preg_match('/W(\d{1,2})_(\d{4})/', rawurldecode($pdf), $t)) {
+                    $kluc = 'W' . $t[1] . '-' . $t[2];
+                    $od = (new DateTime())->setISODate((int) $t[2], (int) $t[1], $info['den'])->format('Y-m-d');
+                } else {
+                    $kluc = substr(sha1((string) strtok($pdf, '?')), 0, 16);
+                    $od = letaky_posledny_den($info['den']);
+                }
+                if (isset($letaky[$kluc])) {
+                    continue;
+                }
+                $letaky[$kluc] = ['kluc' => $kluc, 'nazov' => 'Aktuálny leták', 'adresa' => $info['stranka'], 'pdf' => $pdf,
+                    'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
+            }
+            break;
+
+        case 'kaufland':
+            // PDF letáka, ak ho stránka ponúka; inak sa akcie hľadajú inak (vyhľadávanie).
+            if (preg_match_all('~https://[^"\'\s<>]+\.pdf~i', html_entity_decode($telo, ENT_QUOTES), $zhody)) {
+                foreach (array_unique($zhody[0]) as $pdf) {
+                    if (preg_match('/let[aá]k|leaflet|prospekt/i', rawurldecode($pdf))) {
+                        $od = letaky_posledny_den($info['den']);
+                        $letaky['pdf-' . substr(sha1($pdf), 0, 16)] = ['kluc' => 'pdf-' . substr(sha1($pdf), 0, 16), 'nazov' => 'Aktuálny leták',
+                            'adresa' => $info['stranka'], 'pdf' => $pdf, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
+                        break;
+                    }
+                }
+            }
+            break;
+    }
+    $poznamka = $letaky ? 'letákov: ' . count($letaky) : 'na stránke som leták nenašiel';
+    return array_values($letaky);
+}
+
+/** Týždenný leták bez údajov z webu (stránka nepustila) — dlaždica otvorí stránku obchodu, akcie cez vyhľadávanie. */
+function letaky_tyzdenny(string $obchod): array
+{
+    $od = letaky_posledny_den(LETAKY_OBCHODY[$obchod]['den']);
+    return ['kluc' => 'tyzden-' . $od, 'nazov' => 'Aktuálny leták', 'adresa' => LETAKY_OBCHODY[$obchod]['stranka'],
+        'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
+}
+
+/** Uloží leták (nový), pri známom zmení len odkaz na PDF a platnosť. Návrat: id. */
+function letaky_uloz(PDO $pdo, string $obchod, array $l, ?int $pridal = null): int
+{
+    $pdo->prepare('INSERT INTO letaky (obchod, kluc, nazov, adresa, pdf, platne_od, platne_do, pridal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE pdf = COALESCE(VALUES(pdf), pdf), adresa = VALUES(adresa)')
+        ->execute([$obchod, mb_substr($l['kluc'], 0, 190, 'UTF-8'), mb_substr($l['nazov'], 0, 150, 'UTF-8'), mb_substr($l['adresa'], 0, 500, 'UTF-8'),
+            $l['pdf'] !== null ? mb_substr($l['pdf'], 0, 500, 'UTF-8') : null, $l['platne_od'], $l['platne_do'], $pridal]);
+    $id = $pdo->prepare('SELECT id FROM letaky WHERE obchod = ? AND kluc = ?');
+    $id->execute([$obchod, mb_substr($l['kluc'], 0, 190, 'UTF-8')]);
+    return (int) $id->fetchColumn();
+}
+
+/**
+ * Zistí aktuálne letáky všetkých obchodov a uloží nové. Keď stránka obchodu
+ * nepustí, pridá týždenný leták s odkazom na stránku obchodu. Návrat: [obchod => poznámka].
+ */
+function letaky_zisti_nove(PDO $pdo): array
+{
+    $vysledok = [];
+    foreach (array_keys(LETAKY_OBCHODY) as $obchod) {
+        $poznamka = '';
+        try {
+            $najdene = letaky_zisti_obchod($obchod, $poznamka);
+        } catch (Throwable $e) {
+            $najdene = [];
+            $poznamka = 'chyba pri čítaní stránky: ' . $e->getMessage();
+        }
+        $dnes = app_today();
+        $aktualny = array_filter($najdene, static fn($l) => $l['platne_do'] === null || $l['platne_do'] >= $dnes);
+        if (!$aktualny) {
+            $najdene[] = letaky_tyzdenny($obchod); // aspoň odkaz na stránku obchodu a akcie cez vyhľadávanie
+        }
+        foreach ($najdene as $l) {
+            if ($l['platne_do'] === null || $l['platne_do'] >= $dnes) {
+                letaky_uloz($pdo, $obchod, $l);
+            }
+        }
+        $vysledok[$obchod] = $poznamka;
+        debug_log('LETÁKY ' . $obchod . ': ' . $poznamka);
+    }
+    // Staré letáky (aj s akciami) po mesiaci preč.
+    $pdo->prepare('DELETE FROM letaky WHERE platne_do < ?')->execute([letaky_plus_dni(app_today(), -30)]);
+    $pdo->prepare('DELETE FROM letaky_upozornenia WHERE odoslane_at < NOW() - INTERVAL 60 DAY')->execute();
+    return $vysledok;
+}
+
+/* ----------------------------------------------------------------------
+   Čítanie akcií cez AI (Gemini)
+   ---------------------------------------------------------------------- */
+
+function letaky_schema(): array
+{
+    $text = ['type' => 'string'];
+    return [
+        'type' => 'object',
+        'properties' => [
+            'platne_od' => $text,
+            'platne_do' => $text,
+            'akcie' => [
+                'type' => 'array',
+                'items' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'produkt' => $text, 'surovina' => $text, 'cena' => ['type' => 'number'], 'povodna_cena' => ['type' => 'number'],
+                        'mnozstvo' => $text, 'podmienka' => $text, 'platne_od' => $text, 'platne_do' => $text,
+                    ],
+                    'required' => ['produkt', 'surovina', 'cena'],
+                ],
+            ],
+        ],
+        'required' => ['akcie'],
+    ];
+}
+
+function letaky_pokyny(PDO $pdo, string $obchod): string
+{
+    $nazvy = array_map(static fn($s) => $s['nazov'], get_all_suroviny($pdo));
+    return 'AKCIOVÝ LETÁK: Si pomocník rodinnej appky na recepty na Slovensku. Dostaneš akciový leták obchodu ' . LETAKY_OBCHODY[$obchod]['nazov'] . '. '
+        . 'Vypíš všetky potraviny a suroviny na varenie a pečenie, ktoré sú v letáku v akcii: mäso, ryby, údeniny, mliečne výrobky, syry, vajcia, '
+        . 'zelenina, ovocie, pečivo, múka, cukor, oleje, maslo, cestoviny, ryža, strukoviny, konzervy, koreniny, omáčky, sladkosti na pečenie. '
+        . 'Drogériu, kozmetiku, čistiace prostriedky, oblečenie, hračky, náradie, elektroniku, krmivo pre zvieratá, alkohol a sladené nápoje vynechaj. '
+        . 'Ku každej položke: produkt = názov ako v letáku, krátko aj so značkou („Kuracie prsné rezne Vodňanské"); cena = akciová cena v eurách ako číslo; '
+        . 'povodna_cena = pôvodná cena, ak je uvedená, inak 0; mnozstvo = balenie („500 g", „1 kg", „1 ks"); podmienka = keď cena platí len s kartou '
+        . 'alebo aplikáciou, či pri kúpe viac kusov („s Lidl Plus", „s Clubcard", „s Kaufland Card", „pri kúpe 2 ks"), inak prázdne; '
+        . 'platne_od a platne_do pri položke len vtedy, keď platí inak než celý leták (RRRR-MM-DD), inak prázdne. '
+        . 'surovina = názov zo ZOZNAMU SUROVÍN appky, ktorej produkt zodpovedá, presne ako je v zozname (napr. „Kuracie prsné rezne" → „Kuracie prsia", '
+        . '„Rama" → „Margarín", „Mlieko polotučné 1,5 %" → „Mlieko"); keď žiadna nesedí, prázdne. Nič si nevymýšľaj, ber len to, čo v letáku naozaj je. '
+        . 'Do platne_od a platne_do na najvyššej úrovni daj platnosť celého letáka (RRRR-MM-DD), keď ju vieš. Vráť len JSON. '
+        . "\n\nZOZNAM SUROVÍN APPKY: " . implode('; ', $nazvy);
+}
+
+/** Volanie Gemini s ľubovoľnými časťami správy. Návrat: ['ok' => true, 'text' => …] alebo chyba. */
+function letaky_gemini(string $pokyny, array $casti, bool $vyhladavanie): array
+{
+    $modely = ai_env('LETAKY_MODEL_GEMINI');
+    $modely = $modely !== '' ? (preg_split('/[\s,;]+/', $modely, -1, PREG_SPLIT_NO_EMPTY) ?: []) : ai_modely('gemini');
+    $chyby = [];
+    foreach ($modely as $model) {
+        $telo = [
+            'systemInstruction' => ['parts' => [['text' => $pokyny]]],
+            'contents' => [['role' => 'user', 'parts' => $casti]],
+            'generationConfig' => ['thinkingConfig' => ['thinkingLevel' => 'low']],
+        ];
+        if ($vyhladavanie) {
+            $telo['tools'] = [['google_search' => new stdClass()]]; // s vyhľadávaním nejde JSON schéma, JSON sa vyberie z textu
+        } else {
+            $telo['generationConfig'] += ['responseMimeType' => 'application/json', 'responseJsonSchema' => letaky_schema()];
+        }
+        [$kod, $odpoved, $chybaCurl] = ai_http_post(ai_adresa('gemini') . '/models/' . rawurlencode($model) . ':generateContent',
+            ['x-goog-api-key: ' . ai_env('GEMINI_API_KEY')], $telo, LETAKY_AI_TIMEOUT);
+        if ($kod === 200) {
+            $text = ai_text_odpovede('gemini', json_decode($odpoved, true));
+            if ($text !== null && trim($text) !== '') {
+                return ['ok' => true, 'text' => $text, 'model' => $model];
+            }
+            $chyby[] = $model . ': prázdna odpoveď';
+            continue;
+        }
+        $chyby[] = $model . ': ' . ai_popis_chyby($kod, $odpoved, $chybaCurl);
+        if ($kod === 401 || $kod === 403) {
+            break;
+        }
+    }
+    return ['ok' => false, 'chyba' => implode('; ', $chyby)];
+}
+
+/** Stiahne PDF letáka do dočasného súboru. Návrat: cesta alebo null. */
+function letaky_stiahni(string $url): ?string
+{
+    $subor = tempnam(sys_get_temp_dir(), 'letak-');
+    $f = fopen($subor, 'wb');
+    $ch = curl_init($url);
+    $velkost = 0;
+    curl_setopt_array($ch, [
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => 180,
+        CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; EvidenciaReceptov/3.6; rodinna appka na recepty)',
+        CURLOPT_WRITEFUNCTION  => static function ($ch, string $data) use ($f, &$velkost): int {
+            $velkost += strlen($data);
+            return $velkost > LETAKY_STIAHNUT_MAX ? 0 : (int) fwrite($f, $data);
+        },
+    ]);
+    curl_exec($ch);
+    $kod = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    fclose($f);
+    if ($kod !== 200 || $velkost === 0 || $velkost > LETAKY_STIAHNUT_MAX) {
+        @unlink($subor);
+        return null;
+    }
+    return $subor;
+}
+
+/**
+ * Súbor (PDF, fotka) ako časť správy pre Gemini: malý priamo, veľký cez File API.
+ * Návrat: časť správy alebo ['chyba' => …].
+ */
+function letaky_cast_suboru(string $subor, string $mime): array
+{
+    $velkost = (int) filesize($subor);
+    if ($velkost <= LETAKY_INLINE_MAX) {
+        return ['inline_data' => ['mime_type' => $mime, 'data' => base64_encode((string) file_get_contents($subor))]];
+    }
+    // File API: 1. požiadavka dá adresu na nahratie, 2. nahratie, 3. čakanie, kým Gemini súbor spracuje.
+    $kluc = ai_env('GEMINI_API_KEY');
+    $zaklad = preg_replace('~/v1beta$~', '', ai_adresa('gemini'));
+    $adresaNahratia = '';
+    $ch = curl_init($zaklad . '/upload/v1beta/files');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
+        CURLOPT_POSTFIELDS => json_encode(['file' => ['display_name' => 'letak']]),
+        CURLOPT_HTTPHEADER => ['x-goog-api-key: ' . $kluc, 'Content-Type: application/json', 'X-Goog-Upload-Protocol: resumable',
+            'X-Goog-Upload-Command: start', 'X-Goog-Upload-Header-Content-Length: ' . $velkost, 'X-Goog-Upload-Header-Content-Type: ' . $mime],
+        CURLOPT_HEADERFUNCTION => static function ($ch, string $riadok) use (&$adresaNahratia): int {
+            if (stripos($riadok, 'x-goog-upload-url:') === 0) {
+                $adresaNahratia = trim(substr($riadok, 18));
+            }
+            return strlen($riadok);
+        },
+    ]);
+    curl_exec($ch);
+    curl_close($ch);
+    if ($adresaNahratia === '') {
+        return ['chyba' => 'Gemini nepustil nahratie veľkého letáka.'];
+    }
+    $ch = curl_init($adresaNahratia);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 300,
+        CURLOPT_POSTFIELDS => (string) file_get_contents($subor),
+        CURLOPT_HTTPHEADER => ['Content-Length: ' . $velkost, 'X-Goog-Upload-Offset: 0', 'X-Goog-Upload-Command: upload, finalize'],
+    ]);
+    $odpoved = json_decode((string) curl_exec($ch), true);
+    curl_close($ch);
+    $nazov = (string) ($odpoved['file']['name'] ?? '');
+    $uri = (string) ($odpoved['file']['uri'] ?? '');
+    if ($uri === '') {
+        return ['chyba' => 'Veľký leták sa do Gemini nenahral.'];
+    }
+    for ($i = 0; $i < 30 && ($odpoved['file']['state'] ?? 'ACTIVE') === 'PROCESSING'; $i++) {
+        sleep(4);
+        $ch = curl_init($zaklad . '/v1beta/' . $nazov);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => ['x-goog-api-key: ' . $kluc]]);
+        $stav = json_decode((string) curl_exec($ch), true);
+        curl_close($ch);
+        $odpoved = ['file' => is_array($stav) ? $stav : ['state' => 'ACTIVE']];
+    }
+    return ['file_data' => ['mime_type' => $mime, 'file_uri' => $uri]];
+}
+
+/**
+ * Prečíta akcie jedného letáka a uloží ich (staré akcie letáka nahradí).
+ * $subor = nahraté PDF alebo fotka (admin), inak PDF z webu obchodu alebo vyhľadávanie.
+ * Návrat: ['success' => bool, 'pocet' => int, 'error' => …].
+ */
+function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string $mime = null): array
+{
+    $letak = $pdo->prepare('SELECT * FROM letaky WHERE id = ?');
+    $letak->execute([$letakId]);
+    $l = $letak->fetch(PDO::FETCH_ASSOC);
+    if (!$l) {
+        return ['success' => false, 'error' => 'Leták neexistuje.'];
+    }
+    if (!letaky_ai_dostupne()) {
+        return ['success' => false, 'error' => 'Na čítanie akcií treba v nastaveniach kľúč Gemini (GEMINI_API_KEY).'];
+    }
+    @set_time_limit(LETAKY_AI_TIMEOUT * 3 + 120);
+    $pdo->prepare('UPDATE letaky SET pokusy = pokusy + 1 WHERE id = ?')->execute([$letakId]);
+    $obchod = $l['obchod'];
+    $pokyny = letaky_pokyny($pdo, $obchod);
+    $docasny = null;
+    $vyhladavanie = false;
+    try {
+        if ($subor !== null) {
+            $zdroj = 'nahrane';
+        } elseif ($l['pdf']) {
+            $zdroj = 'pdf';
+            $docasny = letaky_stiahni($l['pdf']);
+            if ($docasny === null) {
+                throw new RuntimeException('PDF letáka sa nepodarilo stiahnuť.');
+            }
+            $subor = $docasny;
+            $mime = 'application/pdf';
+        } else {
+            $zdroj = 'vyhladavanie';
+            $vyhladavanie = true;
+        }
+        if ($vyhladavanie) {
+            $casti = [['text' => 'Vyhľadaj na internete aktuálny akciový leták ' . LETAKY_OBCHODY[$obchod]['nazov'] . ' Slovensko'
+                . ($l['platne_od'] ? ' platný od ' . format_sk_date($l['platne_od']) . ($l['platne_do'] ? ' do ' . format_sk_date($l['platne_do']) : '') : '')
+                . ' a vypíš potraviny v akcii podľa pokynov. Odpovedz len JSON objektom {"platne_od": "", "platne_do": "", "akcie": [{"produkt": "", '
+                . '"surovina": "", "cena": 0, "povodna_cena": 0, "mnozstvo": "", "podmienka": "", "platne_od": "", "platne_do": ""}]}.']];
+        } else {
+            $cast = letaky_cast_suboru($subor, $mime ?? 'application/pdf');
+            if (isset($cast['chyba'])) {
+                throw new RuntimeException($cast['chyba']);
+            }
+            $casti = [$cast, ['text' => 'Vypíš potraviny v akcii z tohto letáka podľa pokynov a vráť JSON.']];
+        }
+        $odpoved = letaky_gemini($pokyny, $casti, $vyhladavanie);
+        if (!$odpoved['ok']) {
+            throw new RuntimeException('Gemini: ' . $odpoved['chyba']);
+        }
+        $data = ai_json_z_textu($odpoved['text']);
+        if (!is_array($data) || !is_array($data['akcie'] ?? null)) {
+            throw new RuntimeException('Gemini nevrátil zoznam akcií.');
+        }
+        $pocet = letaky_uloz_akcie($pdo, $l, $data, $zdroj);
+        return ['success' => true, 'pocet' => $pocet];
+    } catch (Throwable $e) {
+        $sprava = mb_substr($e->getMessage(), 0, 250, 'UTF-8');
+        $pdo->prepare("UPDATE letaky SET stav = 'chyba', chyba = ? WHERE id = ?")->execute([$sprava, $letakId]);
+        debug_log('LETÁKY: akcie ' . $obchod . ' (#' . $letakId . ') sa neprečítali: ' . $sprava);
+        return ['success' => false, 'error' => $sprava];
+    } finally {
+        if ($docasny !== null) {
+            @unlink($docasny);
+        }
+    }
+}
+
+/** Uloží akcie z odpovede AI (napárované na suroviny appky). Návrat: počet uložených. */
+function letaky_uloz_akcie(PDO $pdo, array $l, array $data, string $zdroj): int
+{
+    $katalog = [];
+    foreach (get_all_suroviny($pdo) as $s) {
+        $katalog[surovina_key($s['nazov'])] = (int) $s['id'];
+    }
+    $text = static fn($h, int $max): string => is_scalar($h) ? mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $h) ?? ''), 0, $max, 'UTF-8') : '';
+    $cena = static function ($h): ?float {
+        $h = is_string($h) ? str_replace([',', '€', ' '], ['.', '', ''], $h) : $h;
+        return is_numeric($h) && (float) $h > 0 && (float) $h < 10000 ? round((float) $h, 2) : null;
+    };
+    // Platnosť celého letáka od AI je presnejšia (Billa, Kaufland majú dátumy v letáku).
+    $od = letaky_datum($data['platne_od'] ?? null) ?? $l['platne_od'];
+    $do = letaky_datum($data['platne_do'] ?? null) ?? $l['platne_do'];
+    if ($od !== null && $do !== null && $do < $od) {
+        [$od, $do] = [$l['platne_od'], $l['platne_do']];
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM letaky_akcie WHERE letak_id = ?')->execute([(int) $l['id']]);
+        $vloz = $pdo->prepare('INSERT INTO letaky_akcie (letak_id, obchod, produkt, surovina_id, cena, povodna_cena, mnozstvo, podmienka, platne_od, platne_do)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $pocet = 0;
+        foreach (array_slice($data['akcie'], 0, 1500) as $a) {
+            if (!is_array($a) || ($produkt = $text($a['produkt'] ?? '', 200)) === '') {
+                continue;
+            }
+            $kluc = surovina_key($text($a['surovina'] ?? '', 100));
+            $povodna = $cena($a['povodna_cena'] ?? null);
+            $akciova = $cena($a['cena'] ?? null);
+            $vloz->execute([
+                (int) $l['id'], $l['obchod'], $produkt, $kluc !== '' ? ($katalog[$kluc] ?? null) : null,
+                $akciova, $povodna !== null && $akciova !== null && $povodna > $akciova ? $povodna : null,
+                $text($a['mnozstvo'] ?? '', 50) ?: null, $text($a['podmienka'] ?? '', 100) ?: null,
+                letaky_datum($a['platne_od'] ?? null), letaky_datum($a['platne_do'] ?? null),
+            ]);
+            $pocet++;
+        }
+        $pdo->prepare("UPDATE letaky SET stav = 'precitany', chyba = NULL, zdroj_akcii = ?, precitane_at = NOW(), platne_od = ?, platne_do = ? WHERE id = ?")
+            ->execute([$zdroj, $od, $do, (int) $l['id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    debug_log('LETÁKY: ' . $l['obchod'] . ' (#' . $l['id'] . ', ' . $zdroj . '): akcií ' . $pocet);
+    return $pocet;
+}
+
+/** Prečíta letáky, ktoré ešte nemajú akcie (aktuálne aj budúce), najviac $max naraz. Návrat: [id => výsledok]. */
+function letaky_precitaj_nove(PDO $pdo, int $max = 4): array
+{
+    if (!letaky_ai_dostupne()) {
+        return [];
+    }
+    $stmt = $pdo->prepare("SELECT id FROM letaky WHERE stav IN ('novy', 'chyba') AND pokusy < ? AND (platne_do IS NULL OR platne_do >= ?)
+        AND pridal IS NULL ORDER BY platne_od, id LIMIT " . max(1, $max));
+    $stmt->execute([LETAKY_MAX_POKUSOV, app_today()]);
+    $vysledky = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $vysledky[(int) $id] = letaky_precitaj($pdo, (int) $id);
+    }
+    return $vysledky;
+}
+
+/**
+ * Leták, ktorý nahral admin (PDF alebo fotka). Uloží ho ako leták obchodu na tento týždeň
+ * a prečíta akcie až po odpovedi. Návrat ako ostatné akcie appky.
+ */
+function letaky_nahraj(PDO $pdo, int $userId, string $obchod, $file): array
+{
+    if (!isset(LETAKY_OBCHODY[$obchod])) {
+        return ['success' => false, 'error' => 'Neznámy obchod.'];
+    }
+    if (!letaky_ai_dostupne()) {
+        return ['success' => false, 'error' => 'Na čítanie letáka treba v nastaveniach kľúč Gemini (GEMINI_API_KEY).'];
+    }
+    if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
+        return ['success' => false, 'error' => ($file['error'] ?? 0) === UPLOAD_ERR_INI_SIZE ? 'Súbor je väčší, než server dovolí nahrať.' : 'Súbor sa nenahral.'];
+    }
+    $mime = (string) (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+    if (!in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'], true)) {
+        return ['success' => false, 'error' => 'Nahraj leták v PDF alebo fotku (JPG, PNG).'];
+    }
+    $ciel = letaky_cache_priecinok() . '/nahraty-' . bin2hex(random_bytes(8)) . ($mime === 'application/pdf' ? '.pdf' : '.img');
+    if (!move_uploaded_file($file['tmp_name'], $ciel)) {
+        return ['success' => false, 'error' => 'Súbor sa nepodarilo uložiť.'];
+    }
+    $od = letaky_posledny_den(LETAKY_OBCHODY[$obchod]['den']);
+    $id = letaky_uloz($pdo, $obchod, ['kluc' => 'nahrane-' . date('YmdHis') . '-' . substr(sha1($ciel), 0, 6), 'nazov' => 'Nahratý leták',
+        'adresa' => LETAKY_OBCHODY[$obchod]['stranka'], 'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)], $userId);
+    // AI číta aj minútu — až po odpovedi, nahratý súbor sa potom zmaže.
+    po_odpovedi(static function () use ($pdo, $id, $ciel, $mime, $obchod): void {
+        try {
+            $vysledok = letaky_precitaj($pdo, $id, $ciel, $mime);
+            if ($vysledok['success']) {
+                letaky_upozorni($pdo, $obchod);
+            }
+        } finally {
+            @unlink($ciel);
+        }
+    });
+    return ['success' => true, 'message' => 'Leták je nahratý. AI z neho číta akcie, o chvíľu sa ukážu.'];
+}
+
+/* ----------------------------------------------------------------------
+   Akcie pre appku: recepty v akcii, suroviny v akcii, upozornenie
+   ---------------------------------------------------------------------- */
+
+/** Akcie, ktoré platia dnes (alebo od zajtra). */
+function letaky_aktualne_akcie(PDO $pdo, ?string $obchod = null): array
+{
+    $dnes = app_today();
+    $sql = 'SELECT a.id, a.obchod, a.produkt, a.surovina_id, s.nazov AS surovina, a.cena, a.povodna_cena, a.mnozstvo, a.podmienka,
+            COALESCE(a.platne_od, l.platne_od) AS platne_od, COALESCE(a.platne_do, l.platne_do) AS platne_do
+        FROM letaky_akcie a JOIN letaky l ON l.id = a.letak_id LEFT JOIN suroviny s ON s.id = a.surovina_id
+        WHERE COALESCE(a.platne_do, l.platne_do, ?) >= ? AND COALESCE(a.platne_od, l.platne_od, ?) <= ?'
+        . ($obchod !== null ? ' AND a.obchod = ?' : '') . ' ORDER BY a.obchod, s.nazov IS NULL, s.nazov, a.cena';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(array_merge([$dnes, $dnes, $dnes, letaky_plus_dni($dnes, 1)], $obchod !== null ? [$obchod] : []));
+    return array_map(static fn(array $r): array => [
+        'id' => (int) $r['id'], 'obchod' => $r['obchod'], 'produkt' => $r['produkt'],
+        'surovina_id' => $r['surovina_id'] !== null ? (int) $r['surovina_id'] : null, 'surovina' => $r['surovina'],
+        'cena' => $r['cena'] !== null ? (float) $r['cena'] : null, 'povodna_cena' => $r['povodna_cena'] !== null ? (float) $r['povodna_cena'] : null,
+        'mnozstvo' => $r['mnozstvo'], 'podmienka' => $r['podmienka'], 'platne_od' => $r['platne_od'], 'platne_do' => $r['platne_do'],
+    ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+}
+
+/** Najlacnejšia akcia každej suroviny v každom obchode: [surovina_id][obchod] => akcia. */
+function letaky_suroviny_v_akcii(array $akcie): array
+{
+    $mapa = [];
+    foreach ($akcie as $a) {
+        if ($a['surovina_id'] === null) {
+            continue;
+        }
+        $stara = $mapa[$a['surovina_id']][$a['obchod']] ?? null;
+        if ($stara === null || ($a['cena'] !== null && ($stara['cena'] === null || $a['cena'] < $stara['cena']))) {
+            $mapa[$a['surovina_id']][$a['obchod']] = $a;
+        }
+    }
+    return $mapa;
+}
+
+/**
+ * Recepty, ktorých aspoň $min surovín je v akcii v jednom obchode (soľ, voda, korenie sa nerátajú).
+ * Návrat: zoznam ['recept_id', 'nazov', 'obchod', 'suroviny' => [akcie], 'naposledy', 'hodnotenie'],
+ * najprv najviac surovín v akcii, potom najdlhšie nevarené.
+ */
+function letaky_recepty_v_akcii(PDO $pdo, int $min = LETAKY_MIN_SUROVIN, ?array $akcie = null): array
+{
+    $mapa = letaky_suroviny_v_akcii($akcie ?? letaky_aktualne_akcie($pdo));
+    if (!$mapa) {
+        return [];
+    }
+    $hodnotenia = get_recipe_ratings_summary($pdo);
+    $recepty = [];
+    foreach ($pdo->query('SELECT id, name, last_made_date FROM recipes') as $r) {
+        $recepty[(int) $r['id']] = $r;
+    }
+    $vysledok = [];
+    foreach (get_all_recipe_suroviny($pdo) as $receptId => $suroviny) {
+        if (!isset($recepty[$receptId])) {
+            continue;
+        }
+        $poObchodoch = [];
+        foreach ($suroviny as $s) {
+            if (in_array(surovina_key($s['nazov']), LETAKY_NERATAT, true)) {
+                continue;
+            }
+            foreach ($mapa[$s['id']] ?? [] as $obchod => $akcia) {
+                $poObchodoch[$obchod][$s['id']] = $akcia + ['surovina' => $s['nazov']];
+            }
+        }
+        foreach ($poObchodoch as $obchod => $vAkcii) {
+            if (count($vAkcii) >= $min) {
+                $vysledok[] = [
+                    'recept_id' => $receptId, 'nazov' => $recepty[$receptId]['name'], 'obchod' => $obchod,
+                    'suroviny' => array_values($vAkcii), 'naposledy' => $recepty[$receptId]['last_made_date'],
+                    'hodnotenie' => $hodnotenia[$receptId]['avg'] ?? null,
+                ];
+            }
+        }
+    }
+    usort($vysledok, static fn($a, $b) => [count($b['suroviny']), $a['naposledy'] ?? '0000-00-00'] <=> [count($a['suroviny']), $b['naposledy'] ?? '0000-00-00']);
+    return $vysledok;
+}
+
+/** „kuracie prsia, paprika a smotana" */
+function letaky_vymenuj(array $nazvy): string
+{
+    $nazvy = array_values(array_map(static fn($n) => mb_strtolower($n, 'UTF-8'), $nazvy));
+    return count($nazvy) > 1 ? implode(', ', array_slice($nazvy, 0, -1)) . ' a ' . end($nazvy) : ($nazvy[0] ?? '');
+}
+
+/** Text upozornenia „suroviny na recept sú v akcii" (zvlášť kvôli testom). */
+function letaky_upozornenie_text(array $kandidat): array
+{
+    $nazvy = array_map(static fn($s) => $s['surovina'], array_slice($kandidat['suroviny'], 0, 4));
+    return [
+        'nadpis' => 'V akcii ' . LETAKY_OBCHODY[$kandidat['obchod']]['v'] . ' 🛒',
+        'text' => mb_strtoupper(mb_substr(letaky_vymenuj($nazvy), 0, 1, 'UTF-8'), 'UTF-8') . mb_substr(letaky_vymenuj($nazvy), 1, null, 'UTF-8')
+            . (count($kandidat['suroviny']) > 4 ? ' a ďalšie' : '') . ' — čo tak uvariť „' . $kandidat['nazov'] . '"?',
+    ];
+}
+
+/**
+ * Pošle upozornenie na recept, na ktorý sú v akcii suroviny — najviac jedno na obchod
+ * za LETAKY_UPOZORNENIE_DNI dní a len cez deň (9:00–20:00), ak $lenCezDen.
+ * Prednosť má recept, ktorý sa aspoň 2 týždne nevaril. Návrat: zoznam odoslaných textov.
+ */
+function letaky_upozorni(PDO $pdo, ?string $lenObchod = null, bool $lenCezDen = true): array
+{
+    if (!letaky_available($pdo)) {
+        return [];
+    }
+    $hodina = (int) (new DateTime('now', new DateTimeZone(APP_TIMEZONE)))->format('G');
+    if ($lenCezDen && ($hodina < 9 || $hodina >= 20)) {
+        return [];
+    }
+    $odoslane = [];
+    $nedavno = letaky_plus_dni(app_today(), -14);
+    foreach (letaky_recepty_v_akcii($pdo) as $kandidat) {
+        $obchod = $kandidat['obchod'];
+        if (($lenObchod !== null && $obchod !== $lenObchod) || array_key_exists($obchod, $odoslane)) {
+            continue;
+        }
+        if ($kandidat['naposledy'] !== null && $kandidat['naposledy'] > $nedavno) {
+            continue; // nedávno varené — neponúkame
+        }
+        $bolo = $pdo->prepare('SELECT COUNT(*) FROM letaky_upozornenia WHERE obchod = ? AND odoslane_at >= NOW() - INTERVAL ' . LETAKY_UPOZORNENIE_DNI . ' DAY');
+        $bolo->execute([$obchod]);
+        if ((int) $bolo->fetchColumn() > 0) {
+            $odoslane[$obchod] = null;
+            continue;
+        }
+        $u = letaky_upozornenie_text($kandidat);
+        $pdo->prepare('INSERT INTO letaky_upozornenia (obchod, recept_id) VALUES (?, ?)')->execute([$obchod, $kandidat['recept_id']]);
+        send_push_notification($pdo, null, $u['nadpis'], $u['text'], './?recept=' . $kandidat['recept_id'], null, 'akcia-' . $obchod, 'normal');
+        $odoslane[$obchod] = $u['text'];
+    }
+    return array_values(array_filter($odoslane));
+}
+
+/** Kontrola obchodov pri otvorení Letákov — najviac raz za LETAKY_KONTROLA_HODIN (volá sa po odpovedi). */
+function letaky_skontroluj_ak_treba(PDO $pdo): void
+{
+    if (!letaky_automaticky()) {
+        return;
+    }
+    $znacka = letaky_cache_priecinok() . '/kontrola';
+    if (is_file($znacka) && filemtime($znacka) > time() - LETAKY_KONTROLA_HODIN * 3600) {
+        return;
+    }
+    @touch($znacka);
+    letaky_zisti_nove($pdo);
+    letaky_precitaj_nove($pdo, 1); // v bežnej požiadavke len jeden leták, zvyšok cron
+    letaky_upozorni($pdo);
+}
+
+/** Všetko pre stránku Letáky: obchody s aktuálnym letákom, recepty v akcii, akcie. */
+function letaky_prehlad(PDO $pdo): array
+{
+    $dnes = app_today();
+    $obchody = [];
+    $stmt = $pdo->prepare('SELECT l.*, (SELECT COUNT(*) FROM letaky_akcie a WHERE a.letak_id = l.id) AS pocet_akcii
+        FROM letaky l WHERE l.obchod = ? AND (l.platne_do IS NULL OR l.platne_do >= ?)
+        ORDER BY (l.platne_od IS NULL OR l.platne_od <= ?) DESC, l.pridal IS NOT NULL DESC, l.platne_od DESC, l.id DESC');
+    foreach (LETAKY_OBCHODY as $kluc => $info) {
+        $stmt->execute([$kluc, $dnes, $dnes]);
+        $letaky = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $mapuj = static fn(array $l): array => [
+            'id' => (int) $l['id'], 'nazov' => $l['nazov'], 'adresa' => $l['adresa'],
+            'platne_od' => $l['platne_od'], 'platne_do' => $l['platne_do'], 'stav' => $l['stav'],
+            'zdroj' => $l['zdroj_akcii'], 'pocet_akcii' => (int) $l['pocet_akcii'], 'nahraty' => $l['pridal'] !== null,
+        ];
+        $obchody[] = [
+            'kluc' => $kluc, 'nazov' => $info['nazov'], 'farba' => $info['farba'], 'text' => $info['text'], 'stranka' => $info['stranka'],
+            'letak' => $letaky ? $mapuj($letaky[0]) : null,
+            'dalsie' => array_map($mapuj, array_slice($letaky, 1, 3)),
+        ];
+    }
+    $akcie = letaky_aktualne_akcie($pdo);
+    $recepty = array_map(static fn(array $r): array => [
+        'id' => $r['recept_id'], 'nazov' => $r['nazov'], 'obchod' => $r['obchod'],
+        'suroviny' => array_map(static fn($a) => ['nazov' => $a['surovina'], 'produkt' => $a['produkt'], 'cena' => $a['cena'],
+            'povodna_cena' => $a['povodna_cena'], 'podmienka' => $a['podmienka']], $r['suroviny']),
+    ], letaky_recepty_v_akcii($pdo, LETAKY_MIN_SUROVIN, $akcie));
+    return ['success' => true, 'obchody' => $obchody, 'recepty' => array_slice($recepty, 0, 30), 'akcie' => $akcie,
+        'ai' => letaky_ai_dostupne(), 'min_surovin' => LETAKY_MIN_SUROVIN];
+}

@@ -109,6 +109,8 @@ function asistent_pokyny(PDO $pdo, array $pripojenie): string
         . 'a zavolaj uprav_recept len so zmenami, bez potvrdene. Prehľad zmien (pred → po) ukáž pod ' . $o . ' a nahlas sa krátko opýtaj „Mám to uložiť?". '
         . 'Až po jasnom súhlase („áno", „ulož") zavolaj uprav_recept znova s tými istými zmenami a potvrdene: true. Opravu zapracuj a ukáž prehľad znova. '
         . 'Na úpravu nikdy nepoužívaj pridaj_recept. Mazať recepty ani fotky nevieš — na to nech použije appku. '
+        // 3.6: akcie v letákoch
+        . (letaky_available($pdo) ? 'Na otázky o akciách v obchodoch („čo je v akcii", „kde je lacné maslo", „čo uvariť z akcií") použi akcie_v_letakoch. ' : '')
         . "\n\n"
         . (kucharky_pocet_stran($pdo) > 0
             ? 'Keď sa pýta, čo uvariť, alebo chce recept, ktorý v appke nie je, najprv pozri do rodinných kuchárok (hladaj_v_kucharkach) a odporuč recept odtiaľ aj s knihou a stranou; '

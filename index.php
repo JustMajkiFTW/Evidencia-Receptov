@@ -39,7 +39,7 @@ $action = $_POST['action'] ?? $_GET['action'] ?? null;
 if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recipe', 'delete_photo', 'get_logs', 'rate_recipe', 'save_push_subscription',
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
-        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas'], true)
+        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letak_nahraj'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -196,6 +196,29 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         /* ---------------- Recept z fotky cez AI (includes/ai.php) ---------------- */
         case 'ai_rozpoznaj':
             $result = ai_rozpoznaj($pdo, $userId, $_FILES['fotka'] ?? null, is_admin());
+            break;
+
+        /* ---------------- Letáky (includes/letaky.php, verzia 3.6) ---------------- */
+        case 'letaky_get':
+            if (!letaky_available($pdo)) {
+                $result = ['success' => false, 'error' => 'Letáky ešte nie sú v databáze pripravené (sql/migracia-3.6.sql).'];
+                break;
+            }
+            session_write_close();
+            $result = letaky_prehlad($pdo);
+            // Nové letáky obchodov sa zisťujú po odpovedi, najviac raz za pár hodín (inak cron).
+            po_odpovedi(static fn() => letaky_skontroluj_ak_treba($pdo));
+            break;
+
+        case 'letak_nahraj':
+            if (!is_admin()) {
+                http_response_code(403);
+                $result = ['success' => false, 'error' => 'Leták môže nahrať len admin.'];
+            } elseif (!letaky_available($pdo)) {
+                $result = ['success' => false, 'error' => 'Letáky ešte nie sú v databáze pripravené (sql/migracia-3.6.sql).'];
+            } else {
+                $result = letaky_nahraj($pdo, $userId, (string) ($_POST['obchod'] ?? ''), $_FILES['letak'] ?? null);
+            }
             break;
 
         /* ---------------- AI hlas (includes/hlas.php, verzia 3.5) ---------------- */
@@ -429,6 +452,8 @@ $aiZostava = $aiEnabled ? ai_zostava($pdo, $currentUserId) : null;
 $aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null;
 // AI asistent v appke (verzia 2.7): zapnutý s rovnakým kľúčom k AI ako recept z fotky, databázu netreba.
 $asistentEnabled = $aiEnabled;
+// Letáky obchodov (verzia 3.6): bez sql/migracia-3.6.sql sa v ponuke neukážu.
+$letakyEnabled = letaky_available($pdo);
 // Oslovenie v mobilnej hlavičke: krstné meno (prvé slovo celého mena), inak prihlasovacie meno.
 $menoOslovenie = trim((string) ($user['full_name'] ?? ''));
 $menoOslovenie = $menoOslovenie !== '' ? explode(' ', $menoOslovenie)[0] : (string) ($user['username'] ?? '');
@@ -471,7 +496,7 @@ header('X-Recepty-Offline: 1');
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=50">
+    <link rel="stylesheet" href="style.css?v=51">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -515,6 +540,11 @@ header('X-Recepty-Offline: 1');
         <i class="bi bi-cart3" aria-hidden="true"></i><span class="app-bocna-text">Nákupný zoznam</span>
         <span class="app-bocna-pocet<?= $shoppingCount ? '' : ' d-none' ?>" id="shoppingCount"
               aria-label="Položiek na kúpenie: <?= $shoppingCount ?>"><?= $shoppingCount ?></span>
+    </button>
+    <?php endif; ?>
+    <?php if ($letakyEnabled): ?>
+    <button type="button" class="app-bocna-polozka" onclick="openLetaky()" data-vyzaduje-siet>
+        <i class="bi bi-newspaper" aria-hidden="true"></i><span class="app-bocna-text">Letáky<small>Kaufland, Tesco, Lidl, Billa</small></span>
     </button>
     <?php endif; ?>
     <?php if (is_admin()): ?>
@@ -1455,6 +1485,9 @@ header('X-Recepty-Offline: 1');
                     <ul id="viewRecipeSuroviny" class="suroviny-view-list"></ul>
                 </div>
 
+                <!-- Suroviny v akcii v letákoch (verzia 3.6), vyplní letaky.receptAkcie() v script.js -->
+                <section id="viewRecipeAkcie" class="recipe-akcie mb-3 d-none" aria-label="Suroviny v akcii"></section>
+
                 <!-- Výživové hodnoty (verzia 3.0): odhad zo surovín, vyplní renderVyziva() v script.js -->
                 <section id="viewRecipeVyziva" class="recipe-vyziva mb-3 d-none" aria-labelledby="viewRecipeVyzivaNadpis">
                     <div class="form-label small text-secondary mb-1" id="viewRecipeVyzivaNadpis">Výživové hodnoty na porciu</div>
@@ -1553,6 +1586,50 @@ header('X-Recepty-Offline: 1');
         <i class="bi bi-list" aria-hidden="true"></i><span>Viac</span>
     </button>
 </nav>
+<?php if ($letakyEnabled): ?>
+<!-- ================= MODAL: Letáky (verzia 3.6) =================
+     Dlaždice obchodov s aktuálnym letákom (otvorí sa z webu obchodu), recepty, na ktoré sú
+     suroviny v akcii, a zoznam akcií. Vyplní ho script.js (letaky) z akcie letaky_get. -->
+<div class="modal fade modal-s-listou" id="letakyModal" tabindex="-1" aria-hidden="true" aria-labelledby="letakyTitle">
+    <div class="modal-dialog modal-dialog-scrollable modal-lg modal-fullscreen-md-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="letakyTitle"><i class="bi bi-newspaper me-2" aria-hidden="true"></i>Letáky</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
+            </div>
+            <div class="modal-body">
+                <div class="letaky-dlazdice" id="letakyDlazdice" aria-live="polite"></div>
+                <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták z webu obchodu.</p>
+                <section class="letaky-sekcia" id="letakyRecepty" hidden>
+                    <h6 class="letaky-nadpis"><i class="bi bi-stars me-1" aria-hidden="true"></i>Recepty, na ktoré je teraz akcia</h6>
+                    <p class="letaky-pozn">Aspoň tri suroviny receptu sú v akcii v jednom obchode.</p>
+                    <div id="letakyReceptyZoznam"></div>
+                </section>
+                <section class="letaky-sekcia" id="letakyAkcie" hidden>
+                    <h6 class="letaky-nadpis"><i class="bi bi-tag me-1" aria-hidden="true"></i>Čo je v akcii</h6>
+                    <input type="search" class="form-control mb-2" id="letakyHladaj" placeholder="Hľadať, napr. maslo…" aria-label="Hľadať v akciách" autocomplete="off">
+                    <div id="letakyAkcieZoznam"></div>
+                </section>
+                <?php if (is_admin()): ?>
+                <section class="letaky-sekcia">
+                    <h6 class="letaky-nadpis"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať leták</h6>
+                    <p class="letaky-pozn">Keď appka akcie obchodu sama nenačíta, nahraj leták v PDF alebo fotku strany. AI z neho prečíta potraviny v akcii.</p>
+                    <form id="letakyNahratForm" class="letaky-nahrat">
+                        <select class="form-select" name="obchod" required aria-label="Obchod">
+                            <?php foreach (LETAKY_OBCHODY as $kluc => $obchod): ?>
+                            <option value="<?= htmlspecialchars($kluc) ?>"><?= htmlspecialchars($obchod['nazov']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <input type="file" class="form-control" name="letak" accept="application/pdf,image/*" required aria-label="Leták v PDF alebo fotka">
+                        <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať</button>
+                    </form>
+                </section>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 <!-- ================= MODAL: Viac (len telefón) — motív, biometria, upozornenia, správa ================= -->
 <div class="modal fade modal-s-listou" id="viacModal" tabindex="-1" aria-hidden="true" aria-labelledby="viacModalTitle">
     <div class="modal-dialog modal-fullscreen">
@@ -1587,6 +1664,13 @@ header('X-Recepty-Offline: 1');
                         <span class="viac-text">Upozornenia</span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
+                    <?php if ($letakyEnabled): ?>
+                    <button type="button" class="viac-riadok" onclick="openLetaky()" data-vyzaduje-siet>
+                        <i class="bi bi-newspaper viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">Letáky<small>Kaufland, Tesco, Lidl, Billa</small></span>
+                        <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
+                    </button>
+                    <?php endif; ?>
                     <?php if ($asistentEnabled): ?>
                     <button type="button" class="viac-riadok" onclick="openAsistent()" data-vyzaduje-siet>
                         <i class="bi bi-mic-fill viac-ikona" aria-hidden="true"></i>
@@ -1918,7 +2002,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=52"></script>
+<script src="script.js?v=53"></script>
 </body>
 </html>
 <?php

@@ -190,6 +190,19 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
             ['inlineData' => ['mimeType' => 'audio/L16;codec=pcm;rate=24000', 'data' => base64_encode(str_repeat("\x00\x01", 2400))]],
         ]], 'finishReason' => 'STOP']]]);
     }
+    // Letáky (3.6): z nahratého PDF „prečíta" akcie — tri suroviny receptu z hlasu (Múka, Vajcia, Kakao) a jednu bez suroviny.
+    if (str_starts_with((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''), 'AKCIOVÝ LETÁK')) {
+        $subor = $telo['contents'][0]['parts'][0]['inline_data'] ?? null;
+        if (($subor['mime_type'] ?? '') !== 'application/pdf' || !str_starts_with((string) base64_decode((string) ($subor['data'] ?? '')), '%PDF')) {
+            chyba(400, 'Chýba PDF letáka.');
+        }
+        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => json_encode(['platne_od' => '', 'platne_do' => '', 'akcie' => [
+            ['produkt' => 'Múka hladká Kolárovo', 'surovina' => 'Múka hladká', 'cena' => 0.59, 'povodna_cena' => 0.89, 'mnozstvo' => '1 kg', 'podmienka' => ''],
+            ['produkt' => 'Vajcia M', 'surovina' => 'Vajcia', 'cena' => 1.99, 'povodna_cena' => 0, 'mnozstvo' => '10 ks', 'podmienka' => ''],
+            ['produkt' => 'Kakao Figa', 'surovina' => 'kakao', 'cena' => '1,29', 'povodna_cena' => 1.79, 'mnozstvo' => '100 g', 'podmienka' => 's Lidl Plus'],
+            ['produkt' => 'Banány', 'surovina' => '', 'cena' => 1.09, 'povodna_cena' => 0, 'mnozstvo' => '1 kg', 'podmienka' => ''],
+        ]], JSON_UNESCAPED_UNICODE)]]], 'finishReason' => 'STOP']]]);
+    }
     $casti = $telo['contents'][0]['parts'] ?? [];
     $vyziva = vyziva_odpoved((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''),
         (string) ($casti ? ($casti[count($casti) - 1]['text'] ?? '') : ''))

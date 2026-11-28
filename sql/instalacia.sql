@@ -349,6 +349,59 @@ CREATE TABLE IF NOT EXISTS `kucharky_strany` (
   CONSTRAINT `fk_ks_kucharka` FOREIGN KEY (`kucharka_id`) REFERENCES `kucharky` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Letáky obchodov (3.6): Kaufland, Tesco, Lidl, Billa. Appka si raz denne zistí aktuálny leták
+-- (alebo ho nahrá admin), v appke sa otvorí leták z webu obchodu. Samotný leták sa neukladá.
+CREATE TABLE IF NOT EXISTS `letaky` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `obchod` varchar(20) NOT NULL,                -- kaufland | tesco | lidl | billa
+  `kluc` varchar(190) NOT NULL,                 -- čím obchod leták označuje (adresa, dátum…), aby sa nezdvojil
+  `nazov` varchar(150) NOT NULL,
+  `adresa` varchar(500) NOT NULL,               -- leták na webe obchodu (otvorí sa v appke)
+  `pdf` varchar(500) DEFAULT NULL,              -- PDF letáka na webe obchodu (AI ho prečíta), NULL = akcie cez vyhľadávanie
+  `platne_od` date DEFAULT NULL,
+  `platne_do` date DEFAULT NULL,
+  `stav` varchar(20) NOT NULL DEFAULT 'novy',   -- novy | precitany | chyba
+  `zdroj_akcii` varchar(20) DEFAULT NULL,       -- pdf | nahrane | vyhladavanie
+  `chyba` varchar(255) DEFAULT NULL,
+  `pokusy` tinyint(3) UNSIGNED NOT NULL DEFAULT 0,
+  `pridal` int(11) DEFAULT NULL,                -- users.id, keď leták nahral admin
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `precitane_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_letaky_kluc` (`obchod`, `kluc`),
+  KEY `idx_letaky_platnost` (`obchod`, `platne_do`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Potraviny v akcii z letáka (vytiahne ich AI). surovina_id = surovina appky, ktorej produkt zodpovedá.
+CREATE TABLE IF NOT EXISTS `letaky_akcie` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `letak_id` int(10) UNSIGNED NOT NULL,
+  `obchod` varchar(20) NOT NULL,
+  `produkt` varchar(200) NOT NULL,
+  `surovina_id` int(10) UNSIGNED DEFAULT NULL,
+  `cena` decimal(8,2) DEFAULT NULL,
+  `povodna_cena` decimal(8,2) DEFAULT NULL,
+  `mnozstvo` varchar(50) DEFAULT NULL,          -- „500 g", „1 kg"
+  `podmienka` varchar(100) DEFAULT NULL,        -- „s Lidl Plus", „s Clubcard", „pri kúpe 2 ks"
+  `platne_od` date DEFAULT NULL,
+  `platne_do` date DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_la_letak` (`letak_id`),
+  KEY `idx_la_surovina` (`surovina_id`),
+  CONSTRAINT `fk_la_letak` FOREIGN KEY (`letak_id`) REFERENCES `letaky` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_la_surovina` FOREIGN KEY (`surovina_id`) REFERENCES `suroviny` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Odoslané upozornenia „suroviny na recept sú v akcii" — najviac jedno na obchod za týždeň.
+CREATE TABLE IF NOT EXISTS `letaky_upozornenia` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `obchod` varchar(20) NOT NULL,
+  `recept_id` int(11) NOT NULL,
+  `odoslane_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_lu_obchod` (`obchod`, `odoslane_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- ----------------------------------------------------------------------
 -- Základný zoznam surovín (418 položiek v 14 kategóriách)
 -- ----------------------------------------------------------------------

@@ -380,6 +380,26 @@ if ($rezim === 'asistent') {
         $o = akcia($p, $csrf, 'asistent_hlas', ['text' => '']);
         over($o->kod === 503, 'Prázdny text AI hlas nevyrobí', $o->popis());
     }
+    // 3.6: letáky — admin nahrá PDF, AI z neho prečíta akcie, recept z hlasu má v akcii 3 suroviny
+    if ($sluzba === 'Gemini' && str_contains($stranka, 'id="letakyModal"')) {
+        $o = $p->post('index.php', ['action' => 'letak_nahraj', 'csrf_token' => $csrf, 'obchod' => 'lidl',
+            'letak' => new CURLFile(__DIR__ . '/kucharka-test.pdf', 'application/pdf', 'letak.pdf')]);
+        over(uspech($o), 'Admin nahrá leták v PDF', $o->popis());
+        $o = akcia($p, $csrf, 'letaky_get');
+        $l = $o->json() ?? [];
+        $lidl = array_column($l['obchody'] ?? [], null, 'kluc')['lidl'] ?? [];
+        over(uspech($o) && count($l['obchody'] ?? []) === 4 && ($lidl['letak']['pocet_akcii'] ?? 0) === 4 && ($lidl['letak']['nahraty'] ?? false) === true,
+            'AI z letáka prečíta akcie (4 potraviny v Lidli)', $o->popis());
+        $akcieL = array_column($l['akcie'] ?? [], null, 'produkt');
+        over(($akcieL['Kakao Figa']['surovina'] ?? '') === 'Kakao' && ($akcieL['Kakao Figa']['cena'] ?? 0) == 1.29
+            && ($akcieL['Kakao Figa']['podmienka'] ?? '') === 's Lidl Plus' && array_key_exists('surovina', $akcieL['Banány'] ?? []) && $akcieL['Banány']['surovina'] === null,
+            'Akcie sú napárované na suroviny appky (aj cena „1,29" a podmienka)', json_encode($l['akcie'] ?? null, JSON_UNESCAPED_UNICODE));
+        $vAkcii = array_column($l['recepty'] ?? [], null, 'id')[$receptId] ?? null;
+        over(($vAkcii['obchod'] ?? '') === 'lidl' && count($vAkcii['suroviny'] ?? []) === 3,
+            'Recept s 3 surovinami v akcii v jednom obchode je medzi „Recepty, na ktoré je teraz akcia"', json_encode($l['recepty'] ?? null, JSON_UNESCAPED_UNICODE));
+        $o = akcia($p, $csrf, 'letak_nahraj', ['obchod' => 'neznamy']);
+        over(($o->json()['success'] ?? null) === false, 'Leták pre neznámy obchod sa odmietne', $o->popis());
+    }
     $o = $spytaj('Povedz mi celý recept');
     over(uspech($o) && ($o->json()['odpoved'] ?? '') === 'Tu je celý recept, podrobnosti máš na obrazovke.'
         && ($o->json()['podrobnosti'] ?? '') === "Palacinky\n- 250 g Múka hladká\n- 2 Vajcia\n1. Vymiešaj cesto.\n2. Opeč na panvici.",
@@ -778,6 +798,24 @@ if ($objednavkyVDb) {
 }
 
 /* ---------------------------------------------------------------------- */
+/* 5a2. Letáky (verzia 3.6, tabuľky z migracia-3.6.sql) — bez AI len obchody */
+/* ---------------------------------------------------------------------- */
+echo "\nLetáky\n";
+$stranka = $p->get('index.php')->telo;
+$o = akcia($p, $csrf, 'letaky_get');
+if ($plny) {
+    over(str_contains($stranka, 'id="letakyModal"') && substr_count($stranka, 'onclick="openLetaky()"') >= 2,
+        'Letáky sú v ponuke (bočná ponuka aj Viac) a v okne');
+    $obchody = array_column($o->json()['obchody'] ?? [], 'nazov');
+    over(uspech($o) && $obchody === ['Kaufland', 'Tesco', 'Lidl', 'Billa'], 'Letáky: obchody Kaufland, Tesco, Lidl, Billa', $o->popis());
+    $o = $p->post('index.php', ['action' => 'letak_nahraj', 'csrf_token' => $csrf, 'obchod' => 'lidl',
+        'letak' => new CURLFile(__DIR__ . '/kucharka-test.pdf', 'application/pdf', 'letak.pdf')]);
+    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Bez kľúča Gemini sa leták nenahrá (AI by ho neprečítalo)', $o->popis());
+} else {
+    over(nespadla($o) && !str_contains($stranka, 'id="letakyModal"'), 'Bez migrácie 3.6 letáky nie sú v ponuke a akcia nespadne', $o->popis());
+}
+
+/* ---------------------------------------------------------------------- */
 /* 5b. Recept z fotky (AI, verzia 1.8) — test nemá kľúč k AI, funkcia musí  */
 /*     byť vypnutá, nič neukázať a pri pokuse nespadnúť.                     */
 /* ---------------------------------------------------------------------- */
@@ -894,6 +932,10 @@ if ($mcpVDatabaze) {
         'Asistent vidí všetky nástroje', implode(', ', $nastroje));
 
     $volaj = static fn(string $nastroj, array $argumenty) => $mcp($kluc, 'tools/call', ['name' => $nastroj, 'arguments' => $argumenty]);
+    if (in_array('akcie_v_letakoch', $nastroje, true)) { // 3.6
+        $o = $volaj('akcie_v_letakoch', ['dotaz' => 'maslo']);
+        over(($o->json()['result']['isError'] ?? true) === false, 'Asistent vie pozrieť akcie v letákoch', $o->popis());
+    }
     $vysledok = static fn(Odpoved $o): array => $o->json()['result'] ?? [];
 
     $nazovMcp = "Bábovka od asistenta $znacka";

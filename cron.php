@@ -1,6 +1,7 @@
 <?php
 /**
- * cron.php — pravidelná úloha appky: pripomienka „dlho ste nevarili".
+ * cron.php — pravidelná úloha appky: pripomienka „dlho ste nevarili", výživové hodnoty,
+ * kuchárky v PDF a letáky obchodov (3.6: nové letáky, akcie cez AI, upozornenie na recepty v akcii).
  *
  * Nastav v administrácii hostingu cron, ktorý raz denne (napr. o 17:00) zavolá:
  *   https://example.com/cron.php?key=TVOJ_KLUC
@@ -38,5 +39,22 @@ require_once __DIR__ . '/includes/kucharky.php';
 if (kucharky_available($pdo)) {
     foreach (kucharky_spracuj_nove($pdo, 3) as $subor => $vysledok) {
         echo 'Kuchárka ' . $subor . ': ' . ($vysledok['success'] ? 'strán: ' . $vysledok['strany'] : $vysledok['error']) . "\n";
+    }
+}
+
+// Letáky (3.6): nové letáky obchodov, akcie z nich (AI) a upozornenie na recepty, na ktoré sú suroviny v akcii.
+require_once __DIR__ . '/includes/ai.php';
+require_once __DIR__ . '/includes/letaky.php';
+if (letaky_available($pdo)) {
+    if (letaky_automaticky()) {
+        foreach (letaky_zisti_nove($pdo) as $obchod => $poznamka) {
+            echo 'Leták ' . $obchod . ': ' . $poznamka . "\n";
+        }
+    }
+    foreach (letaky_precitaj_nove($pdo, 4) as $id => $vysledok) {
+        echo 'Akcie z letáka #' . $id . ': ' . ($vysledok['success'] ? $vysledok['pocet'] : $vysledok['error']) . "\n";
+    }
+    foreach (letaky_upozorni($pdo) as $text) {
+        echo 'Upozornenie: ' . $text . "\n";
     }
 }
