@@ -13,11 +13,16 @@
  * - Keď sú v jednom obchode v akcii aspoň LETAKY_MIN_SUROVIN suroviny niektorého
  *   receptu, príde upozornenie „čo tak uvariť…" — najviac jedno na obchod za týždeň.
  * - LETAKY_AUTOMATICKY=0 vypne automatické zisťovanie letákov (ostane ručné nahratie).
+ * - Kaufland: oficiálny web chce overenie „nie som robot", preto sa leták berie z AkčnéLetáky.sk
+ *   (kaufland.akcneletaky.sk, verzia pre LETAKY_KAUFLAND_REGION, predvolene Bratislava). Ich robots.txt
+ *   tieto stránky nezakazuje; appka ich načíta najviac raz za pár hodín, AI prečíta text stránky
+ *   (produkty a ceny) a uloží len zoznam akcií.
  */
 
 const LETAKY_OBCHODY = [
     'kaufland' => ['nazov' => 'Kaufland', 'v' => 'v Kauflande', 'farba' => '#e10915', 'text' => '#ffffff',
-        'stranka' => 'https://www.kaufland.sk/letak.html', 'den' => 4],          // leták od štvrtka
+        // kaufland.sk chce overenie „nie som robot" — leták je aj na AkčnéLetáky.sk (regionálne verzie, text s cenami)
+        'stranka' => 'https://kaufland.akcneletaky.sk/', 'den' => 4],          // leták od štvrtka
     'tesco'    => ['nazov' => 'Tesco', 'v' => 'v Tescu', 'farba' => '#00539f', 'text' => '#ffffff',
         'stranka' => 'https://www.tesco.sk/akciove-ponuky/letaky-a-katalogy', 'den' => 3], // od stredy
     'lidl'     => ['nazov' => 'Lidl', 'v' => 'v Lidli', 'farba' => '#0050aa', 'text' => '#fff000',
@@ -224,7 +229,14 @@ function letaky_zisti_obchod(string $obchod, ?string &$poznamka = null): array
             break;
 
         case 'kaufland':
-            // PDF letáka, ak ho stránka ponúka; inak sa akcie hľadajú inak (vyhľadávanie).
+            // AkčnéLetáky.sk: odkazy „/kaufland-letak-od-26-11-2026-bratislava-trnava-nitra_27284/" (regionálne verzie).
+            foreach (letaky_kaufland_z_html($telo) as $l) {
+                $letaky[$l['kluc']] = $l;
+            }
+            if ($letaky) {
+                break;
+            }
+            // Oficiálna stránka (LETAKY_STRANKA_KAUFLAND): PDF letáka, ak ho ponúka; inak vyhľadávanie.
             if (preg_match_all('~https://[^"\'\s<>]+\.pdf~i', html_entity_decode($telo, ENT_QUOTES), $zhody)) {
                 foreach (array_unique($zhody[0]) as $pdf) {
                     if (preg_match('/let[aá]k|leaflet|prospekt/i', rawurldecode($pdf))) {
@@ -239,6 +251,43 @@ function letaky_zisti_obchod(string $obchod, ?string &$poznamka = null): array
     }
     $poznamka = $letaky ? 'letákov: ' . count($letaky) : 'na stránke som leták nenašiel';
     return array_values($letaky);
+}
+
+/**
+ * Letáky Kauflandu zo stránky kaufland.akcneletaky.sk — len verzia pre región LETAKY_KAUFLAND_REGION
+ * (časť adresy, predvolene „bratislava"), bez katalógov a vianočných letákov.
+ */
+function letaky_kaufland_z_html(string $html, ?string $region = null): array
+{
+    $region = strtolower($region ?? (ai_env('LETAKY_KAUFLAND_REGION') ?: 'bratislava'));
+    preg_match_all('~(?:https://kaufland\.akcneletaky\.sk)?/(kaufland-letak-od-(\d{2})-(\d{2})-(\d{4})-([a-z0-9-]+)_(\d+))/~', $html, $zhody, PREG_SET_ORDER);
+    $letaky = [];
+    foreach ($zhody as $z) {
+        if (!str_contains($z[5], $region) || isset($letaky[$z[1]]) || !checkdate((int) $z[3], (int) $z[2], (int) $z[4])) {
+            continue;
+        }
+        $od = sprintf('%s-%s-%s', $z[4], $z[3], $z[2]);
+        $mesta = implode(', ', array_map(static fn($m) => mb_convert_case($m, MB_CASE_TITLE, 'UTF-8'), explode('-', $z[5])));
+        $letaky[$z[1]] = ['kluc' => $z[1], 'nazov' => 'Leták od ' . (int) $z[2] . '. ' . (int) $z[3] . '. (' . $mesta . ')',
+            'adresa' => 'https://kaufland.akcneletaky.sk/' . $z[1] . '/', 'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
+    }
+    return array_values($letaky);
+}
+
+/** Text stránky s letákom (produkty a ceny) bez HTML — pre AI. */
+function letaky_text_stranky(string $html): string
+{
+    $html = preg_replace('~<(script|style|noscript|svg)\b[^>]*>.*?</\1>~si', ' ', $html) ?? $html;
+    $html = preg_replace('~<(br|/p|/div|/li|/tr|/h\d)\b[^>]*>~i', "\n", $html) ?? $html;
+    $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = preg_replace(['/[ \t\x{00A0}]+/u', '/\s*\n\s*/u'], [' ', "\n"], $text) ?? $text;
+    return mb_substr(trim($text), 0, 60000, 'UTF-8');
+}
+
+/** Leták, ktorého akcie sú ako text na stránke (AkčnéLetáky.sk) — AI prečíta text, nie PDF. */
+function letaky_je_textova_stranka(string $adresa): bool
+{
+    return (bool) preg_match('~^https://[a-z0-9-]+\.akcneletaky\.sk/[^/]+_\d+/$~', $adresa);
 }
 
 /** Týždenný leták bez údajov z webu (stránka nepustila) — dlaždica otvorí stránku obchodu, akcie cez vyhľadávanie. */
@@ -482,8 +531,16 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
     $docasny = null;
     $vyhladavanie = false;
     try {
+        $textStranky = null;
         if ($subor !== null) {
             $zdroj = 'nahrane';
+        } elseif (!$l['pdf'] && letaky_je_textova_stranka($l['adresa'])) {
+            $zdroj = 'stranka';
+            [$kod, $html, $chyba] = letaky_http_get($l['adresa'], 30);
+            if ($kod !== 200 || letaky_je_overenie($kod, $html)) {
+                throw new RuntimeException('Stránka s letákom sa nenačítala (' . ($chyba ?: $kod) . ').');
+            }
+            $textStranky = letaky_text_stranky($html);
         } elseif ($l['pdf']) {
             $zdroj = 'pdf';
             $docasny = letaky_stiahni($l['pdf']);
@@ -496,7 +553,9 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
             $zdroj = 'vyhladavanie';
             $vyhladavanie = true;
         }
-        if ($vyhladavanie) {
+        if ($textStranky !== null) {
+            $casti = [['text' => "Toto je text stránky s letákom (produkty a ceny). Vypíš z neho potraviny v akcii podľa pokynov a vráť JSON.\n\n" . $textStranky]];
+        } elseif ($vyhladavanie) {
             $casti = [['text' => 'Vyhľadaj na internete aktuálny akciový leták ' . LETAKY_OBCHODY[$obchod]['nazov'] . ' Slovensko'
                 . ($l['platne_od'] ? ' platný od ' . format_sk_date($l['platne_od']) . ($l['platne_do'] ? ' do ' . format_sk_date($l['platne_do']) : '') : '')
                 . ' a vypíš potraviny v akcii podľa pokynov. Odpovedz len JSON objektom {"platne_od": "", "platne_do": "", "akcie": [{"produkt": "", '
@@ -782,7 +841,7 @@ function letaky_skontroluj_ak_treba(PDO $pdo): void
     if (!letaky_automaticky()) {
         return;
     }
-    $znacka = letaky_cache_priecinok() . '/kontrola';
+    $znacka = letaky_cache_priecinok() . '/kontrola-2'; // -2: po zmene zdroja Kauflandu skontrolovať hneď
     if (is_file($znacka) && filemtime($znacka) > time() - LETAKY_KONTROLA_HODIN * 3600) {
         return;
     }

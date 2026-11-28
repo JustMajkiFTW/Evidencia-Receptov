@@ -83,6 +83,15 @@ over(letaky_posledny_den(4, '2026-11-29') === '2026-11-26' && letaky_posledny_de
     && letaky_posledny_den(3, '2026-11-24') === '2026-11-18', 'Začiatok týždenného letáka (posledný štvrtok, pondelok, streda)');
 over(letaky_je_overenie(403, '') && letaky_je_overenie(200, '<title>Just a moment...</title>') && !letaky_je_overenie(200, '<html>Leták</html>'),
     'Overenie „nie som robot" appka spozná (a neobchádza)');
+$kauflandHtml = '<a href="/kaufland-vianoce-od-26-11-2026_27303/">V</a><a href="https://kaufland.akcneletaky.sk/kaufland-letak-od-26-11-2026-bratislava-trnava-nitra_27284/">BA</a>'
+    . '<a href="/kaufland-letak-od-26-11-2026-kosice-presov-zilina_27282/">KE</a><a href="/kaufland-letak-od-26-11-2026-bratislava-trnava-nitra_27284/">BA</a>';
+$kaufland = letaky_kaufland_z_html($kauflandHtml, 'bratislava');
+over(count($kaufland) === 1 && $kaufland[0]['adresa'] === 'https://kaufland.akcneletaky.sk/kaufland-letak-od-26-11-2026-bratislava-trnava-nitra_27284/'
+    && $kaufland[0]['platne_od'] === '2026-11-26' && $kaufland[0]['platne_do'] === '2026-12-02' && letaky_je_textova_stranka($kaufland[0]['adresa'])
+    && count(letaky_kaufland_z_html($kauflandHtml, 'kosice')) === 1,
+    'Kaufland z AkčnéLetáky.sk: len leták pre zvolený región (bez katalógu a vianočného)', json_encode($kaufland, JSON_UNESCAPED_UNICODE));
+over(letaky_text_stranky('<style>x{}</style><div>Maslo 250 g</div><script>alert(1)</script><p>1,49&nbsp;€</p>') === "Maslo 250 g\n1,49 €",
+    'Text stránky s letákom bez HTML pre AI', json_encode(letaky_text_stranky('<div>Maslo 250 g</div><p>1,49&nbsp;€</p>'), JSON_UNESCAPED_UNICODE));
 over(letaky_datum('2026-12-06T00:00:00') === '2026-12-06' && letaky_datum('2026-02-31') === null && letaky_datum('') === null, 'Dátum z letáka');
 
 if (getenv('TEST_DB_NAME')) {
