@@ -814,7 +814,9 @@ if ($objednavkyVDb) {
 echo "\nLetáky\n";
 $stranka = $p->get('index.php')->telo;
 $o = akcia($p, $csrf, 'letaky_get');
-if ($plny) {
+// Databáza z verzie 3.6.0 a novšej už letáky má aj bez migrácie (ako pri Objednanom jedle).
+$letakyVDb = $plny || str_contains($stranka, 'id="strankaLetaky"');
+if ($letakyVDb) {
     over(str_contains($stranka, 'id="strankaLetaky"') && str_contains($stranka, 'data-stranka="letaky"') && str_contains($stranka, 'onclick="openLetaky()"'),
         'Letáky sú samostatná stránka (bočná ponuka, Viac), adresa index.php#letaky');
     $obchody = array_column($o->json()['obchody'] ?? [], 'nazov');
