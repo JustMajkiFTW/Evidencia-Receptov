@@ -887,13 +887,13 @@ function letaky_precitaj_znova(PDO $pdo, int $letakId): array
         return ['success' => false, 'error' => 'Na čítanie akcií treba v nastaveniach kľúč Gemini (GEMINI_API_KEY).'];
     }
     $pdo->prepare("UPDATE letaky SET stav = 'novy', chyba = NULL, pokusy = 0 WHERE id = ?")->execute([$letakId]);
-    $obchod = $l['obchod'];
-    po_odpovedi(static function () use ($pdo, $letakId, $obchod): void {
-        if (letaky_precitaj($pdo, $letakId)['success']) {
-            letaky_upozorni($pdo, $obchod);
-        }
-    });
-    return ['success' => true, 'message' => 'AI číta leták znova, o pár minút obnov Letáky.'];
+    // Číta sa hneď v tejto požiadavke (trvá aj minútu) — appka na odpoveď čaká na pozadí.
+    $vysledok = letaky_precitaj($pdo, $letakId);
+    if ($vysledok['success']) {
+        letaky_upozorni($pdo, $l['obchod']);
+        return ['success' => true, 'message' => 'Akcie sú prečítané (' . $vysledok['pocet'] . ').'];
+    }
+    return ['success' => false, 'error' => $vysledok['error']];
 }
 
 /* ----------------------------------------------------------------------
@@ -1035,17 +1035,28 @@ function letaky_upozorni(PDO $pdo, ?string $lenObchod = null, bool $lenCezDen = 
     return array_values(array_filter($odoslane));
 }
 
-/** Kontrola obchodov pri otvorení Letákov — najviac raz za LETAKY_KONTROLA_HODIN (volá sa po odpovedi). */
+function letaky_znacka_kontroly(): string
+{
+    return letaky_cache_priecinok() . '/kontrola-4'; // -4: po zmene zdroja akcií skontrolovať hneď
+}
+
+/** Treba skontrolovať obchody? (automatika zapnutá a od poslednej kontroly ubehlo LETAKY_KONTROLA_HODIN) */
+function letaky_treba_kontrolu(): bool
+{
+    $znacka = letaky_znacka_kontroly();
+    return letaky_automaticky() && !(is_file($znacka) && filemtime($znacka) > time() - LETAKY_KONTROLA_HODIN * 3600);
+}
+
+/**
+ * Kontrola obchodov pri otvorení Letákov — najviac raz za LETAKY_KONTROLA_HODIN. Volá ju appka
+ * samostatnou požiadavkou na pozadí (letaky_kontrola), aby zoznam letákov nečakal na AI.
+ */
 function letaky_skontroluj_ak_treba(PDO $pdo): void
 {
-    if (!letaky_automaticky()) {
+    if (!letaky_treba_kontrolu()) {
         return;
     }
-    $znacka = letaky_cache_priecinok() . '/kontrola-4'; // -4: po zmene zdroja akcií skontrolovať hneď
-    if (is_file($znacka) && filemtime($znacka) > time() - LETAKY_KONTROLA_HODIN * 3600) {
-        return;
-    }
-    @touch($znacka);
+    @touch(letaky_znacka_kontroly());
     letaky_zisti_nove($pdo);
     letaky_precitaj_nove($pdo, 4); // z textu AkčnéLetáky.sk je to krátka požiadavka na leták
     letaky_upozorni($pdo);
@@ -1080,5 +1091,5 @@ function letaky_prehlad(PDO $pdo, bool $admin = false): array
             'povodna_cena' => $a['povodna_cena'], 'podmienka' => $a['podmienka']], $r['suroviny']),
     ], letaky_recepty_v_akcii($pdo, LETAKY_MIN_SUROVIN, $akcie));
     return ['success' => true, 'obchody' => $obchody, 'recepty' => array_slice($recepty, 0, 30), 'akcie' => $akcie,
-        'ai' => letaky_ai_dostupne(), 'min_surovin' => LETAKY_MIN_SUROVIN];
+        'ai' => letaky_ai_dostupne(), 'min_surovin' => LETAKY_MIN_SUROVIN, 'kontrola' => letaky_treba_kontrolu()];
 }

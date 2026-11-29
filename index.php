@@ -39,7 +39,7 @@ $action = $_POST['action'] ?? $_GET['action'] ?? null;
 if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recipe', 'delete_photo', 'get_logs', 'rate_recipe', 'save_push_subscription',
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
-        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letak_nahraj', 'letak_precitaj'], true)
+        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -206,8 +206,19 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             }
             session_write_close();
             $result = letaky_prehlad($pdo, is_admin()); // admin vidí aj dôvod, prečo sa akcie neprečítali
-            // Nové letáky obchodov sa zisťujú po odpovedi, najviac raz za pár hodín (inak cron).
-            po_odpovedi(static fn() => letaky_skontroluj_ak_treba($pdo));
+            break;
+
+        case 'letaky_kontrola':
+            // Nové letáky a ich akcie (AI) — samostatná požiadavka na pozadí, trvá aj minúty. Zoznam (letaky_get)
+            // na ňu nečaká: na Apache s mod_php sa odpoveď pred úlohou „po odpovedi" neodošle.
+            if (!letaky_available($pdo)) {
+                $result = ['success' => false];
+                break;
+            }
+            session_write_close();
+            ignore_user_abort(true);
+            letaky_skontroluj_ak_treba($pdo);
+            $result = ['success' => true];
             break;
 
         case 'letak_precitaj':
@@ -217,6 +228,8 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             } elseif (!letaky_available($pdo)) {
                 $result = ['success' => false, 'error' => 'Letáky ešte nie sú v databáze pripravené (sql/migracia-3.6.sql).'];
             } else {
+                session_write_close();
+                ignore_user_abort(true);
                 $result = letaky_precitaj_znova($pdo, (int) ($_POST['letak_id'] ?? 0));
             }
             break;
@@ -2019,7 +2032,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=56"></script>
+<script src="script.js?v=57"></script>
 </body>
 </html>
 <?php

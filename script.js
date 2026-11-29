@@ -4647,6 +4647,7 @@ const letaky = (function initLetaky() {
                 znova.innerHTML = '<i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Skúsiť znova';
                 znova.addEventListener('click', async () => {
                     znova.disabled = true;
+                    dovod.textContent = 'AI číta leták… (aj minútu, môžeš zatiaľ robiť niečo iné)';
                     const formData = new FormData();
                     formData.append('action', 'letak_precitaj');
                     formData.append('csrf_token', csrfToken());
@@ -4654,11 +4655,11 @@ const letaky = (function initLetaky() {
                     try {
                         const json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
                         showToast(json.message || json.error || 'Hotovo.', !json.success);
-                        if (json.success) dovod.textContent = 'AI číta leták znova…';
                     } catch (err) {
-                        // čítanie beží po odpovedi — keď server odpoveď pošle až po ňom, môže to trvať
-                        showToast('AI leták ešte číta, o chvíľu obnov Letáky.');
+                        showToast('Spojenie sa prerušilo, AI leták možno ešte číta. O chvíľu obnov Letáky.');
                     }
+                    await nacitaj(true);
+                    if (!strankaEl.hidden) render();
                 });
                 wrap.append(znova);
             }
@@ -4812,6 +4813,23 @@ const letaky = (function initLetaky() {
         await nacitaj(true);
         if (data) render();
         else $('letakyDlazdice').innerHTML = '<p class="text-danger">Letáky sa nepodarilo načítať. Skús to znova.</p>';
+        if (data && data.kontrola) skontroluj();
+    }
+
+    /** Nové letáky a akcie zisťuje server v samostatnej požiadavke (aj minúty); potom sa zoznam obnoví. */
+    let kontrolaBezi = false;
+    async function skontroluj() {
+        if (kontrolaBezi) return;
+        kontrolaBezi = true;
+        const formData = new FormData();
+        formData.append('action', 'letaky_kontrola');
+        formData.append('csrf_token', csrfToken());
+        try {
+            await fetch('index.php', { method: 'POST', body: formData });
+        } catch (err) { /* nevadí, skúsi sa pri ďalšom otvorení */ }
+        kontrolaBezi = false;
+        await nacitaj(true);
+        if (!strankaEl.hidden) render();
     }
     document.addEventListener('stranka-zmenena', (e) => { if (e.detail && e.detail.stranka === 'letaky') prisiel(); });
 

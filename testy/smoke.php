@@ -811,7 +811,10 @@ if ($plny) {
     over(str_contains($stranka, 'id="strankaLetaky"') && str_contains($stranka, 'data-stranka="letaky"') && str_contains($stranka, 'onclick="openLetaky()"'),
         'Letáky sú samostatná stránka (bočná ponuka, Viac), adresa index.php#letaky');
     $obchody = array_column($o->json()['obchody'] ?? [], 'nazov');
-    over(uspech($o) && $obchody === ['Kaufland', 'Tesco', 'Lidl', 'Billa'], 'Letáky: obchody Kaufland, Tesco, Lidl, Billa', $o->popis());
+    over(uspech($o) && $obchody === ['Kaufland', 'Tesco', 'Lidl', 'Billa'] && ($o->json()['kontrola'] ?? null) === false,
+        'Letáky: obchody Kaufland, Tesco, Lidl, Billa (zoznam nečaká na kontrolu obchodov)', $o->popis());
+    $o = akcia($p, $csrf, 'letaky_kontrola');
+    over(uspech($o), 'Kontrola letákov je samostatná požiadavka', $o->popis());
     $o = $p->post('index.php', ['action' => 'letak_nahraj', 'csrf_token' => $csrf, 'obchod' => 'lidl',
         'letak' => new CURLFile(__DIR__ . '/kucharka-test.pdf', 'application/pdf', 'letak.pdf')]);
     over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Bez kľúča Gemini sa leták nenahrá (AI by ho neprečítalo)', $o->popis());
