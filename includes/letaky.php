@@ -7,9 +7,11 @@
  *   leták priamo z webu obchodu (do vlastnej stránky ho obchody vložiť nedovolia).
  *   Ochranu webu proti robotom (napr. overenie Cloudflare) appka neobchádza —
  *   keď stránka nepustí, leták sa len otvára odkazom a akcie sa hľadajú inak.
- * - AI (Gemini) z letáka vytiahne potraviny v akcii: z PDF, ktoré obchod sám
- *   ponúka na stiahnutie (Lidl, Billa), z PDF alebo fotky, ktorú nahrá admin,
- *   inak vyhľadávaním Google. Samotný leták sa neukladá, len zoznam akcií.
+ * - AI (Gemini) z letáka vytiahne potraviny v akcii: z PDF alebo fotky, ktorú nahrá admin,
+ *   z textu stránky toho istého letáka na AkčnéLetáky.sk (produkty a ceny, krátka požiadavka,
+ *   ich robots.txt ju nezakazuje), z PDF obchodu do 45 MB (Lidl má aj 100 MB, Gemini berie
+ *   do 50 MB), až nakoniec vyhľadávaním Google. Leták sa neukladá, len zoznam akcií.
+ *   Po minutom bezplatnom limite (429) sa do konca dňa nič neskúša.
  * - Keď sú v jednom obchode v akcii aspoň LETAKY_MIN_SUROVIN suroviny niektorého
  *   receptu, príde upozornenie „čo tak uvariť…" — najviac jedno na obchod za týždeň.
  * - LETAKY_AUTOMATICKY=0 vypne automatické zisťovanie letákov (ostane ručné nahratie).
@@ -35,7 +37,7 @@ const LETAKY_UPOZORNENIE_DNI = 6;      // najviac jedno upozornenie na obchod za
 const LETAKY_KONTROLA_HODIN = 6;       // pri otvorení Letákov sa obchody kontrolujú najviac raz za 6 hodín
 const LETAKY_MAX_POKUSOV = 3;          // koľkokrát skúsiť prečítať leták, kým sa to vzdá
 const LETAKY_INLINE_MAX = 15 * 1024 * 1024;  // väčšie PDF ide do Gemini cez File API
-const LETAKY_STIAHNUT_MAX = 80 * 1024 * 1024;
+const LETAKY_STIAHNUT_MAX = 45 * 1024 * 1024;   // Gemini prijme PDF do 50 MB (Lidl má aj 100 MB — vtedy text z AkčnéLetáky.sk)
 const LETAKY_AI_TIMEOUT = 300;
 /** Suroviny, ktoré sa do „aspoň 3 v akcii" nerátajú (sú vždy doma). */
 const LETAKY_NERATAT = ['sol', 'voda', 'korenie', 'korenie cierne', 'cierne korenie', 'korenie mlete cierne'];
@@ -312,6 +314,50 @@ function letaky_kaufland_z_html(string $html, ?string $region = null): array
             'adresa' => 'https://kaufland.akcneletaky.sk/' . $z[1] . '/', 'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
     }
     return array_values($letaky);
+}
+
+/**
+ * Stránka letáka na AkčnéLetáky.sk ({obchod}.akcneletaky.sk) s produktmi a cenami ako text, ktorá patrí
+ * k letáku obchodu: akciový leták (nie brožúra, katalóg, bonus), začiatok platnosti najbližšie k $platneOd
+ * (najviac 3 dni rozdiel). Tesco: hypermarkety (bez „supermarkety"), Kaufland: región LETAKY_KAUFLAND_REGION.
+ * Ich robots.txt tieto stránky nezakazuje. Návrat: adresa alebo null.
+ */
+function letaky_akcneletaky_adresa(string $obchod, ?string $platneOd): ?string
+{
+    static $zoznamy = [];
+    if ($platneOd === null) {
+        return null;
+    }
+    if (!isset($zoznamy[$obchod])) {
+        [$kod, $html] = letaky_http_get('https://' . $obchod . '.akcneletaky.sk/', 20);
+        $zoznamy[$obchod] = $kod === 200 && !letaky_je_overenie($kod, $html) ? $html : '';
+    }
+    return letaky_akcneletaky_vyber($obchod, $zoznamy[$obchod], $platneOd, strtolower(ai_env('LETAKY_KAUFLAND_REGION') ?: 'bratislava'));
+}
+
+/** Z HTML zoznamu letákov na AkčnéLetáky.sk vyberie leták k dátumu (pozri letaky_akcneletaky_adresa). */
+function letaky_akcneletaky_vyber(string $obchod, string $html, string $platneOd, string $region = 'bratislava'): ?string
+{
+    preg_match_all('~(?:https://' . $obchod . '\.akcneletaky\.sk)?/(' . $obchod . '-letak-od-(\d{2})-(\d{2})-(\d{4})(-[a-z0-9-]+)?_(\d+))/~',
+        $html, $zhody, PREG_SET_ORDER);
+    $najlepsia = null;
+    $najmensi = PHP_INT_MAX;
+    foreach ($zhody as $z) {
+        $pripona = $z[5] ?? '';
+        if (($obchod === 'tesco' && str_contains($pripona, 'supermarket')) || ($obchod === 'kaufland' && !str_contains($pripona, $region))) {
+            continue;
+        }
+        $od = letaky_datum("$z[4]-$z[3]-$z[2]");
+        if ($od === null) {
+            continue;
+        }
+        $rozdiel = abs((int) round((strtotime($od) - strtotime($platneOd)) / 86400));
+        if ($rozdiel <= 3 && $rozdiel < $najmensi) {
+            $najmensi = $rozdiel;
+            $najlepsia = 'https://' . $obchod . '.akcneletaky.sk/' . $z[1] . '/';
+        }
+    }
+    return $najlepsia;
 }
 
 /** Text stránky s letákom (produkty a ceny) bez HTML — pre AI. */
@@ -615,25 +661,40 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
     $docasny = null;
     $vyhladavanie = false;
     try {
+        // Poradie zdrojov: nahratý leták → text stránky letáka na AkčnéLetáky.sk (krátky, šetrí limit Gemini)
+        // → PDF obchodu do 45 MB → vyhľadávanie Google (v bezplatnom pláne často bez limitu).
         $textStranky = null;
+        $poznamky = [];
+        $zdroj = '';
         if ($subor !== null) {
             $zdroj = 'nahrane';
-        } elseif (!$l['pdf'] && letaky_je_textova_stranka($l['adresa'])) {
-            $zdroj = 'stranka';
-            [$kod, $html, $chyba] = letaky_http_get($l['adresa'], 30);
-            if ($kod !== 200 || letaky_je_overenie($kod, $html)) {
-                throw new RuntimeException('Stránka s letákom sa nenačítala (' . ($chyba ?: $kod) . ').');
+        }
+        if ($zdroj === '') {
+            $textova = letaky_je_textova_stranka($l['adresa']) ? $l['adresa'] : letaky_akcneletaky_adresa($obchod, $l['platne_od']);
+            if ($textova !== null) {
+                [$kod, $html, $chyba] = letaky_http_get($textova, 30);
+                $text = $kod === 200 && !letaky_je_overenie($kod, $html) ? letaky_text_stranky($html) : '';
+                if (substr_count($text, '€') >= 10) {
+                    $zdroj = 'stranka';
+                    $textStranky = $text;
+                } else {
+                    $poznamky[] = 'text letáka z AkčnéLetáky.sk sa nenačítal (' . ($chyba ?: $kod) . ')';
+                }
+            } else {
+                $poznamky[] = 'na AkčnéLetáky.sk som leták s rovnakým dátumom nenašiel';
             }
-            $textStranky = letaky_text_stranky($html);
-        } elseif ($l['pdf']) {
-            $zdroj = 'pdf';
+        }
+        if ($zdroj === '' && $l['pdf']) {
             $docasny = letaky_stiahni($l['pdf']);
-            if ($docasny === null) {
-                throw new RuntimeException('PDF letáka sa nepodarilo stiahnuť.');
+            if ($docasny !== null) {
+                $zdroj = 'pdf';
+                $subor = $docasny;
+                $mime = 'application/pdf';
+            } else {
+                $poznamky[] = 'PDF letáka sa nestiahlo alebo je väčšie ako 45 MB';
             }
-            $subor = $docasny;
-            $mime = 'application/pdf';
-        } else {
+        }
+        if ($zdroj === '') {
             $zdroj = 'vyhladavanie';
             $vyhladavanie = true;
         }
@@ -653,7 +714,14 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
         }
         $odpoved = letaky_gemini($pokyny, $casti, $vyhladavanie);
         if (!$odpoved['ok']) {
-            throw new RuntimeException('Gemini: ' . $odpoved['chyba']);
+            if (str_contains($odpoved['chyba'], '(429)')) {
+                // Minutý bezplatný limit: nepočíta sa ako pokus, dnes sa už neskúša (zajtra cron alebo otvorenie Letákov).
+                letaky_limit_minuty(true);
+                $pdo->prepare('UPDATE letaky SET pokusy = GREATEST(pokusy - 1, 0) WHERE id = ?')->execute([$letakId]);
+                throw new RuntimeException('Bezplatný limit Gemini je na dnes minutý, akcie sa prečítajú zajtra.'
+                    . ($vyhladavanie ? ' (Hľadanie cez Google má v bezplatnom pláne malý alebo žiadny limit.)' : ''));
+            }
+            throw new RuntimeException('Gemini: ' . $odpoved['chyba'] . ($poznamky ? ' — ' . implode('; ', $poznamky) : ''));
         }
         $data = ai_json_z_textu($odpoved['text']) ?? letaky_json_ciastocny($odpoved['text']);
         if (!is_array($data) || !is_array($data['akcie'] ?? null)) {
@@ -724,10 +792,20 @@ function letaky_uloz_akcie(PDO $pdo, array $l, array $data, string $zdroj): int
     return $pocet;
 }
 
+/** Bezplatný limit Gemini je dnes minutý (429)? Zapamätá sa do konca dňa, aby sa limit zbytočne nemíňal. */
+function letaky_limit_minuty(bool $zapisat = false): bool
+{
+    $subor = letaky_cache_priecinok() . '/limit-gemini-' . app_today();
+    if ($zapisat) {
+        @file_put_contents($subor, '1');
+    }
+    return is_file($subor);
+}
+
 /** Prečíta letáky, ktoré ešte nemajú akcie (aktuálne aj budúce), najviac $max naraz. Návrat: [id => výsledok]. */
 function letaky_precitaj_nove(PDO $pdo, int $max = 4): array
 {
-    if (!letaky_ai_dostupne()) {
+    if (!letaky_ai_dostupne() || letaky_limit_minuty()) {
         return [];
     }
     $stmt = $pdo->prepare("SELECT id FROM letaky WHERE stav IN ('novy', 'chyba') AND pokusy < ? AND (platne_do IS NULL OR platne_do >= ?)
@@ -736,6 +814,9 @@ function letaky_precitaj_nove(PDO $pdo, int $max = 4): array
     $vysledky = [];
     foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
         $vysledky[(int) $id] = letaky_precitaj($pdo, (int) $id);
+        if (letaky_limit_minuty()) {
+            break; // ďalšie by tiež dostali 429
+        }
     }
     return $vysledky;
 }
@@ -950,13 +1031,13 @@ function letaky_skontroluj_ak_treba(PDO $pdo): void
     if (!letaky_automaticky()) {
         return;
     }
-    $znacka = letaky_cache_priecinok() . '/kontrola-3'; // -3: po zmene zdroja Kauflandu skontrolovať hneď
+    $znacka = letaky_cache_priecinok() . '/kontrola-4'; // -4: po zmene zdroja akcií skontrolovať hneď
     if (is_file($znacka) && filemtime($znacka) > time() - LETAKY_KONTROLA_HODIN * 3600) {
         return;
     }
     @touch($znacka);
     letaky_zisti_nove($pdo);
-    letaky_precitaj_nove($pdo, 1); // v bežnej požiadavke len jeden leták, zvyšok cron
+    letaky_precitaj_nove($pdo, 4); // z textu AkčnéLetáky.sk je to krátka požiadavka na leták
     letaky_upozorni($pdo);
 }
 

@@ -101,6 +101,14 @@ over(count($kaufland) === 1 && $kaufland[0]['adresa'] === 'https://kaufland.akcn
     'Kaufland z AkčnéLetáky.sk: len leták pre zvolený región (bez katalógu a vianočného)', json_encode($kaufland, JSON_UNESCAPED_UNICODE));
 over(letaky_text_stranky('<style>x{}</style><div>Maslo 250 g</div><script>alert(1)</script><p>1,49&nbsp;€</p>') === "Maslo 250 g\n1,49 €",
     'Text stránky s letákom bez HTML pre AI', json_encode(letaky_text_stranky('<div>Maslo 250 g</div><p>1,49&nbsp;€</p>'), JSON_UNESCAPED_UNICODE));
+$zoznam = '<a href="https://tesco.akcneletaky.sk/tesco-letak-od-25-11-2026_27272/">H</a><a href="/tesco-letak-od-25-11-2026-supermarkety_27273/">S</a>'
+    . '<a href="/tesco-letak-od-18-11-2026_27200/">stary</a>';
+$lidlZoznam = '<a href="/lidl-letak-od-30-11-2026_27302/">a</a><a href="/lidl-letak-od-23-11-2026_27264/">b</a><a href="/lidl-brozura-kralovstvo-hraciek-od-29-10-2026_27175/">c</a>';
+over(letaky_akcneletaky_vyber('tesco', $zoznam, '2026-11-25') === 'https://tesco.akcneletaky.sk/tesco-letak-od-25-11-2026_27272/'
+    && letaky_akcneletaky_vyber('lidl', $lidlZoznam, '2026-11-30') === 'https://lidl.akcneletaky.sk/lidl-letak-od-30-11-2026_27302/'
+    && letaky_akcneletaky_vyber('lidl', $lidlZoznam, '2026-11-24') === 'https://lidl.akcneletaky.sk/lidl-letak-od-23-11-2026_27264/'
+    && letaky_akcneletaky_vyber('lidl', $lidlZoznam, '2026-12-20') === null,
+    'Leták na AkčnéLetáky.sk k dátumu letáka obchodu (Tesco hypermarkety, bez brožúr)');
 $useknute = '{"platne_od": "2026-11-26", "akcie": [{"produkt": "Maslo", "surovina": "Maslo", "cena": 1.49}, {"produkt": "Mlieko", "surovina": "Mlieko", "cena": 0.79}, {"produkt": "Vaj';
 $ciastocne = letaky_json_ciastocny($useknute);
 over(count($ciastocne['akcie'] ?? []) === 2 && ($ciastocne['akcie'][1]['produkt'] ?? '') === 'Mlieko' && letaky_json_ciastocny('bez json') === null,
