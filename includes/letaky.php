@@ -85,12 +85,12 @@ function letaky_automaticky(): bool
 
 /** Vie appka čítať akcie z letákov? (potrebuje Gemini — vie PDF aj vyhľadávanie Google) */
 /**
- * Čítanie akcií z letákov cez AI je vypnuté (od 29. 11. 2026 stačí PDF letáka a upozornenie na nový leták).
- * Zapne ho LETAKY_AKCIE=1 v .env — potom recepty v akcii, značky v nákupe, nástroj pre asistenta.
+ * Čítanie akcií z letákov cez AI (recepty v akcii, značky v nákupe, nástroj pre asistenta).
+ * Zapnuté; LETAKY_AKCIE=0 v .env ho vypne — ostane PDF letáka a upozornenie na nový leták.
  */
 function letaky_akcie_zapnute(): bool
 {
-    return ai_env('LETAKY_AKCIE') === '1';
+    return ai_env('LETAKY_AKCIE') !== '0';
 }
 
 /** Vie appka čítať akcie z letákov? (zapnuté LETAKY_AKCIE=1 a kľúč Gemini) */
@@ -1095,7 +1095,7 @@ function letaky_upozorni(PDO $pdo, ?string $lenObchod = null, bool $lenCezDen = 
 
 function letaky_znacka_kontroly(): string
 {
-    return letaky_cache_priecinok() . '/kontrola-5'; // -5: po pridaní PDF Tesca skontrolovať hneď
+    return letaky_cache_priecinok() . '/kontrola-6'; // -6: po zapnutí čítania akcií skontrolovať hneď
 }
 
 /** Treba skontrolovať obchody? (automatika zapnutá a od poslednej kontroly ubehlo LETAKY_KONTROLA_HODIN) */
@@ -1113,6 +1113,10 @@ function letaky_skontroluj_ak_treba(PDO $pdo): void
 {
     if (!letaky_treba_kontrolu()) {
         return;
+    }
+    if (!is_file(letaky_znacka_kontroly())) {
+        // prvá kontrola po aktualizácii appky: letáky, ktoré sa predtým neprečítali (iný zdroj), skúsiť znova
+        $pdo->exec("UPDATE letaky SET pokusy = 0 WHERE stav IN ('novy', 'chyba')");
     }
     @touch(letaky_znacka_kontroly());
     letaky_zisti_nove($pdo);

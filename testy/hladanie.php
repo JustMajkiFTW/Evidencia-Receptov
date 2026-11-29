@@ -116,7 +116,7 @@ over(letaky_akcneletaky_vyber('tesco', $zoznam, '2026-11-25') === 'https://tesco
 $u = letaky_novy_text('lidl', [['platne_od' => '2026-11-30', 'platne_do' => '2026-12-06']]);
 over($u['nadpis'] === 'Nový leták Lidl 🗞️' && $u['text'] === 'Leták od po 30. 11. do ne 6. 12. — ťukni a pozri si ho v appke.',
     'Upozornenie na nový leták', $u['nadpis'] . ' / ' . $u['text']);
-over(!letaky_akcie_zapnute() || getenv('LETAKY_AKCIE') === '1', 'Čítanie akcií je bez LETAKY_AKCIE=1 vypnuté');
+over(letaky_akcie_zapnute() === (getenv('LETAKY_AKCIE') !== '0'), 'Čítanie akcií je zapnuté, LETAKY_AKCIE=0 ho vypne');
 $useknute = '{"platne_od": "2026-11-26", "akcie": [{"produkt": "Maslo", "surovina": "Maslo", "cena": 1.49}, {"produkt": "Mlieko", "surovina": "Mlieko", "cena": 0.79}, {"produkt": "Vaj';
 $ciastocne = letaky_json_ciastocny($useknute);
 over(count($ciastocne['akcie'] ?? []) === 2 && ($ciastocne['akcie'][1]['produkt'] ?? '') === 'Mlieko' && letaky_json_ciastocny('bez json') === null,
