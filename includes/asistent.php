@@ -643,7 +643,8 @@ function asistent_claude(string $model, string $pokyny, array $spravy, array $na
             $text = ai_text_odpovede('claude', $data);
             return $text !== null ? ['ok' => true, 'text' => $text] : ['ok' => false, 'chyba' => $model . ' — prázdna odpoveď'];
         }
-        $sprava[] = ['role' => 'assistant', 'content' => $bloky];
+        // 3.6.1: späť presne tak, ako prišlo — „input": {} by po json_decode(…, true) odišlo ako [] a API ho odmietne.
+        $sprava[] = ['role' => 'assistant', 'content' => json_decode($telo)->content];
         $vysledky = [];
         foreach ($volania as $volanie) {
             $r = $vykonaj((string) ($volanie['name'] ?? ''), is_array($volanie['input'] ?? null) ? $volanie['input'] : []);
@@ -708,8 +709,11 @@ function asistent_gemini(string $model, string $pokyny, array $spravy, array $na
             $text = ai_text_odpovede('gemini', $data);
             return $text !== null ? ['ok' => true, 'text' => $text] : ['ok' => false, 'chyba' => $model . ' — prázdna odpoveď'];
         }
-        $obsahModelu['role'] = 'model';
-        $obsah[] = $obsahModelu;
+        // 3.6.1: odpoveď modelu späť ako objekt — nástroj bez parametrov má „args": {}, po json_decode(…, true)
+        // by odišlo „args": [] a Gemini vráti 400 „Proto field is not repeating, cannot start list".
+        $obsahObjekt = json_decode($odpoved)->candidates[0]->content;
+        $obsahObjekt->role = 'model';
+        $obsah[] = $obsahObjekt;
         $odpovede = [];
         foreach ($volania as $p) {
             $volanie = $p['functionCall'];

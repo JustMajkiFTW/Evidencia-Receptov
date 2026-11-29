@@ -25,7 +25,14 @@
 
 header('Content-Type: application/json; charset=utf-8');
 $cesta = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '';
-$telo = json_decode((string) file_get_contents('php://input'), true);
+$surove = (string) file_get_contents('php://input');
+$telo = json_decode($surove, true);
+// 3.6.1: ako skutočné API — parametre nástroja musia prísť späť ako objekt {}, nie zoznam [].
+if (preg_match('/"(args|input)":\[\]/', $surove, $mm)) {
+    http_response_code(400);
+    echo json_encode(['error' => ['code' => 400, 'message' => 'Invalid JSON payload received. Unknown name "' . $mm[1] . '": Proto field is not repeating, cannot start list.']]);
+    exit;
+}
 
 /** Text za značkou TEXT: v testovacej nahrávke (skutočná AI by reč prepísala). */
 function prepis_nahravky(string $data): string
