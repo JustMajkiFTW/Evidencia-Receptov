@@ -13,16 +13,16 @@
  * - Keď sú v jednom obchode v akcii aspoň LETAKY_MIN_SUROVIN suroviny niektorého
  *   receptu, príde upozornenie „čo tak uvariť…" — najviac jedno na obchod za týždeň.
  * - LETAKY_AUTOMATICKY=0 vypne automatické zisťovanie letákov (ostane ručné nahratie).
- * - Kaufland: oficiálny web chce overenie „nie som robot", preto sa leták berie z AkčnéLetáky.sk
- *   (kaufland.akcneletaky.sk, verzia pre LETAKY_KAUFLAND_REGION, predvolene Bratislava). Ich robots.txt
- *   tieto stránky nezakazuje; appka ich načíta najviac raz za pár hodín, AI prečíta text stránky
- *   (produkty a ceny) a uloží len zoznam akcií.
+ * - Kaufland: www.kaufland.sk chce overenie „nie som robot" (neobchádza sa), leták je na stránke predajní
+ *   predajne.kaufland.sk (týždenný leták „KDZ" s prehliadačom a PDF, ako Lidl). Záložne vie appka čítať
+ *   aj AkčnéLetáky.sk (LETAKY_STRANKA_KAUFLAND=https://kaufland.akcneletaky.sk/, región LETAKY_KAUFLAND_REGION).
  */
 
 const LETAKY_OBCHODY = [
     'kaufland' => ['nazov' => 'Kaufland', 'v' => 'v Kauflande', 'farba' => '#e10915', 'text' => '#ffffff',
-        // kaufland.sk chce overenie „nie som robot" — leták je aj na AkčnéLetáky.sk (regionálne verzie, text s cenami)
-        'stranka' => 'https://kaufland.akcneletaky.sk/', 'den' => 4],          // leták od štvrtka
+        // predajne.kaufland.sk (stránka predajní, bez overenia „nie som robot" ako na www.kaufland.sk):
+        // dlaždice letákov s prehliadačom na leaflets.kaufland.com a PDF na stiahnutie
+        'stranka' => 'https://predajne.kaufland.sk/aktualna-ponuka/letak.html', 'den' => 4],  // leták od štvrtka
     'tesco'    => ['nazov' => 'Tesco', 'v' => 'v Tescu', 'farba' => '#00539f', 'text' => '#ffffff',
         'stranka' => 'https://www.tesco.sk/akciove-ponuky/letaky-a-katalogy', 'den' => 3], // od stredy
     'lidl'     => ['nazov' => 'Lidl', 'v' => 'v Lidli', 'farba' => '#0050aa', 'text' => '#fff000',
@@ -229,7 +229,15 @@ function letaky_zisti_obchod(string $obchod, ?string &$poznamka = null): array
             break;
 
         case 'kaufland':
-            // AkčnéLetáky.sk: odkazy „/kaufland-letak-od-26-11-2026-bratislava-trnava-nitra_27284/" (regionálne verzie).
+            // predajne.kaufland.sk: dlaždice <div class="m-flyer-tile" data-subcategory="KDZ" data-download-url="…pdf">
+            // s odkazom na prehliadač leaflets.kaufland.com (aktuálny aj budúci týždenný leták).
+            foreach (letaky_kaufland_dlazdice($telo) as $l) {
+                $letaky[$l['kluc']] = $l;
+            }
+            if ($letaky) {
+                break;
+            }
+            // AkčnéLetáky.sk (LETAKY_STRANKA_KAUFLAND): odkazy „/kaufland-letak-od-26-11-2026-bratislava-trnava-nitra_27284/" (regionálne verzie).
             foreach (letaky_kaufland_z_html($telo) as $l) {
                 $letaky[$l['kluc']] = $l;
             }
@@ -250,6 +258,38 @@ function letaky_zisti_obchod(string $obchod, ?string &$poznamka = null): array
             break;
     }
     $poznamka = $letaky ? 'letákov: ' . count($letaky) : 'na stránke som leták nenašiel';
+    return array_values($letaky);
+}
+
+/**
+ * Týždenné letáky Kauflandu zo stránky predajne.kaufland.sk: dlaždica s data-subcategory="KDZ"
+ * (akciový leták; brožúry a katalógy majú iné), PDF v data-download-url, prehliadač v odkaze.
+ */
+function letaky_kaufland_dlazdice(string $html): array
+{
+    preg_match_all('~<div class="m-flyer-tile\b[^"]*"([^>]*)>\s*<a\b[^>]*href="(https://leaflets\.kaufland\.com/[^"]+)"~', $html, $dlazdice, PREG_SET_ORDER);
+    $letaky = [];
+    foreach ($dlazdice as $d) {
+        preg_match_all('/data-([a-z-]+)="([^"]*)"/', $d[1], $a);
+        $atr = array_combine($a[1], array_map(static fn($v) => html_entity_decode($v, ENT_QUOTES), $a[2]));
+        if (($atr['subcategory'] ?? '') !== 'KDZ') {
+            continue;
+        }
+        $pdf = str_starts_with($atr['download-url'] ?? '', 'https://') ? $atr['download-url'] : null;
+        // platnosť z názvu PDF „Kaufland-26-11-2026-02-12-2026-00.pdf", inak od začiatku ponuky na týždeň
+        $od = letaky_datum($atr['offer-start-date'] ?? null);
+        $do = null;
+        if ($pdf && preg_match('/(\d{2})-(\d{2})-(\d{4})-(\d{2})-(\d{2})-(\d{4})-\d+\.pdf$/', $pdf, $m)) {
+            $od = letaky_datum("$m[3]-$m[2]-$m[1]") ?? $od;
+            $do = letaky_datum("$m[6]-$m[5]-$m[4]");
+        }
+        if ($od === null) {
+            continue;
+        }
+        $kluc = (string) preg_replace('~^https://leaflets\.kaufland\.com/sk-SK/([^/]+)/.*$~', '$1', $d[2]);
+        $letaky[$kluc] = ['kluc' => mb_substr($kluc, 0, 190), 'nazov' => 'Leták od ' . format_sk_date($od), 'adresa' => $d[2], 'pdf' => $pdf,
+            'platne_od' => $od, 'platne_do' => $do ?? letaky_plus_dni($od, 6)];
+    }
     return array_values($letaky);
 }
 
@@ -334,6 +374,13 @@ function letaky_zisti_nove(PDO $pdo): array
             if ($l['platne_do'] === null || $l['platne_do'] >= $dnes) {
                 letaky_uloz($pdo, $obchod, $l);
             }
+        }
+        if ($aktualny) {
+            // Web obchodu leták ukázal — staré náhradné záznamy (týždenný bez údajov, iný zdroj) preč,
+            // aby sa akcie toho istého týždňa nezdvojili. Letáky nahraté adminom ostanú.
+            $kluce = array_column($najdene, 'kluc');
+            $pdo->prepare('DELETE FROM letaky WHERE obchod = ? AND pridal IS NULL AND kluc NOT IN ('
+                . implode(',', array_fill(0, count($kluce), '?')) . ')')->execute(array_merge([$obchod], $kluce));
         }
         $vysledok[$obchod] = $poznamka;
         debug_log('LETÁKY ' . $obchod . ': ' . $poznamka);
@@ -841,7 +888,7 @@ function letaky_skontroluj_ak_treba(PDO $pdo): void
     if (!letaky_automaticky()) {
         return;
     }
-    $znacka = letaky_cache_priecinok() . '/kontrola-2'; // -2: po zmene zdroja Kauflandu skontrolovať hneď
+    $znacka = letaky_cache_priecinok() . '/kontrola-3'; // -3: po zmene zdroja Kauflandu skontrolovať hneď
     if (is_file($znacka) && filemtime($znacka) > time() - LETAKY_KONTROLA_HODIN * 3600) {
         return;
     }

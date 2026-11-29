@@ -83,6 +83,15 @@ over(letaky_posledny_den(4, '2026-11-29') === '2026-11-26' && letaky_posledny_de
     && letaky_posledny_den(3, '2026-11-24') === '2026-11-18', 'Začiatok týždenného letáka (posledný štvrtok, pondelok, streda)');
 over(letaky_je_overenie(403, '') && letaky_je_overenie(200, '<title>Just a moment...</title>') && !letaky_je_overenie(200, '<html>Leták</html>'),
     'Overenie „nie som robot" appka spozná (a neobchádza)');
+$predajne = '<div class="m-flyer-tile " data-t-name="FlyerTile" data-subcategory="KDZ" data-offer-start-date="2026-11-26" '
+    . 'data-download-url="https://assets.leaflets.schwarz/leaflets/pdfs/01a1/Kaufland-26-11-2026-02-12-2026-00.pdf" data-aa-detail="26.11.2026 - 02.12.2026_Kaufland"> '
+    . '<a class="m-flyer-tile__link" href="https://leaflets.kaufland.com/sk-SK/SK_sk_KDZ_1020_SK48-LFT/ar/1020" data-aa-transfer></a></div>'
+    . '<div class="m-flyer-tile " data-subcategory="Magazine1" data-offer-start-date="2026-10-05" data-download-url="https://assets.leaflets.schwarz/x/Kaufland-05-10-2026-31-12-2027-00.pdf">'
+    . '<a class="m-flyer-tile__link" href="https://leaflets.kaufland.com/sk-SK/SK_sk_Magazine1_1020_SK40-OC15/ar/1020"></a></div>';
+$kl = letaky_kaufland_dlazdice($predajne);
+over(count($kl) === 1 && $kl[0]['kluc'] === 'SK_sk_KDZ_1020_SK48-LFT' && $kl[0]['adresa'] === 'https://leaflets.kaufland.com/sk-SK/SK_sk_KDZ_1020_SK48-LFT/ar/1020'
+    && str_ends_with((string) $kl[0]['pdf'], 'Kaufland-26-11-2026-02-12-2026-00.pdf') && $kl[0]['platne_od'] === '2026-11-26' && $kl[0]['platne_do'] === '2026-12-02',
+    'Kaufland z predajne.kaufland.sk: týždenný leták s PDF a prehliadačom (bez brožúr)', json_encode($kl, JSON_UNESCAPED_UNICODE));
 $kauflandHtml = '<a href="/kaufland-vianoce-od-26-11-2026_27303/">V</a><a href="https://kaufland.akcneletaky.sk/kaufland-letak-od-26-11-2026-bratislava-trnava-nitra_27284/">BA</a>'
     . '<a href="/kaufland-letak-od-26-11-2026-kosice-presov-zilina_27282/">KE</a><a href="/kaufland-letak-od-26-11-2026-bratislava-trnava-nitra_27284/">BA</a>';
 $kaufland = letaky_kaufland_z_html($kauflandHtml, 'bratislava');
