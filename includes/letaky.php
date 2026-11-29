@@ -488,6 +488,7 @@ function letaky_gemini(string $pokyny, array $casti, bool $vyhladavanie): array
     $modely = ai_env('LETAKY_MODEL_GEMINI');
     $modely = $modely !== '' ? (preg_split('/[\s,;]+/', $modely, -1, PREG_SPLIT_NO_EMPTY) ?: []) : ai_modely('gemini');
     $chyby = [];
+    $denny = false;
     foreach ($modely as $model) {
         // 2 = schéma + krátke premýšľanie, 1 = len schéma (JSON), 0 = nič navyše — keď model niečo z toho odmietne (400)
         foreach ([2, 1, 0] as $uroven) {
@@ -525,11 +526,14 @@ function letaky_gemini(string $pokyny, array $casti, bool $vyhladavanie): array
             continue;
         }
         $chyby[] = $model . ': ' . ai_popis_chyby($kod, $odpoved, $chybaCurl);
+        if ($kod === 429 && str_contains($odpoved, 'PerDay')) {
+            $denny = true; // denný limit (nie len za minútu)
+        }
         if ($kod === 401 || $kod === 403) {
             break;
         }
     }
-    return ['ok' => false, 'chyba' => implode('; ', $chyby)];
+    return ['ok' => false, 'chyba' => implode('; ', $chyby), 'denny_limit' => $denny];
 }
 
 /**
@@ -715,10 +719,12 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
         $odpoved = letaky_gemini($pokyny, $casti, $vyhladavanie);
         if (!$odpoved['ok']) {
             if (str_contains($odpoved['chyba'], '(429)')) {
-                // Minutý bezplatný limit: nepočíta sa ako pokus, dnes sa už neskúša (zajtra cron alebo otvorenie Letákov).
-                letaky_limit_minuty(true);
+                // Minutý bezplatný limit: nepočíta sa ako pokus; denný → dnes sa už neskúša, za minútu → o 15 minút.
+                $denny = !empty($odpoved['denny_limit']);
+                letaky_limit_minuty(true, $denny);
                 $pdo->prepare('UPDATE letaky SET pokusy = GREATEST(pokusy - 1, 0) WHERE id = ?')->execute([$letakId]);
-                throw new RuntimeException('Bezplatný limit Gemini je na dnes minutý, akcie sa prečítajú zajtra.'
+                throw new RuntimeException(($denny ? 'Bezplatný denný limit Gemini je minutý, akcie sa prečítajú zajtra.'
+                    : 'Gemini má teraz veľa požiadaviek naraz (limit za minútu) — ťukni Skúsiť znova o 15 minút.')
                     . ($vyhladavanie ? ' (Hľadanie cez Google má v bezplatnom pláne malý alebo žiadny limit.)' : ''));
             }
             throw new RuntimeException('Gemini: ' . $odpoved['chyba'] . ($poznamky ? ' — ' . implode('; ', $poznamky) : ''));
@@ -792,14 +798,18 @@ function letaky_uloz_akcie(PDO $pdo, array $l, array $data, string $zdroj): int
     return $pocet;
 }
 
-/** Bezplatný limit Gemini je dnes minutý (429)? Zapamätá sa do konca dňa, aby sa limit zbytočne nemíňal. */
-function letaky_limit_minuty(bool $zapisat = false): bool
+/**
+ * Bezplatný limit Gemini je minutý (429)? Denný limit sa zapamätá do konca dňa, limit za minútu
+ * (veľký leták spotrebuje veľa naraz) len na 15 minút — potom sa skúsi znova.
+ */
+function letaky_limit_minuty(bool $zapisat = false, bool $denny = true): bool
 {
-    $subor = letaky_cache_priecinok() . '/limit-gemini-' . app_today();
+    $den = letaky_cache_priecinok() . '/limit-gemini-' . app_today();
+    $minuta = letaky_cache_priecinok() . '/limit-gemini-minuta';
     if ($zapisat) {
-        @file_put_contents($subor, '1');
+        @file_put_contents($denny ? $den : $minuta, '1');
     }
-    return is_file($subor);
+    return is_file($den) || (is_file($minuta) && filemtime($minuta) > time() - 15 * 60);
 }
 
 /** Prečíta letáky, ktoré ešte nemajú akcie (aktuálne aj budúce), najviac $max naraz. Návrat: [id => výsledok]. */
