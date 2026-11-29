@@ -442,7 +442,7 @@ function mcp_nastroje(PDO $pdo): array
         ];
     }
 
-    if (letaky_available($pdo)) {
+    if (letaky_available($pdo) && letaky_akcie_zapnute()) { // 3.6: len so zapnutým čítaním akcií (LETAKY_AKCIE=1)
         $nastroje[] = [
             'name'        => 'akcie_v_letakoch',
             'title'       => 'Akcie v letákoch',

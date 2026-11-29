@@ -4612,10 +4612,11 @@ const letaky = (function initLetaky() {
         const novy = l && nove.includes(l.id);
         const platnost = l && l.platne_do
             ? (l.platne_od && l.platne_od > dnes() ? 'od ' + den(l.platne_od) : 'platí do ' + den(l.platne_do)) : 'aktuálny leták';
-        const akcie = !l ? '' : l.pocet_akcii ? l.pocet_akcii + ' potravín v akcii'
-            : l.stav === 'chyba' ? 'akcie sa nenačítali' : (data.ai ? 'akcie sa čítajú…' : '');
+        // Akcie (len so zapnutým čítaním cez AI, LETAKY_AKCIE=1); inak či sa otvorí PDF
+        const akcie = !l ? '' : !data.ai ? (l.pdf ? 'leták v PDF' : 'leták na webe obchodu')
+            : l.pocet_akcii ? l.pocet_akcii + ' potravín v akcii' : l.stav === 'chyba' ? 'akcie sa nenačítali' : 'akcie sa čítajú…';
         btn.innerHTML = '<span class="letak-obchod"></span><span class="letak-platnost"></span><span class="letak-pocet"></span>'
-            + '<i class="bi bi-box-arrow-up-right letak-ikona" aria-hidden="true"></i>';
+            + '<i class="bi ' + (l && l.pdf ? 'bi-file-earmark-pdf' : 'bi-box-arrow-up-right') + ' letak-ikona" aria-hidden="true"></i>';
         btn.querySelector('.letak-obchod').textContent = o.nazov;
         btn.querySelector('.letak-platnost').textContent = platnost;
         btn.querySelector('.letak-pocet').textContent = akcie;
@@ -4634,8 +4635,17 @@ const letaky = (function initLetaky() {
         const wrap = document.createElement('div');
         wrap.className = 'letak-obal';
         wrap.append(btn);
+        // PDF je veľké (Lidl aj 100 MB) — leták sa dá pozrieť aj v prehliadači obchodu
+        if (l && l.pdf && l.web && l.web !== l.adresa) {
+            const web = document.createElement('button');
+            web.type = 'button';
+            web.className = 'letak-dalsi';
+            web.textContent = 'Na webe obchodu ›';
+            web.addEventListener('click', () => { oznacVidene([l.id]); otvorWeb(l.web); });
+            wrap.append(web);
+        }
         // Admin: prečo sa akcie neprečítali a tlačidlo na nový pokus hneď
-        if (l && l.stav === 'chyba' && l.chyba !== undefined) {
+        if (data.ai && l && l.stav === 'chyba' && l.chyba !== undefined) {
             const dovod = document.createElement('div');
             dovod.className = 'letak-chyba';
             dovod.textContent = l.chyba || 'Neznámy dôvod.';

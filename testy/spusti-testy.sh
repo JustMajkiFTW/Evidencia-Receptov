@@ -113,7 +113,7 @@ spusti_server() { # $1 = databáza, ďalej nepovinné premenné prostredia NAZOV
     shift
     env DB_HOST="$APP_DB_HOST" DB_NAME="$databaza" DB_USER="$APP_DB_USER" DB_PASS="$APP_DB_PASS" DB_CHARSET=utf8mb4 \
         APP_HOST=localhost VAPID_PUBLIC_KEY=testovaci-verejny-kluc VAPID_PRIVATE_KEY=testovaci-sukromny-kluc \
-        VAPID_SUBJECT=mailto:test@example.com CRON_KEY="$CRON_KEY" APP_DEBUG=1 LETAKY_AUTOMATICKY=0 "$@" \
+        VAPID_SUBJECT=mailto:test@example.com CRON_KEY="$CRON_KEY" APP_DEBUG=1 LETAKY_AUTOMATICKY=0 LETAKY_AKCIE=1 "$@" \
         "$PHP" -d upload_max_filesize=16M -d post_max_size=16M -S "127.0.0.1:$PORT" -t "$APP" >"$APP/server.log" 2>&1 &
     SERVER_PID=$!
     for _ in $(seq 1 50); do

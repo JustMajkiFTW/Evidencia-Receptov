@@ -1077,7 +1077,7 @@ header('X-Recepty-Offline: 1');
     </div>
     <div class="letaky-obsah">
         <div class="letaky-dlazdice" id="letakyDlazdice" aria-live="polite"></div>
-        <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták z webu obchodu.</p>
+        <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták v PDF (Tesco PDF nedáva — otvorí sa jeho leták na webe). Keď vyjde nový leták, príde upozornenie.</p>
         <section class="letaky-sekcia" id="letakyRecepty" hidden>
             <h6 class="letaky-nadpis"><i class="bi bi-stars me-1" aria-hidden="true"></i>Recepty, na ktoré je teraz akcia</h6>
             <p class="letaky-pozn">Aspoň tri suroviny receptu sú v akcii v jednom obchode.</p>
@@ -1088,7 +1088,7 @@ header('X-Recepty-Offline: 1');
             <input type="search" class="form-control mb-2" id="letakyHladaj" placeholder="Hľadať, napr. maslo…" aria-label="Hľadať v akciách" autocomplete="off">
             <div id="letakyAkcieZoznam"></div>
         </section>
-        <?php if (is_admin()): ?>
+        <?php if (is_admin() && letaky_ai_dostupne()): ?>
         <section class="letaky-sekcia">
             <h6 class="letaky-nadpis"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať leták</h6>
             <p class="letaky-pozn">Keď appka akcie obchodu sama nenačíta, nahraj leták v PDF alebo fotku strany. AI z neho prečíta potraviny v akcii.</p>
@@ -2032,7 +2032,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=57"></script>
+<script src="script.js?v=58"></script>
 </body>
 </html>
 <?php

@@ -71,8 +71,9 @@ function letaky_stranka(string $obchod): string
  */
 function letaky_adresa_na_prezeranie(string $obchod, string $adresa, ?string $pdf): string
 {
-    if ($obchod === 'billa' && $pdf !== null && str_starts_with($pdf, 'https://view.publitas.com/')) {
-        return (string) strtok($pdf, '?'); // bez response-content-disposition=attachment
+    if ($pdf !== null && str_starts_with($pdf, 'https://')) {
+        // PDF letáka (29. 11.: dlaždica otvára PDF). Billa: bez response-content-disposition=attachment, inak sa len stiahne.
+        return str_starts_with($pdf, 'https://view.publitas.com/') ? (string) strtok($pdf, '?') : $pdf;
     }
     return $adresa;
 }
@@ -83,9 +84,19 @@ function letaky_automaticky(): bool
 }
 
 /** Vie appka čítať akcie z letákov? (potrebuje Gemini — vie PDF aj vyhľadávanie Google) */
+/**
+ * Čítanie akcií z letákov cez AI je vypnuté (od 29. 11. 2026 stačí PDF letáka a upozornenie na nový leták).
+ * Zapne ho LETAKY_AKCIE=1 v .env — potom recepty v akcii, značky v nákupe, nástroj pre asistenta.
+ */
+function letaky_akcie_zapnute(): bool
+{
+    return ai_env('LETAKY_AKCIE') === '1';
+}
+
+/** Vie appka čítať akcie z letákov? (zapnuté LETAKY_AKCIE=1 a kľúč Gemini) */
 function letaky_ai_dostupne(): bool
 {
-    return function_exists('curl_init') && ai_env('GEMINI_API_KEY') !== '';
+    return letaky_akcie_zapnute() && function_exists('curl_init') && ai_env('GEMINI_API_KEY') !== '';
 }
 
 function letaky_cache_priecinok(): string
@@ -384,6 +395,19 @@ function letaky_tyzdenny(string $obchod): array
         'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
 }
 
+/** Upozornenie „vyšiel nový leták": [nadpis, text] (zvlášť kvôli testom). */
+function letaky_novy_text(string $obchod, array $nove): array
+{
+    usort($nove, static fn($a, $b) => strcmp((string) $a['platne_od'], (string) $b['platne_od']));
+    $dni = ['ne', 'po', 'ut', 'st', 'št', 'pi', 'so'];
+    $den = static fn(?string $d): string => $d ? $dni[(int) date('w', strtotime($d))] . ' ' . date('j. n.', strtotime($d)) : '';
+    $casti = array_map(static fn($l) => 'od ' . $den($l['platne_od']) . ($l['platne_do'] ? ' do ' . $den($l['platne_do']) : ''), $nove);
+    return [
+        'nadpis' => 'Nový leták ' . LETAKY_OBCHODY[$obchod]['nazov'] . ' 🗞️',
+        'text' => (count($nove) > 1 ? 'Nové letáky: ' : 'Leták ') . implode(', ', $casti) . ' — ťukni a pozri si ho v appke.',
+    ];
+}
+
 /** Uloží leták (nový), pri známom zmení len odkaz na PDF a platnosť. Návrat: id. */
 function letaky_uloz(PDO $pdo, string $obchod, array $l, ?int $pridal = null): int
 {
@@ -403,8 +427,13 @@ function letaky_uloz(PDO $pdo, string $obchod, array $l, ?int $pridal = null): i
 function letaky_zisti_nove(PDO $pdo): array
 {
     $vysledok = [];
+    $existuje = $pdo->prepare('SELECT COUNT(*) FROM letaky WHERE obchod = ? AND kluc = ?');
+    $maLetaky = $pdo->prepare('SELECT COUNT(*) FROM letaky WHERE obchod = ?');
     foreach (array_keys(LETAKY_OBCHODY) as $obchod) {
         $poznamka = '';
+        $maLetaky->execute([$obchod]);
+        $prvaKontrola = (int) $maLetaky->fetchColumn() === 0; // pri prvej kontrole obchodu sa neupozorňuje (všetko by bolo „nové")
+        $nove = [];
         try {
             $najdene = letaky_zisti_obchod($obchod, $poznamka);
         } catch (Throwable $e) {
@@ -418,8 +447,17 @@ function letaky_zisti_nove(PDO $pdo): array
         }
         foreach ($najdene as $l) {
             if ($l['platne_do'] === null || $l['platne_do'] >= $dnes) {
+                $existuje->execute([$obchod, mb_substr($l['kluc'], 0, 190, 'UTF-8')]);
+                if ($aktualny && (int) $existuje->fetchColumn() === 0) {
+                    $nove[] = $l; // leták z webu obchodu, ktorý appka ešte nepoznala
+                }
                 letaky_uloz($pdo, $obchod, $l);
             }
+        }
+        if ($nove && !$prvaKontrola) {
+            $u = letaky_novy_text($obchod, $nove);
+            send_push_notification($pdo, null, $u['nadpis'], $u['text'], './#letaky', null, 'letak-' . $obchod, 'normal');
+            $poznamka .= ', upozornenie: ' . $u['text'];
         }
         if ($aktualny) {
             // Web obchodu leták ukázal — staré náhradné záznamy (týždenný bez údajov, iný zdroj) preč,
@@ -1004,7 +1042,7 @@ function letaky_upozornenie_text(array $kandidat): array
  */
 function letaky_upozorni(PDO $pdo, ?string $lenObchod = null, bool $lenCezDen = true): array
 {
-    if (!letaky_available($pdo)) {
+    if (!letaky_available($pdo) || !letaky_akcie_zapnute()) {
         return [];
     }
     $hodina = (int) (new DateTime('now', new DateTimeZone(APP_TIMEZONE)))->format('G');
@@ -1075,6 +1113,7 @@ function letaky_prehlad(PDO $pdo, bool $admin = false): array
         $letaky = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $mapuj = static fn(array $l): array => [
             'id' => (int) $l['id'], 'nazov' => $l['nazov'], 'adresa' => letaky_adresa_na_prezeranie($l['obchod'], $l['adresa'], $l['pdf']),
+            'web' => $l['adresa'], 'pdf' => $l['pdf'] !== null,
             'platne_od' => $l['platne_od'], 'platne_do' => $l['platne_do'], 'stav' => $l['stav'],
             'zdroj' => $l['zdroj_akcii'], 'pocet_akcii' => (int) $l['pocet_akcii'], 'nahraty' => $l['pridal'] !== null,
         ] + ($admin ? ['chyba' => $l['chyba'], 'pokusy' => (int) $l['pokusy']] : []);
@@ -1084,7 +1123,7 @@ function letaky_prehlad(PDO $pdo, bool $admin = false): array
             'dalsie' => array_map($mapuj, array_slice($letaky, 1, 3)),
         ];
     }
-    $akcie = letaky_aktualne_akcie($pdo);
+    $akcie = letaky_akcie_zapnute() ? letaky_aktualne_akcie($pdo) : [];
     $recepty = array_map(static fn(array $r): array => [
         'id' => $r['recept_id'], 'nazov' => $r['nazov'], 'obchod' => $r['obchod'],
         'suroviny' => array_map(static fn($a) => ['nazov' => $a['surovina'], 'produkt' => $a['produkt'], 'cena' => $a['cena'],
