@@ -1394,7 +1394,7 @@ function letaky_recept_do_nakupu(PDO $pdo, int $userId, string $kto, int $recept
 
 function letaky_znacka_kontroly(): string
 {
-    return letaky_cache_priecinok() . '/kontrola-6'; // -6: po zapnutí čítania akcií skontrolovať hneď
+    return letaky_cache_priecinok() . '/kontrola-7'; // -7: po pridaní tipov z kuchárok skontrolovať (a vytvoriť tip) hneď
 }
 
 /** Treba skontrolovať obchody? (automatika zapnutá a od poslednej kontroly ubehlo LETAKY_KONTROLA_HODIN) */
