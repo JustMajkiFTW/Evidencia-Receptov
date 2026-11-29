@@ -219,6 +219,13 @@ function letaky_zisti_obchod(string $obchod, ?string &$poznamka = null): array
                 $letaky[$z[1]] = ['kluc' => $z[1], 'nazov' => 'Leták hypermarkety od ' . format_sk_date($od),
                     'adresa' => 'https://www.tesco.sk' . $z[0], 'pdf' => null, 'platne_od' => $od, 'platne_do' => letaky_plus_dni($od, 6)];
             }
+            // PDF (tlačidlo Download): odkaz je priamo v HTML stránky letáka (digitalcontent.api.tesco.com/…_HM-….pdf)
+            foreach ($letaky as $kluc => $l) {
+                if ($l['platne_do'] >= app_today()) {
+                    [$k, $stranka] = letaky_http_get($l['adresa'], 20);
+                    $letaky[$kluc]['pdf'] = $k === 200 ? letaky_tesco_pdf($stranka) : null;
+                }
+            }
             break;
 
         case 'billa':
@@ -385,6 +392,19 @@ function letaky_text_stranky(string $html): string
 function letaky_je_textova_stranka(string $adresa): bool
 {
     return (bool) preg_match('~^https://[a-z0-9-]+\.akcneletaky\.sk/[^/]+_\d+/$~', $adresa);
+}
+
+/** PDF letáka Tesco zo stránky letáka (odkaz môže byť v JSON aj so „\/"), prednostne hypermarkety (_HM). */
+function letaky_tesco_pdf(string $html): ?string
+{
+    preg_match_all('~https://digitalcontent\.api\.tesco\.com/[^"\'\s<>]+?\.pdf~', str_replace('\\/', '/', $html), $zhody);
+    $pdf = array_values(array_unique($zhody[0]));
+    foreach ($pdf as $adresa) {
+        if (preg_match('/_HM\b|_HM-/', $adresa)) {
+            return $adresa;
+        }
+    }
+    return $pdf[0] ?? null;
 }
 
 /** Týždenný leták bez údajov z webu (stránka nepustila) — dlaždica otvorí stránku obchodu, akcie cez vyhľadávanie. */
@@ -1075,7 +1095,7 @@ function letaky_upozorni(PDO $pdo, ?string $lenObchod = null, bool $lenCezDen = 
 
 function letaky_znacka_kontroly(): string
 {
-    return letaky_cache_priecinok() . '/kontrola-4'; // -4: po zmene zdroja akcií skontrolovať hneď
+    return letaky_cache_priecinok() . '/kontrola-5'; // -5: po pridaní PDF Tesca skontrolovať hneď
 }
 
 /** Treba skontrolovať obchody? (automatika zapnutá a od poslednej kontroly ubehlo LETAKY_KONTROLA_HODIN) */

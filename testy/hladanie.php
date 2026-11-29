@@ -101,6 +101,10 @@ over(count($kaufland) === 1 && $kaufland[0]['adresa'] === 'https://kaufland.akcn
     'Kaufland z AkčnéLetáky.sk: len leták pre zvolený región (bez katalógu a vianočného)', json_encode($kaufland, JSON_UNESCAPED_UNICODE));
 over(letaky_text_stranky('<style>x{}</style><div>Maslo 250 g</div><script>alert(1)</script><p>1,49&nbsp;€</p>') === "Maslo 250 g\n1,49 €",
     'Text stránky s letákom bez HTML pre AI', json_encode(letaky_text_stranky('<div>Maslo 250 g</div><p>1,49&nbsp;€</p>'), JSON_UNESCAPED_UNICODE));
+over(letaky_tesco_pdf('<script>{"pdf":"https:\\/\\/digitalcontent.api.tesco.com\\/v2\\/media\\/x\\/2026_P39_SK_SM-CHM.pdf"}</script>'
+        . '<a href="https://digitalcontent.api.tesco.com/v2/media/dotcom-hu/e07f/20261126060340251_2026_P39_SK_HM-CHM.pdf">Download</a>')
+    === 'https://digitalcontent.api.tesco.com/v2/media/dotcom-hu/e07f/20261126060340251_2026_P39_SK_HM-CHM.pdf'
+    && letaky_tesco_pdf('<p>bez pdf</p>') === null, 'PDF letáka Tesco zo stránky letáka (hypermarkety)');
 $zoznam = '<a href="https://tesco.akcneletaky.sk/tesco-letak-od-25-11-2026_27272/">H</a><a href="/tesco-letak-od-25-11-2026-supermarkety_27273/">S</a>'
     . '<a href="/tesco-letak-od-18-11-2026_27200/">stary</a>';
 $lidlZoznam = '<a href="/lidl-letak-od-30-11-2026_27302/">a</a><a href="/lidl-letak-od-23-11-2026_27264/">b</a><a href="/lidl-brozura-kralovstvo-hraciek-od-29-10-2026_27175/">c</a>';

@@ -1077,7 +1077,7 @@ header('X-Recepty-Offline: 1');
     </div>
     <div class="letaky-obsah">
         <div class="letaky-dlazdice" id="letakyDlazdice" aria-live="polite"></div>
-        <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták v PDF (Tesco PDF nedáva — otvorí sa jeho leták na webe). Keď vyjde nový leták, príde upozornenie.</p>
+        <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták v PDF. Keď vyjde nový leták, príde upozornenie.</p>
         <section class="letaky-sekcia" id="letakyRecepty" hidden>
             <h6 class="letaky-nadpis"><i class="bi bi-stars me-1" aria-hidden="true"></i>Recepty, na ktoré je teraz akcia</h6>
             <p class="letaky-pozn">Aspoň tri suroviny receptu sú v akcii v jednom obchode.</p>
