@@ -381,7 +381,7 @@ if ($rezim === 'asistent') {
         over($o->kod === 503, 'Prázdny text AI hlas nevyrobí', $o->popis());
     }
     // 3.6: letáky — admin nahrá PDF, AI z neho prečíta akcie, recept z hlasu má v akcii 3 suroviny
-    if ($sluzba === 'Gemini' && str_contains($stranka, 'id="letakyModal"')) {
+    if ($sluzba === 'Gemini' && str_contains($stranka, 'id="strankaLetaky"')) {
         $o = $p->post('index.php', ['action' => 'letak_nahraj', 'csrf_token' => $csrf, 'obchod' => 'lidl',
             'letak' => new CURLFile(__DIR__ . '/kucharka-test.pdf', 'application/pdf', 'letak.pdf')]);
         over(uspech($o), 'Admin nahrá leták v PDF', $o->popis());
@@ -804,15 +804,15 @@ echo "\nLetáky\n";
 $stranka = $p->get('index.php')->telo;
 $o = akcia($p, $csrf, 'letaky_get');
 if ($plny) {
-    over(str_contains($stranka, 'id="letakyModal"') && substr_count($stranka, 'onclick="openLetaky()"') >= 2,
-        'Letáky sú v ponuke (bočná ponuka aj Viac) a v okne');
+    over(str_contains($stranka, 'id="strankaLetaky"') && str_contains($stranka, 'data-stranka="letaky"') && str_contains($stranka, 'onclick="openLetaky()"'),
+        'Letáky sú samostatná stránka (bočná ponuka, Viac), adresa index.php#letaky');
     $obchody = array_column($o->json()['obchody'] ?? [], 'nazov');
     over(uspech($o) && $obchody === ['Kaufland', 'Tesco', 'Lidl', 'Billa'], 'Letáky: obchody Kaufland, Tesco, Lidl, Billa', $o->popis());
     $o = $p->post('index.php', ['action' => 'letak_nahraj', 'csrf_token' => $csrf, 'obchod' => 'lidl',
         'letak' => new CURLFile(__DIR__ . '/kucharka-test.pdf', 'application/pdf', 'letak.pdf')]);
     over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Bez kľúča Gemini sa leták nenahrá (AI by ho neprečítalo)', $o->popis());
 } else {
-    over(nespadla($o) && !str_contains($stranka, 'id="letakyModal"'), 'Bez migrácie 3.6 letáky nie sú v ponuke a akcia nespadne', $o->popis());
+    over(nespadla($o) && !str_contains($stranka, 'id="strankaLetaky"'), 'Bez migrácie 3.6 letáky nie sú v ponuke a akcia nespadne', $o->popis());
 }
 
 /* ---------------------------------------------------------------------- */

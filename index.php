@@ -496,7 +496,7 @@ header('X-Recepty-Offline: 1');
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=51">
+    <link rel="stylesheet" href="style.css?v=52">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -543,7 +543,7 @@ header('X-Recepty-Offline: 1');
     </button>
     <?php endif; ?>
     <?php if ($letakyEnabled): ?>
-    <button type="button" class="app-bocna-polozka" onclick="openLetaky()" data-vyzaduje-siet>
+    <button type="button" class="app-bocna-polozka" data-stranka="letaky" data-vyzaduje-siet>
         <i class="bi bi-newspaper" aria-hidden="true"></i><span class="app-bocna-text">Letáky<small>Kaufland, Tesco, Lidl, Billa</small></span>
     </button>
     <?php endif; ?>
@@ -1030,6 +1030,56 @@ header('X-Recepty-Offline: 1');
             </div>
         </form>
     </section>
+</div>
+<?php endif; ?>
+<?php if ($letakyEnabled): ?>
+<!-- ================= STRÁNKA: Letáky (verzia 3.6) =================
+     Samostatná stránka ako Recepty a Objednané jedlo, adresa index.php#letaky (na PC v bočnej
+     ponuke, na telefóne vo Viac). Dlaždice obchodov s aktuálnym letákom (otvorí sa z webu obchodu
+     v samostatnom okne), recepty, na ktoré sú suroviny v akcii, a zoznam akcií. Vyplní ju
+     script.js (letaky) z akcie letaky_get. -->
+<div class="stranka" data-stranka="letaky" id="strankaLetaky" hidden>
+    <div class="app-hlavicka d-none d-md-flex">
+        <div class="min-w-0">
+            <div class="app-pozdrav text-truncate">Ahoj, <?= htmlspecialchars($menoOslovenie) ?></div>
+            <h1 class="app-nadpis">Letáky</h1>
+        </div>
+    </div>
+    <div class="mobil-hlavicka d-md-none">
+        <div class="min-w-0">
+            <div class="mobil-pozdrav text-truncate">Ahoj, <?= htmlspecialchars($menoOslovenie) ?></div>
+            <h1 class="mobil-nadpis">Letáky</h1>
+        </div>
+    </div>
+    <div class="letaky-obsah">
+        <div class="letaky-dlazdice" id="letakyDlazdice" aria-live="polite"></div>
+        <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták z webu obchodu.</p>
+        <section class="letaky-sekcia" id="letakyRecepty" hidden>
+            <h6 class="letaky-nadpis"><i class="bi bi-stars me-1" aria-hidden="true"></i>Recepty, na ktoré je teraz akcia</h6>
+            <p class="letaky-pozn">Aspoň tri suroviny receptu sú v akcii v jednom obchode.</p>
+            <div id="letakyReceptyZoznam"></div>
+        </section>
+        <section class="letaky-sekcia" id="letakyAkcie" hidden>
+            <h6 class="letaky-nadpis"><i class="bi bi-tag me-1" aria-hidden="true"></i>Čo je v akcii</h6>
+            <input type="search" class="form-control mb-2" id="letakyHladaj" placeholder="Hľadať, napr. maslo…" aria-label="Hľadať v akciách" autocomplete="off">
+            <div id="letakyAkcieZoznam"></div>
+        </section>
+        <?php if (is_admin()): ?>
+        <section class="letaky-sekcia">
+            <h6 class="letaky-nadpis"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať leták</h6>
+            <p class="letaky-pozn">Keď appka akcie obchodu sama nenačíta, nahraj leták v PDF alebo fotku strany. AI z neho prečíta potraviny v akcii.</p>
+            <form id="letakyNahratForm" class="letaky-nahrat">
+                <select class="form-select" name="obchod" required aria-label="Obchod">
+                    <?php foreach (LETAKY_OBCHODY as $kluc => $obchod): ?>
+                    <option value="<?= htmlspecialchars($kluc) ?>"><?= htmlspecialchars($obchod['nazov']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <input type="file" class="form-control" name="letak" accept="application/pdf,image/*" required aria-label="Leták v PDF alebo fotka">
+                <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať</button>
+            </form>
+        </section>
+        <?php endif; ?>
+    </div>
 </div>
 <?php endif; ?>
 </main>
@@ -1586,50 +1636,6 @@ header('X-Recepty-Offline: 1');
         <i class="bi bi-list" aria-hidden="true"></i><span>Viac</span>
     </button>
 </nav>
-<?php if ($letakyEnabled): ?>
-<!-- ================= MODAL: Letáky (verzia 3.6) =================
-     Dlaždice obchodov s aktuálnym letákom (otvorí sa z webu obchodu), recepty, na ktoré sú
-     suroviny v akcii, a zoznam akcií. Vyplní ho script.js (letaky) z akcie letaky_get. -->
-<div class="modal fade modal-s-listou" id="letakyModal" tabindex="-1" aria-hidden="true" aria-labelledby="letakyTitle">
-    <div class="modal-dialog modal-dialog-scrollable modal-lg modal-fullscreen-md-down">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="letakyTitle"><i class="bi bi-newspaper me-2" aria-hidden="true"></i>Letáky</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
-            </div>
-            <div class="modal-body">
-                <div class="letaky-dlazdice" id="letakyDlazdice" aria-live="polite"></div>
-                <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták z webu obchodu.</p>
-                <section class="letaky-sekcia" id="letakyRecepty" hidden>
-                    <h6 class="letaky-nadpis"><i class="bi bi-stars me-1" aria-hidden="true"></i>Recepty, na ktoré je teraz akcia</h6>
-                    <p class="letaky-pozn">Aspoň tri suroviny receptu sú v akcii v jednom obchode.</p>
-                    <div id="letakyReceptyZoznam"></div>
-                </section>
-                <section class="letaky-sekcia" id="letakyAkcie" hidden>
-                    <h6 class="letaky-nadpis"><i class="bi bi-tag me-1" aria-hidden="true"></i>Čo je v akcii</h6>
-                    <input type="search" class="form-control mb-2" id="letakyHladaj" placeholder="Hľadať, napr. maslo…" aria-label="Hľadať v akciách" autocomplete="off">
-                    <div id="letakyAkcieZoznam"></div>
-                </section>
-                <?php if (is_admin()): ?>
-                <section class="letaky-sekcia">
-                    <h6 class="letaky-nadpis"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať leták</h6>
-                    <p class="letaky-pozn">Keď appka akcie obchodu sama nenačíta, nahraj leták v PDF alebo fotku strany. AI z neho prečíta potraviny v akcii.</p>
-                    <form id="letakyNahratForm" class="letaky-nahrat">
-                        <select class="form-select" name="obchod" required aria-label="Obchod">
-                            <?php foreach (LETAKY_OBCHODY as $kluc => $obchod): ?>
-                            <option value="<?= htmlspecialchars($kluc) ?>"><?= htmlspecialchars($obchod['nazov']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <input type="file" class="form-control" name="letak" accept="application/pdf,image/*" required aria-label="Leták v PDF alebo fotka">
-                        <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať</button>
-                    </form>
-                </section>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-</div>
-<?php endif; ?>
 <!-- ================= MODAL: Viac (len telefón) — motív, biometria, upozornenia, správa ================= -->
 <div class="modal fade modal-s-listou" id="viacModal" tabindex="-1" aria-hidden="true" aria-labelledby="viacModalTitle">
     <div class="modal-dialog modal-fullscreen">
@@ -2002,7 +2008,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=54"></script>
+<script src="script.js?v=55"></script>
 </body>
 </html>
 <?php
