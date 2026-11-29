@@ -410,6 +410,13 @@ if ($rezim === 'asistent') {
         'Odpoveď má krátku časť na čítanie a podrobnosti na obrazovku (bez **)', $o->popis());
     $o = $spytaj('Pamätáš si, čo si povedal?');
     over(str_contains((string) ($o->json()['odpoved'] ?? '') . ($o->json()['podrobnosti'] ?? ''), '2. Opeč na panvici'), 'Podrobnosti z obrazovky asistent v rozhovore pozná', $o->popis());
+    // 3.6.1: AI povie „na obrazovke", ale pod === nič nenapíše → na obrazovku idú výsledky nástroja (bez #čísel receptov)
+    if (in_array($sluzba, ['Gemini', 'Claude'], true)) {
+        $o = $spytaj('Daj mi tipy na obrazovke');
+        $pod = (string) ($o->json()['podrobnosti'] ?? '');
+        over(uspech($o) && str_contains($pod, 'recept') && !preg_match('/#\d/', $pod),
+            'Keď AI povie „na obrazovke" a nič nevypíše, ukáže sa, čo našiel nástroj', $o->popis());
+    }
     if ($sluzba === 'Gemini') {
         $o = $spytaj('Poraď mi, aká je úroveň');
         over(str_contains((string) ($o->json()['odpoved'] ?? ''), 'medium'), 'Pri rade (náročná otázka) model dlhšie premýšľa', $o->popis());

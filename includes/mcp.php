@@ -697,7 +697,7 @@ function mcp_najdi_recepty(PDO $pdo, array $a): array
         . ($r['hodnotenie'] !== null ? ', hodnotenie ' . mcp_cislo($r['hodnotenie']) . '/5' : ''), $najdene);
     $uvod = ($podobne ? 'Presne „' . $dotaz . '" v appke nie je, ale našiel som podobn' . ($spolu === 1 ? 'ý ' : 'é ') : 'Našiel som ')
         . mcp_sklonuj($spolu, 'recept', 'recepty', 'receptov')
-        . ($spolu > count($najdene) ? ', ukazujem prvých ' . count($najdene) : '') . ':';
+        . ($spolu > count($najdene) ? ', tu je prvých ' . count($najdene) : '') . ':';
 
     return ['text' => $uvod . "\n" . implode("\n", $riadky), 'data' => ['pocet' => $spolu, 'podobne' => $podobne, 'recepty' => $najdene]];
 }
@@ -1267,8 +1267,11 @@ function mcp_akcie_v_letakoch(PDO $pdo, array $a): array
     }
     $tipy = letaky_tipy_aktualne($pdo);
     if ($tipy) {
-        $text .= "\n\nTip týždňa (poslané upozornenie): " . implode('; ', array_map(static fn($t) => '„' . $t['nazov'] . '" '
-            . ($t['kucharka'] ? '(' . $t['kucharka'] . ', str. ' . $t['strana'] . ') ' : '') . LETAKY_OBCHODY[$t['obchod']]['v'], $tipy));
+        // 3.6.1: tip po riadkoch aj so surovinami a cenou (asistent ho vypíše na obrazovku)
+        $text .= "\n\nTip týždňa (poslané upozornenie):\n" . implode("\n", array_map(static fn($t) => '- ' . $t['nazov']
+            . ($t['kucharka'] ? ' (' . $t['kucharka'] . ', strana ' . $t['strana'] . ')' : '') . ' ' . LETAKY_OBCHODY[$t['obchod']]['v']
+            . (!empty($t['suroviny']) ? ': ' . implode(', ', array_map(static fn($s) => ($s['nazov'] ?? '')
+                . (isset($s['cena']) && $s['cena'] !== null ? ' ' . mcp_cislo((float) $s['cena']) . ' €' : ''), $t['suroviny'])) : ''), $tipy));
     }
     return ['text' => $text . "\nSpolu potravín v akcii: " . count($akcie) . '.',
         'data' => ['recepty' => $recepty, 'kucharky' => $kucharky, 'tipy' => $tipy, 'pocet_akcii' => count($akcie)]];

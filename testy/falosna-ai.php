@@ -87,6 +87,9 @@ function rozhodni(string $otazka, string $predoslaOdpoved): array
     if (preg_match('/zapis uvarene (\d+)/u', $o, $m)) {
         return ['nastroj' => 'zapis_varenie', 'argumenty' => ['id' => (int) $m[1]]];
     }
+    if (str_contains($o, 'tipy na obrazovke')) { // 3.6.1: po nástroji povie „na obrazovke" bez riadku ===
+        return ['nastroj' => 'najdi_recepty', 'argumenty' => ['zoradenie' => 'najdlhsie_nevarene', 'limit' => 3]];
+    }
     if (str_contains($o, 'z fotky')) { // 3.1: „z fotky mi pridaj do nákupu"
         return ['nastroj' => 'odfot_na_nakup', 'argumenty' => []];
     }
@@ -134,9 +137,12 @@ function fotka_nakup_odpoved(string $pokyny): ?string
     ]], JSON_UNESCAPED_UNICODE);
 }
 
-/** Prvý riadok výsledku nástroja do záverečnej odpovede. */
-function hotovo(string $vysledok): string
+/** Prvý riadok výsledku nástroja do záverečnej odpovede. „tipy na obrazovke" (3.6.1): ako skutočná AI, ktorá zabudla na ===. */
+function hotovo(string $vysledok, string $otazka = ''): string
 {
+    if (str_contains(bez_diakritiky($otazka), 'tipy na obrazovke')) {
+        return 'Pozrel som, tipy máš na obrazovke.';
+    }
     return 'Hotovo. ' . trim(strtok($vysledok, "\n") ?: $vysledok);
 }
 
@@ -284,7 +290,7 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
         if (str_contains(bez_diakritiky($otazka), 'zlyhaj')) {
             odpovedz(200, ['candidates' => [['finishReason' => 'PROHIBITED_CONTENT']]]);
         }
-        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => hotovo((string) ($r['result'] ?? $r['error'] ?? ''))]]], 'finishReason' => 'STOP']]]);
+        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => hotovo((string) ($r['result'] ?? $r['error'] ?? ''), $otazka)]]], 'finishReason' => 'STOP']]]);
     }
     limit429($otazka);
     if (str_contains(bez_diakritiky($otazka), 'uroven')) { // 3.3: náročná otázka dostane dlhšie premýšľanie
@@ -338,7 +344,7 @@ if ($cesta === '/claude/messages') {
             chyba(400, 'tool_result block(s) provided when previous message does not have tool_use blocks with matching ids');
         }
         odpovedz(200, ['id' => 'msg_2', 'type' => 'message', 'role' => 'assistant', 'stop_reason' => 'end_turn',
-            'content' => [['type' => 'text', 'text' => hotovo((string) $posledna['content'][0]['content'])]]]);
+            'content' => [['type' => 'text', 'text' => hotovo((string) $posledna['content'][0]['content'], $otazka)]]]);
     }
     limit429($otazka);
     $rozhodnutie = rozhodni($otazka, $predosla);

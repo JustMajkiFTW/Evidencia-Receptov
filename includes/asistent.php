@@ -91,6 +91,9 @@ function asistent_pokyny(PDO $pdo, array $pripojenie): string
         . ' a pod neho podrobnosti, ktoré sa len ukážu na obrazovke: prehľadne, každá surovina alebo položka na samostatnom riadku začínajúcom „- ", '
         . 'kroky postupu očíslované („1. "), bez hviezdičiek a nadpisov s #. Nahlas vtedy povedz, že podrobnosti sú na obrazovke. '
         . 'Pri jednoduchej odpovedi riadok ' . $o . ' nepíš. '
+        // 3.6.1: AI hovorila „tipy máš na obrazovke", ale nič pod === nenapísala (výsledky nástrojov človek nevidí)
+        . 'Výsledky nástrojov človek nevidí — appka na obrazovke ukáže len tvoju odpoveď a to, čo napíšeš pod ' . $o . '. '
+        . 'Keď povieš, že je niečo na obrazovke, musí to byť vypísané pod ' . $o . '. '
         . "\n\n" . 'HISTÓRIA VARENIA: Na „kedy sme robili…", „ako často…", „kto to varil", „ako nám chutilo" použi historia_receptu '
         . '(všetky varenia, kto varil, hodnotenia); na „čo sme varili minulý týždeň, v nedeľu, v októbri" co_sme_varili; '
         . 'na „čo v tom je, aké suroviny" zobraz_recept. Odpovedz konkrétne: dátum (aj deň v týždni, keď sa hodí), kto varil, koľkokrát, hodnotenie, hlavné suroviny. '
@@ -110,8 +113,9 @@ function asistent_pokyny(PDO $pdo, array $pripojenie): string
         . 'Až po jasnom súhlase („áno", „ulož") zavolaj uprav_recept znova s tými istými zmenami a potvrdene: true. Opravu zapracuj a ukáž prehľad znova. '
         . 'Na úpravu nikdy nepoužívaj pridaj_recept. Mazať recepty ani fotky nevieš — na to nech použije appku. '
         // 3.6: akcie v letákoch
-        . (letaky_available($pdo) && letaky_akcie_zapnute() ? 'Na otázky o akciách v obchodoch („čo je v akcii", „kde je lacné maslo", „čo uvariť z akcií") použi akcie_v_letakoch — ukáže recepty z appky aj strany našich kuchárok, na ktoré sú suroviny v akcii v jednom obchode; '
-            . 'recept z kuchárky over cez hladaj_v_kucharkach a suroviny v akcii vieš pridať cez pridaj_do_nakupu. ' : '')
+        . (letaky_available($pdo) && letaky_akcie_zapnute() ? 'Na otázky o akciách v obchodoch („čo je v akcii", „kde je lacné maslo", „čo uvariť z akcií") použi akcie_v_letakoch — vráti ti recepty z appky aj strany našich kuchárok, na ktoré sú suroviny v akcii v jednom obchode, a tip týždňa; '
+            . 'nájdené recepty a tipy vypíš pod ' . $o . ' (názov, kuchárka a strana, obchod, suroviny v akcii s cenou). '
+            . 'Recept z kuchárky over cez hladaj_v_kucharkach a suroviny v akcii vieš pridať cez pridaj_do_nakupu. ' : '')
         . "\n\n"
         . (kucharky_pocet_stran($pdo) > 0
             ? 'Keď sa pýta, čo uvariť, alebo chce recept, ktorý v appke nie je, najprv pozri do rodinných kuchárok (hladaj_v_kucharkach) a odporuč recept odtiaľ aj s knihou a stranou; '
@@ -168,6 +172,32 @@ function asistent_rozdel_odpoved(string $text): array
         $nahlas = 'Tu to máš na obrazovke.';
     }
     return [$nahlas, $podrobnosti !== '' ? $podrobnosti : null];
+}
+
+/**
+ * Výsledok nástroja ako text pre človeka (3.6.1): bez čísel receptov (#12), začiatkov strán kuchárok
+ * a poznámok pre AI s názvami nástrojov („over recept cez hladaj_v_kucharkach").
+ */
+function asistent_vystup_na_obrazovku(string $text): string
+{
+    $text = preg_replace([
+        '/^(\s*-?\s*)#\d+\s+/mu',              // „#12 Guláš" na začiatku riadku
+        '/\s*\(#\d+\)/u',                      // „Guláš (#12)"
+        '/\s*\|\s*začiatok strany:.*$/mu',      // text strany kuchárky pre AI
+        '/\s*\([^()\n]*\b[a-z]+_[a-z_]+\b[^()\n]*\)/u', // „(… over recept cez hladaj_v_kucharkach)"
+    ], ['$1', '', '', ''], $text) ?? $text;
+    return trim($text);
+}
+
+/** Výstupy nástrojov v jednej odpovedi → podrobnosti na obrazovku, alebo null (3.6.1). */
+function asistent_vystupy_na_obrazovku(array $vystupy): ?string
+{
+    $vystupy = array_values(array_unique(array_filter($vystupy, static fn($v) => $v !== '')));
+    if (!$vystupy) {
+        return null;
+    }
+    $text = implode("\n\n", $vystupy);
+    return mb_strlen($text, 'UTF-8') > 4000 ? rtrim(mb_substr($text, 0, 4000, 'UTF-8')) . '…' : $text;
 }
 
 /**
@@ -246,7 +276,8 @@ function asistent_odpovedz(PDO $pdo, array $pripojenie, string $text, array $his
     $premyslat = asistent_narocna_otazka($text);
 
     // Vykonanie nástroja: tie isté funkcie ako cez MCP. Zapisuje sa, čo asistent urobil.
-    $stav = ['akcie' => [], 'zmeny' => false, 'konal' => false, 'zapisane' => [], 'nastroje_s' => 0.0, 'export' => null, 'fotka' => null];
+    $stav = ['akcie' => [], 'zmeny' => false, 'konal' => false, 'zapisane' => [], 'nastroje_s' => 0.0, 'export' => null, 'fotka' => null,
+        'vystupy' => []]; // 3.6.1: čo vrátili nástroje na čítanie — poistka, keď AI povie „na obrazovke" a nič nevypíše
     $vykonaj = static function (string $nazov, array $argumenty) use ($pdo, $pripojenie, $nastroje, &$stav): array {
         if (!in_array($nazov, array_column($nastroje, 'name'), true)) {
             return ['text' => 'Neznámy nástroj ' . $nazov . '.', 'chyba' => true];
@@ -284,6 +315,9 @@ function asistent_odpovedz(PDO $pdo, array $pripojenie, string $text, array $his
             $akcia['recept_id'] = $vysledok['structuredContent']['id'];
         }
         $stav['akcie'][] = $akcia;
+        if (!$chyba && !$zapisuje && $nazov !== 'uprav_recept') {
+            $stav['vystupy'][] = asistent_vystup_na_obrazovku((string) ($vysledok['content'][0]['text'] ?? ''));
+        }
         return ['text' => (string) ($vysledok['content'][0]['text'] ?? ''), 'chyba' => $chyba];
     };
 
@@ -320,6 +354,10 @@ function asistent_odpovedz(PDO $pdo, array $pripojenie, string $text, array $his
                 . ($stav['akcie'] ? ', nástroje: ' . implode(', ', array_column($stav['akcie'], 'nastroj')) : '')
                 . ($chyby ? ', predtým: ' . implode('; ', $chyby) : ''));
             [$odpoved, $naObrazovku] = asistent_rozdel_odpoved($vysledok['text']);
+            // 3.6.1: AI povedala „máš to na obrazovke", ale pod === nič nenapísala → ukáže sa, čo našli nástroje.
+            if ($naObrazovku === null && preg_match('/obrazovk/iu', $odpoved)) {
+                $naObrazovku = asistent_vystupy_na_obrazovku($stav['vystupy']);
+            }
             $meta = AI_NAZVY[$sluzba] . ' · ' . str_replace('.', ',', (string) $trvanie) . ' s' . ($premyslat ? ' · dlhšie premýšľal' : '');
             return [
                 'trvanie' => $trvanie,
