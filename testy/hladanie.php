@@ -101,6 +101,10 @@ over(count($kaufland) === 1 && $kaufland[0]['adresa'] === 'https://kaufland.akcn
     'Kaufland z AkčnéLetáky.sk: len leták pre zvolený región (bez katalógu a vianočného)', json_encode($kaufland, JSON_UNESCAPED_UNICODE));
 over(letaky_text_stranky('<style>x{}</style><div>Maslo 250 g</div><script>alert(1)</script><p>1,49&nbsp;€</p>') === "Maslo 250 g\n1,49 €",
     'Text stránky s letákom bez HTML pre AI', json_encode(letaky_text_stranky('<div>Maslo 250 g</div><p>1,49&nbsp;€</p>'), JSON_UNESCAPED_UNICODE));
+$useknute = '{"platne_od": "2026-11-26", "akcie": [{"produkt": "Maslo", "surovina": "Maslo", "cena": 1.49}, {"produkt": "Mlieko", "surovina": "Mlieko", "cena": 0.79}, {"produkt": "Vaj';
+$ciastocne = letaky_json_ciastocny($useknute);
+over(count($ciastocne['akcie'] ?? []) === 2 && ($ciastocne['akcie'][1]['produkt'] ?? '') === 'Mlieko' && letaky_json_ciastocny('bez json') === null,
+    'Useknutá odpoveď AI (limit výstupu): ostanú celé akcie', json_encode($ciastocne, JSON_UNESCAPED_UNICODE));
 over(letaky_datum('2026-12-06T00:00:00') === '2026-12-06' && letaky_datum('2026-02-31') === null && letaky_datum('') === null, 'Dátum z letáka');
 
 if (getenv('TEST_DB_NAME')) {

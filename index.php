@@ -39,7 +39,7 @@ $action = $_POST['action'] ?? $_GET['action'] ?? null;
 if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recipe', 'delete_photo', 'get_logs', 'rate_recipe', 'save_push_subscription',
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
-        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letak_nahraj'], true)
+        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letak_nahraj', 'letak_precitaj'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -205,9 +205,20 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
                 break;
             }
             session_write_close();
-            $result = letaky_prehlad($pdo);
+            $result = letaky_prehlad($pdo, is_admin()); // admin vidí aj dôvod, prečo sa akcie neprečítali
             // Nové letáky obchodov sa zisťujú po odpovedi, najviac raz za pár hodín (inak cron).
             po_odpovedi(static fn() => letaky_skontroluj_ak_treba($pdo));
+            break;
+
+        case 'letak_precitaj':
+            if (!is_admin()) {
+                http_response_code(403);
+                $result = ['success' => false, 'error' => 'Leták môže znova prečítať len admin.'];
+            } elseif (!letaky_available($pdo)) {
+                $result = ['success' => false, 'error' => 'Letáky ešte nie sú v databáze pripravené (sql/migracia-3.6.sql).'];
+            } else {
+                $result = letaky_precitaj_znova($pdo, (int) ($_POST['letak_id'] ?? 0));
+            }
             break;
 
         case 'letak_nahraj':
@@ -496,7 +507,7 @@ header('X-Recepty-Offline: 1');
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=52">
+    <link rel="stylesheet" href="style.css?v=53">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -2008,7 +2019,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=55"></script>
+<script src="script.js?v=56"></script>
 </body>
 </html>
 <?php

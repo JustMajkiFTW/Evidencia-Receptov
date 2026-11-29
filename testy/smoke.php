@@ -397,6 +397,10 @@ if ($rezim === 'asistent') {
         $vAkcii = array_column($l['recepty'] ?? [], null, 'id')[$receptId] ?? null;
         over(($vAkcii['obchod'] ?? '') === 'lidl' && count($vAkcii['suroviny'] ?? []) === 3,
             'Recept s 3 surovinami v akcii v jednom obchode je medzi „Recepty, na ktoré je teraz akcia"', json_encode($l['recepty'] ?? null, JSON_UNESCAPED_UNICODE));
+        $o = akcia($p, $csrf, 'letak_precitaj', ['letak_id' => 999999]);
+        over(($o->json()['success'] ?? null) === false, 'Prečítať znova neexistujúci leták sa odmietne', $o->popis());
+        $o = akcia($p, $csrf, 'letak_precitaj', ['letak_id' => (int) ($lidl['letak']['id'] ?? 0)]);
+        over(($o->json()['success'] ?? null) === false, 'Nahratý leták sa znova nečíta (neukladá sa)', $o->popis());
         $o = akcia($p, $csrf, 'letak_nahraj', ['obchod' => 'neznamy']);
         over(($o->json()['success'] ?? null) === false, 'Leták pre neznámy obchod sa odmietne', $o->popis());
     }

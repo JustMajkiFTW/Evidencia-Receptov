@@ -443,24 +443,39 @@ function letaky_gemini(string $pokyny, array $casti, bool $vyhladavanie): array
     $modely = $modely !== '' ? (preg_split('/[\s,;]+/', $modely, -1, PREG_SPLIT_NO_EMPTY) ?: []) : ai_modely('gemini');
     $chyby = [];
     foreach ($modely as $model) {
-        $telo = [
-            'systemInstruction' => ['parts' => [['text' => $pokyny]]],
-            'contents' => [['role' => 'user', 'parts' => $casti]],
-            'generationConfig' => ['thinkingConfig' => ['thinkingLevel' => 'low']],
-        ];
-        if ($vyhladavanie) {
-            $telo['tools'] = [['google_search' => new stdClass()]]; // s vyhľadávaním nejde JSON schéma, JSON sa vyberie z textu
-        } else {
-            $telo['generationConfig'] += ['responseMimeType' => 'application/json', 'responseJsonSchema' => letaky_schema()];
-        }
-        [$kod, $odpoved, $chybaCurl] = ai_http_post(ai_adresa('gemini') . '/models/' . rawurlencode($model) . ':generateContent',
-            ['x-goog-api-key: ' . ai_env('GEMINI_API_KEY')], $telo, LETAKY_AI_TIMEOUT);
-        if ($kod === 200) {
-            $text = ai_text_odpovede('gemini', json_decode($odpoved, true));
-            if ($text !== null && trim($text) !== '') {
-                return ['ok' => true, 'text' => $text, 'model' => $model];
+        // 2 = schéma + krátke premýšľanie, 1 = len schéma (JSON), 0 = nič navyše — keď model niečo z toho odmietne (400)
+        foreach ([2, 1, 0] as $uroven) {
+            $config = ['maxOutputTokens' => 65536];
+            if ($uroven === 2) {
+                $config['thinkingConfig'] = ['thinkingLevel' => 'low'];
             }
-            $chyby[] = $model . ': prázdna odpoveď';
+            $telo = [
+                'systemInstruction' => ['parts' => [['text' => $pokyny]]],
+                'contents' => [['role' => 'user', 'parts' => $casti]],
+            ];
+            if ($vyhladavanie) {
+                $telo['tools'] = [['google_search' => new stdClass()]]; // s vyhľadávaním nejde JSON schéma, JSON sa vyberie z textu
+            } elseif ($uroven >= 1) {
+                $config['responseMimeType'] = 'application/json';
+                if ($uroven === 2) {
+                    $config['responseJsonSchema'] = letaky_schema();
+                }
+            }
+            $telo['generationConfig'] = $config;
+            [$kod, $odpoved, $chybaCurl] = ai_http_post(ai_adresa('gemini') . '/models/' . rawurlencode($model) . ':generateContent',
+                ['x-goog-api-key: ' . ai_env('GEMINI_API_KEY')], $telo, LETAKY_AI_TIMEOUT);
+            if ($kod === 400 && $uroven > 0) {
+                continue; // skúsi sa s menej nastaveniami
+            }
+            break;
+        }
+        if ($kod === 200) {
+            $data = json_decode($odpoved, true);
+            $text = ai_text_odpovede('gemini', $data);
+            if ($text !== null && trim($text) !== '') {
+                return ['ok' => true, 'text' => $text, 'model' => $model, 'koniec' => (string) ($data['candidates'][0]['finishReason'] ?? '')];
+            }
+            $chyby[] = $model . ': prázdna odpoveď (' . ($data['candidates'][0]['finishReason'] ?? $data['promptFeedback']['blockReason'] ?? '?') . ')';
             continue;
         }
         $chyby[] = $model . ': ' . ai_popis_chyby($kod, $odpoved, $chybaCurl);
@@ -469,6 +484,28 @@ function letaky_gemini(string $pokyny, array $casti, bool $vyhladavanie): array
         }
     }
     return ['ok' => false, 'chyba' => implode('; ', $chyby)];
+}
+
+/**
+ * Useknutý JSON (leták s veľa akciami presiahne limit výstupu modelu): ponechá celé položky
+ * zoznamu „akcie" po poslednú úplnú a zoznam uzavrie. Návrat: dáta alebo null.
+ */
+function letaky_json_ciastocny(string $text): ?array
+{
+    $zaciatok = strpos($text, '{');
+    $akcie = strpos($text, '"akcie"');
+    if ($zaciatok === false || $akcie === false) {
+        return null;
+    }
+    $koniec = strrpos($text, '}');
+    while ($koniec !== false && $koniec > $akcie) {
+        $data = json_decode(substr($text, $zaciatok, $koniec - $zaciatok + 1) . ']}', true);
+        if (is_array($data) && is_array($data['akcie'] ?? null)) {
+            return $data;
+        }
+        $koniec = strrpos(substr($text, 0, $koniec), '}');
+    }
+    return null;
 }
 
 /** Stiahne PDF letáka do dočasného súboru. Návrat: cesta alebo null. */
@@ -618,9 +655,9 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
         if (!$odpoved['ok']) {
             throw new RuntimeException('Gemini: ' . $odpoved['chyba']);
         }
-        $data = ai_json_z_textu($odpoved['text']);
+        $data = ai_json_z_textu($odpoved['text']) ?? letaky_json_ciastocny($odpoved['text']);
         if (!is_array($data) || !is_array($data['akcie'] ?? null)) {
-            throw new RuntimeException('Gemini nevrátil zoznam akcií.');
+            throw new RuntimeException('Gemini nevrátil zoznam akcií (' . ($odpoved['koniec'] ?: 'neplatný JSON') . ').');
         }
         $pocet = letaky_uloz_akcie($pdo, $l, $data, $zdroj);
         return ['success' => true, 'pocet' => $pocet];
@@ -741,6 +778,31 @@ function letaky_nahraj(PDO $pdo, int $userId, string $obchod, $file): array
         }
     });
     return ['success' => true, 'message' => 'Leták je nahratý. AI z neho číta akcie, o chvíľu sa ukážu.'];
+}
+
+/** Admin: prečítať akcie letáka znova hneď (po chybe), po odpovedi. */
+function letaky_precitaj_znova(PDO $pdo, int $letakId): array
+{
+    $stmt = $pdo->prepare('SELECT id, obchod, pridal FROM letaky WHERE id = ?');
+    $stmt->execute([$letakId]);
+    $l = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$l) {
+        return ['success' => false, 'error' => 'Leták neexistuje.'];
+    }
+    if ($l['pridal'] !== null) {
+        return ['success' => false, 'error' => 'Nahratý leták sa neukladá — nahraj ho znova.'];
+    }
+    if (!letaky_ai_dostupne()) {
+        return ['success' => false, 'error' => 'Na čítanie akcií treba v nastaveniach kľúč Gemini (GEMINI_API_KEY).'];
+    }
+    $pdo->prepare("UPDATE letaky SET stav = 'novy', chyba = NULL, pokusy = 0 WHERE id = ?")->execute([$letakId]);
+    $obchod = $l['obchod'];
+    po_odpovedi(static function () use ($pdo, $letakId, $obchod): void {
+        if (letaky_precitaj($pdo, $letakId)['success']) {
+            letaky_upozorni($pdo, $obchod);
+        }
+    });
+    return ['success' => true, 'message' => 'AI číta leták znova, o pár minút obnov Letáky.'];
 }
 
 /* ----------------------------------------------------------------------
@@ -899,7 +961,7 @@ function letaky_skontroluj_ak_treba(PDO $pdo): void
 }
 
 /** Všetko pre stránku Letáky: obchody s aktuálnym letákom, recepty v akcii, akcie. */
-function letaky_prehlad(PDO $pdo): array
+function letaky_prehlad(PDO $pdo, bool $admin = false): array
 {
     $dnes = app_today();
     $obchody = [];
@@ -913,7 +975,7 @@ function letaky_prehlad(PDO $pdo): array
             'id' => (int) $l['id'], 'nazov' => $l['nazov'], 'adresa' => letaky_adresa_na_prezeranie($l['obchod'], $l['adresa'], $l['pdf']),
             'platne_od' => $l['platne_od'], 'platne_do' => $l['platne_do'], 'stav' => $l['stav'],
             'zdroj' => $l['zdroj_akcii'], 'pocet_akcii' => (int) $l['pocet_akcii'], 'nahraty' => $l['pridal'] !== null,
-        ];
+        ] + ($admin ? ['chyba' => $l['chyba'], 'pokusy' => (int) $l['pokusy']] : []);
         $obchody[] = [
             'kluc' => $kluc, 'nazov' => $info['nazov'], 'farba' => $info['farba'], 'text' => $info['text'], 'stranka' => letaky_stranka($kluc),
             'letak' => $letaky ? $mapuj($letaky[0]) : null,

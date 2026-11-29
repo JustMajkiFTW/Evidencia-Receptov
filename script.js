@@ -4634,6 +4634,35 @@ const letaky = (function initLetaky() {
         const wrap = document.createElement('div');
         wrap.className = 'letak-obal';
         wrap.append(btn);
+        // Admin: prečo sa akcie neprečítali a tlačidlo na nový pokus hneď
+        if (l && l.stav === 'chyba' && l.chyba !== undefined) {
+            const dovod = document.createElement('div');
+            dovod.className = 'letak-chyba';
+            dovod.textContent = l.chyba || 'Neznámy dôvod.';
+            wrap.append(dovod);
+            if (!l.nahraty) {
+                const znova = document.createElement('button');
+                znova.type = 'button';
+                znova.className = 'btn btn-outline-primary btn-sm letak-znova';
+                znova.innerHTML = '<i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Skúsiť znova';
+                znova.addEventListener('click', async () => {
+                    znova.disabled = true;
+                    const formData = new FormData();
+                    formData.append('action', 'letak_precitaj');
+                    formData.append('csrf_token', csrfToken());
+                    formData.append('letak_id', l.id);
+                    try {
+                        const json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
+                        showToast(json.message || json.error || 'Hotovo.', !json.success);
+                        if (json.success) dovod.textContent = 'AI číta leták znova…';
+                    } catch (err) {
+                        // čítanie beží po odpovedi — keď server odpoveď pošle až po ňom, môže to trvať
+                        showToast('AI leták ešte číta, o chvíľu obnov Letáky.');
+                    }
+                });
+                wrap.append(znova);
+            }
+        }
         // Ďalší leták toho istého obchodu (napr. Lidl od pondelka)
         (o.dalsie || []).filter((d) => d.adresa !== (l && l.adresa)).slice(0, 2).forEach((d) => {
             const odkaz = document.createElement('button');

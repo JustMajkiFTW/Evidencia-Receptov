@@ -3113,6 +3113,8 @@ a.sprava-filter.is-active:hover { color: #1c1917; }
     position: absolute; top: -.45rem; right: -.35rem; padding: .15rem .5rem; border-radius: 999px;
     background: #dc3545; color: #fff; font-size: .75rem; font-weight: 800; letter-spacing: .03em;
 }
+.letak-chyba { font-size: .85rem; color: var(--bs-danger-text-emphasis, #b02a37); overflow-wrap: anywhere; }
+.letak-znova { align-self: flex-start; min-height: 40px; }
 .letak-dalsi { border: 0; background: none; padding: .2rem .1rem; text-align: left; font-size: .95rem; color: var(--bs-link-color); }
 .letaky-pozn { font-size: .9rem; color: var(--app-muted-text); margin: .5rem 0 0; }
 .letaky-sekcia { margin-top: 1.5rem; }
