@@ -12,7 +12,10 @@ require_once __DIR__ . '/includes/hlas.php'; // AI hlas asistenta (verzia 3.5)
 $openRecipeId = (isset($_GET['recept']) && ctype_digit((string) $_GET['recept'])) ? (int) $_GET['recept'] : 0;
 // ?objednavka=ID (upozornenie na objednané jedlo, verzia 2.5) otvorí náhľad objednávky — prenáša sa rovnako.
 $openObjednavkaId = (isset($_GET['objednavka']) && ctype_digit((string) $_GET['objednavka'])) ? (int) $_GET['objednavka'] : 0;
-$keepQuery = $openRecipeId > 0 ? 'recept=' . $openRecipeId : ($openObjednavkaId > 0 ? 'objednavka=' . $openObjednavkaId : '');
+// ?tip=ID (upozornenie „suroviny sú v akcii", verzia 3.6) pridá suroviny z tipu do nákupu — prenáša sa rovnako.
+$openTipId = (isset($_GET['tip']) && ctype_digit((string) $_GET['tip'])) ? (int) $_GET['tip'] : 0;
+$keepQuery = $openRecipeId > 0 ? 'recept=' . $openRecipeId : ($openObjednavkaId > 0 ? 'objednavka=' . $openObjednavkaId
+    : ($openTipId > 0 ? 'tip=' . $openTipId : ''));
 require_login($keepQuery); // presmeruje na prihlásenie, ak nie si prihlásený
 enforce_session_idle_timeout($keepQuery);
 
@@ -39,7 +42,8 @@ $action = $_POST['action'] ?? $_GET['action'] ?? null;
 if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recipe', 'delete_photo', 'get_logs', 'rate_recipe', 'save_push_subscription',
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
-        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj'], true)
+        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
+        'letak_tip_do_nakupu', 'letak_recept_do_nakupu'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -205,7 +209,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
                 break;
             }
             session_write_close();
-            $result = letaky_prehlad($pdo, is_admin()); // admin vidí aj dôvod, prečo sa akcie neprečítali
+            $result = letaky_prehlad($pdo, is_admin(), $userId); // admin vidí aj dôvod, prečo sa akcie neprečítali
             break;
 
         case 'letaky_kontrola':
@@ -219,6 +223,19 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             ignore_user_abort(true);
             letaky_skontroluj_ak_treba($pdo);
             $result = ['success' => true];
+            break;
+
+        case 'letak_tip_do_nakupu':
+        case 'letak_recept_do_nakupu':
+            // Tip „suroviny sú v akcii" (upozornenie ./?tip=ID alebo tlačidlo na stránke Letáky): suroviny v akcii do nákupu
+            if (!letaky_available($pdo) || !shopping_available($pdo)) {
+                $result = ['success' => false, 'error' => 'Letáky alebo nákupný zoznam ešte nie sú v databáze pripravené.'];
+                break;
+            }
+            $kto = $user['full_name'] ?? $user['username'] ?? 'Niekto';
+            $result = $action === 'letak_tip_do_nakupu'
+                ? letaky_tip_do_nakupu($pdo, $userId, $kto, (int) ($_POST['tip_id'] ?? 0))
+                : letaky_recept_do_nakupu($pdo, $userId, $kto, (int) ($_POST['recipe_id'] ?? 0), (string) ($_POST['obchod'] ?? ''));
             break;
 
         case 'letak_precitaj':
@@ -520,7 +537,7 @@ header('X-Recepty-Offline: 1');
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=53">
+    <link rel="stylesheet" href="style.css?v=54">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -1078,6 +1095,11 @@ header('X-Recepty-Offline: 1');
     <div class="letaky-obsah">
         <div class="letaky-dlazdice" id="letakyDlazdice" aria-live="polite"></div>
         <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták v PDF. Keď vyjde nový leták, príde upozornenie.</p>
+        <section class="letaky-sekcia" id="letakyTipy" hidden>
+            <h6 class="letaky-nadpis"><i class="bi bi-lightbulb me-1" aria-hidden="true"></i>Tip na tento týždeň</h6>
+            <p class="letaky-pozn">Recept z appky alebo z našich kuchárok, na ktorý sú suroviny v akcii v jednom obchode.</p>
+            <div id="letakyTipyZoznam"></div>
+        </section>
         <section class="letaky-sekcia" id="letakyRecepty" hidden>
             <h6 class="letaky-nadpis"><i class="bi bi-stars me-1" aria-hidden="true"></i>Recepty, na ktoré je teraz akcia</h6>
             <p class="letaky-pozn">Aspoň tri suroviny receptu sú v akcii v jednom obchode.</p>
@@ -2022,6 +2044,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>;
     window.APP_OPEN_RECIPE = <?= (int) $openRecipeId ?>;
     window.APP_OPEN_OBJEDNAVKA = <?= (int) $openObjednavkaId ?>; // ?objednavka=ID z upozornenia (2.5)
+    window.APP_OPEN_TIP = <?= (int) $openTipId ?>; // ?tip=ID z upozornenia „suroviny sú v akcii" (3.6)
     window.APP_SUROVINY = <?= json_encode($allSuroviny, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
     window.APP_JEDNOTKY = <?= json_encode(SUROVINA_JEDNOTKY, JSON_UNESCAPED_UNICODE) ?>;
     window.APP_IS_ADMIN = <?= is_admin() ? 'true' : 'false' ?>;
@@ -2032,7 +2055,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=58"></script>
+<script src="script.js?v=59"></script>
 </body>
 </html>
 <?php

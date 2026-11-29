@@ -12,6 +12,10 @@
 require __DIR__ . '/../includes/functions.php';
 require __DIR__ . '/../includes/ai.php';
 require __DIR__ . '/../includes/letaky.php';
+require __DIR__ . '/../includes/kucharky.php';
+if (!function_exists('debug_log')) {
+    function debug_log(string $message): void {} // je v includes/config.php, ktorý test nenačítava
+}
 
 $zlyhania = 0;
 function over(bool $podmienka, string $popis, string $detail = ''): void
@@ -76,9 +80,18 @@ over(made_notify_text('Ocko', 'Guláš', $dnes, null, 'AI asistenta') === 'Ocko 
 
 echo "\nLetáky (3.6)\n";
 $u = letaky_upozornenie_text(['obchod' => 'lidl', 'nazov' => 'Kuracia cigánska', 'suroviny' => [
-    ['surovina' => 'Kuracie prsia'], ['surovina' => 'Paprika'], ['surovina' => 'Smotana na varenie']]]);
-over($u['nadpis'] === 'V akcii v Lidli 🛒' && $u['text'] === 'Kuracie prsia, paprika a smotana na varenie — čo tak uvariť „Kuracia cigánska"?',
-    'Text upozornenia na recept, na ktorý sú suroviny v akcii', $u['nadpis'] . ' / ' . $u['text']);
+    ['nazov' => 'Kuracie prsia'], ['nazov' => 'Paprika'], ['nazov' => 'Smotana na varenie']]]);
+over($u['nadpis'] === 'Skús „Kuracia cigánska" 🛒' && $u['text'] === 'Kuracie prsia, paprika a smotana na varenie sú v akcii v Lidli. Ťukni a pridám ich do nákupu.',
+    'Text upozornenia na recept z appky, na ktorý sú suroviny v akcii', $u['nadpis'] . ' / ' . $u['text']);
+$u = letaky_upozornenie_text(['obchod' => 'billa', 'nazov' => 'Ratatouille', 'kucharka' => 'Babkina kuchárka', 'strana' => 45, 'suroviny' => [
+    ['nazov' => 'Cuketa'], ['nazov' => 'Baklažán'], ['nazov' => 'Rajčiny'], ['nazov' => 'Cesnak'], ['nazov' => 'Cibuľa']]]);
+over($u['text'] === 'Cuketa, baklažán, rajčiny, cesnak a ďalšie sú v akcii v Bille (Babkina kuchárka, str. 45). Ťukni a pridám ich do nákupu.',
+    'Text upozornenia na recept z kuchárky (kniha a strana)', $u['text']);
+over(letaky_kmen('kuracie') === 'kurac' && letaky_kmen('muka') === 'muk' && letaky_kmen('vajcia') === 'vajc',
+    'Kmeň slova na hľadanie v kuchárkach', letaky_kmen('kuracie') . ' ' . letaky_kmen('muka'));
+$strana = surovina_key('Ratatouille: 2 cukety, 1 baklažán, 500 g rajčín, 3 strúčiky cesnaku. Cuketu nakrájame…');
+over(letaky_suroviny_na_strane($strana, ['Cuketa' => ['cuke'], 'Cesnak' => ['cesn'], 'Kuracie prsia' => ['kurac', 'prs'], 'Rajčiny' => ['rajci']])
+    === ['Cuketa', 'Cesnak', 'Rajčiny'], 'Na strane kuchárky sa nájdu spomenuté suroviny (všetky slová suroviny)');
 over(letaky_posledny_den(4, '2026-11-29') === '2026-11-26' && letaky_posledny_den(1, '2026-11-30') === '2026-11-30'
     && letaky_posledny_den(3, '2026-11-24') === '2026-11-18', 'Začiatok týždenného letáka (posledný štvrtok, pondelok, streda)');
 over(letaky_je_overenie(403, '') && letaky_je_overenie(200, '<title>Just a moment...</title>') && !letaky_je_overenie(200, '<html>Leták</html>'),
@@ -159,6 +172,114 @@ if (getenv('TEST_DB_NAME')) {
     } finally {
         $pdo->prepare('DELETE FROM nakupny_zoznam WHERE pridal = ?')->execute([$kto]);
         $pdo->prepare('DELETE FROM recipes WHERE id = ?')->execute([$receptId]);
+    }
+
+    if (letaky_available($pdo) && kucharky_available($pdo)) {
+        echo "\nTip „suroviny sú v akcii\" (letáky + kuchárky, 3.6)\n";
+        putenv('LETAKY_AKCIE=1');
+        putenv('GEMINI_API_KEY'); // najprv bez AI: len recepty z appky
+        $suroviny = [];
+        $noveSuroviny = [];
+        foreach (['Cuketa', 'Baklažán', 'Rajčiny', 'Cesnak'] as $nazov) {
+            $najdi = $pdo->prepare('SELECT id FROM suroviny WHERE kluc = ?');
+            $najdi->execute([surovina_key($nazov)]);
+            $id = (int) $najdi->fetchColumn();
+            if ($id === 0) {
+                $pdo->prepare('INSERT INTO suroviny (nazov, kluc) VALUES (?, ?)')->execute([$nazov, surovina_key($nazov)]);
+                $id = (int) $pdo->lastInsertId();
+                $noveSuroviny[] = $id;
+            }
+            $suroviny[$nazov] = $id;
+        }
+        $pdo->prepare('INSERT INTO recipes (name, created_by) VALUES (?, ?)')->execute(['Zeleninové rizoto (test tipu)', $kto]);
+        $receptTip = (int) $pdo->lastInsertId();
+        foreach (['Cuketa' => 1, 'Baklažán' => 1, 'Rajčiny' => 300] as $nazov => $mnozstvo) {
+            $pdo->prepare('INSERT INTO recept_suroviny (recept_id, surovina_id, mnozstvo, jednotka) VALUES (?, ?, ?, ?)')
+                ->execute([$receptTip, $suroviny[$nazov], $mnozstvo, $nazov === 'Rajčiny' ? 'g' : 'ks']);
+        }
+        $pdo->query("DELETE FROM letaky WHERE obchod = 'billa'");
+        $pdo->query("DELETE FROM letaky_tipy WHERE obchod = 'billa'");
+        $pdo->prepare('INSERT INTO letaky (obchod, kluc, nazov, adresa, platne_od, platne_do, stav) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute(['billa', 'test-tip', 'Leták Billa (test)', 'https://www.billa.sk/', app_today(), letaky_plus_dni(app_today(), 6), 'ok']);
+        $letakId = (int) $pdo->lastInsertId();
+        foreach (['Cuketa' => 0.99, 'Baklažán' => 1.29, 'Rajčiny' => 1.49, 'Cesnak' => 0.69] as $nazov => $cena) {
+            $pdo->prepare('INSERT INTO letaky_akcie (letak_id, obchod, produkt, surovina_id, cena) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$letakId, 'billa', $nazov . ' (Billa)', $suroviny[$nazov], $cena]);
+        }
+        $pdo->prepare("INSERT INTO kucharky (subor, nazov, pocet_stran, stav) VALUES (?, ?, 1, 'ok')")
+            ->execute(['test-tip-' . getmypid() . '.pdf', 'Testovacia zeleninová kuchárka']);
+        $kucharkaId = (int) $pdo->lastInsertId();
+        $textStrany = "Ratatouille\nPotrebujeme: 2 cukety, 1 baklažán, 500 g rajčín, 3 strúčiky cesnaku, olivový olej.\nZeleninu nakrájame a dusíme.";
+        $pdo->prepare('INSERT INTO kucharky_strany (kucharka_id, strana, text, kluc) VALUES (?, 7, ?, ?)')
+            ->execute([$kucharkaId, $textStrany, surovina_key($textStrany)]);
+        $server = null;
+        try {
+            $odoslane = letaky_upozorni($pdo, 'billa', false);
+            $tipy = letaky_tipy_aktualne($pdo, $kto);
+            $tip = array_values(array_filter($tipy, static fn($t) => $t['obchod'] === 'billa'))[0] ?? null;
+            over(count($odoslane) === 1 && ($tip['recept_id'] ?? 0) === $receptTip && count($tip['suroviny'] ?? []) === 3
+                && ($tip['suroviny'][2]['mnozstvo'] ?? 0) == 300 && ($tip['suroviny'][2]['cena'] ?? 0) == 1.49 && ($tip['pridane'] ?? true) === false,
+                'Bez AI: tip na recept z appky s 3 surovinami v akcii (množstvo z receptu, cena z letáka)', json_encode($tip, JSON_UNESCAPED_UNICODE));
+            over(letaky_upozorni($pdo, 'billa', false) === [], 'Druhý tip pre ten istý obchod v ten týždeň nepríde');
+            $strany = letaky_kucharky_v_akcii($pdo, 'billa', letaky_aktualne_akcie($pdo));
+            over(count($strany) >= 1 && (int) $strany[0]['kucharka_id'] === $kucharkaId && (int) $strany[0]['strana'] === 7 && count($strany[0]['najdene']) === 4,
+                'V kuchárke sa nájde strana so 4 surovinami v akcii v Bille', json_encode(array_map(static fn($r) => [$r['nazov'], $r['strana'], $r['najdene']], $strany), JSON_UNESCAPED_UNICODE));
+
+            $r = letaky_tip_do_nakupu($pdo, $kto, 'Majki', (int) $tip['id']);
+            $vNakupe = $pdo->prepare('SELECT nazov, mnozstvo, jednotka, zdroj FROM nakupny_zoznam WHERE pridal = ? AND kupene = 0 ORDER BY id');
+            $vNakupe->execute([$kto]);
+            $polozky = $vNakupe->fetchAll(PDO::FETCH_ASSOC);
+            over(($r['success'] ?? false) && ($r['pridane'] ?? 0) === 3 && count($polozky) === 3 && $polozky[0]['zdroj'] === 'Zeleninové rizoto (test tipu)'
+                && str_starts_with((string) ($r['message'] ?? ''), 'Do nákupu (Billa): cuketa, baklažán a rajčiny'),
+                'Ťuknutie na tip pridá suroviny v akcii do nákupu (aj s názvom receptu)', json_encode([$r, $polozky], JSON_UNESCAPED_UNICODE));
+            $r = letaky_tip_do_nakupu($pdo, $kto, 'Majki', (int) $tip['id']);
+            $vNakupe->execute([$kto]);
+            over(($r['uz_bolo'] ?? false) === true && count($vNakupe->fetchAll()) === 3, 'Druhé ťuknutie suroviny nepridá znova', json_encode($r, JSON_UNESCAPED_UNICODE));
+            over((array_column(letaky_tipy_aktualne($pdo, $kto), null, 'id')[$tip['id']]['pridane'] ?? false) === true, 'Tip vie, že ho už mám v nákupe');
+            over((letaky_tip_do_nakupu($pdo, $kto, 'Majki', 999999999)['success'] ?? true) === false, 'Neexistujúci tip sa odmietne');
+            $pdo->prepare('DELETE FROM nakupny_zoznam WHERE pridal = ?')->execute([$kto]);
+            $r = letaky_recept_do_nakupu($pdo, $kto, 'Majki', $receptTip, 'billa');
+            over(($r['success'] ?? false) && ($r['pridane'] ?? 0) === 3, 'Recept zo zoznamu „na ktoré je akcia": suroviny v akcii do nákupu', json_encode($r, JSON_UNESCAPED_UNICODE));
+            over((letaky_recept_do_nakupu($pdo, $kto, 'Majki', $receptTip, 'lidl')['success'] ?? true) === false, 'V obchode bez akcie na recept sa nič nepridá');
+
+            // S AI (falošná služba): recept z kuchárky má viac surovín v akcii (4) než recept z appky (3) → vyhrá kuchárka
+            $port = 8790 + getmypid() % 100;
+            $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, __DIR__ . '/falosna-ai.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $rury);
+            for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
+                usleep(100000);
+            }
+            putenv('GEMINI_API_KEY=testovaci-kluc');
+            putenv('AI_ADRESA_GEMINI=http://127.0.0.1:' . $port . '/gemini');
+            putenv('AI_PORADIE=gemini');
+            putenv('AI_MODEL_GEMINI=gemini-zaloha');
+            $pdo->query("DELETE FROM letaky_tipy WHERE obchod = 'billa'");
+            array_map('unlink', glob(letaky_cache_priecinok() . '/tip-billa-*') ?: []); // značky „AI nič nevybrala" z minulých behov
+            $odoslane = letaky_upozorni($pdo, 'billa', false);
+            $tip = array_values(array_filter(letaky_tipy_aktualne($pdo, $kto), static fn($t) => $t['obchod'] === 'billa'))[0] ?? null;
+            $podlaNazvu = array_column($tip['suroviny'] ?? [], null, 'nazov');
+            over(($tip['nazov'] ?? '') === 'Ratatouille' && array_key_exists('recept_id', $tip ?? []) && $tip['recept_id'] === null && ($tip['kucharka'] ?? '') === 'Testovacia zeleninová kuchárka'
+                && ($tip['strana'] ?? 0) === 7 && count($podlaNazvu) === 4 && ($podlaNazvu['Cesnak']['jednotka'] ?? '') === 'strúčik'
+                && ($podlaNazvu['Rajčiny']['mnozstvo'] ?? 0) == 500 && !isset($podlaNazvu['Olivový olej'])
+                && str_contains($odoslane[0] ?? '', '(Testovacia zeleninová kuchárka, str. 7)'),
+                'S AI: tip z kuchárky (názov, kniha, strana, suroviny v akcii s množstvom; olej v akcii nie je)', json_encode([$odoslane, $tip], JSON_UNESCAPED_UNICODE));
+            $r = letaky_tip_do_nakupu($pdo, $kto, 'Majki', (int) ($tip['id'] ?? 0));
+            $vNakupe->execute([$kto]);
+            $polozky = array_column($vNakupe->fetchAll(PDO::FETCH_ASSOC), null, 'nazov');
+            over(($r['pridane'] ?? 0) === 4 && isset($polozky['Cesnak']) && ($polozky['Cesnak']['zdroj'] ?? '') === 'Ratatouille',
+                'Tip z kuchárky pridá do nákupu 4 suroviny (zdroj = názov jedla)', json_encode([$r, $polozky], JSON_UNESCAPED_UNICODE));
+        } finally {
+            if ($server) {
+                proc_terminate($server);
+            }
+            $pdo->prepare('DELETE FROM nakupny_zoznam WHERE pridal = ?')->execute([$kto]);
+            $pdo->query("DELETE FROM letaky_tipy WHERE obchod = 'billa'");
+            $pdo->prepare('DELETE FROM letaky WHERE id = ?')->execute([$letakId]);
+            $pdo->prepare('DELETE FROM kucharky WHERE id = ?')->execute([$kucharkaId]);
+            $pdo->prepare('DELETE FROM recipes WHERE id = ?')->execute([$receptTip]);
+            foreach ($noveSuroviny as $id) {
+                $pdo->prepare('DELETE FROM suroviny WHERE id = ?')->execute([$id]);
+            }
+        }
     }
 }
 

@@ -402,6 +402,31 @@ CREATE TABLE IF NOT EXISTS `letaky_upozornenia` (
   KEY `idx_lu_obchod` (`obchod`, `odoslane_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Tipy „suroviny na recept sú v akcii" (3.6): recept z appky alebo z kuchárky, ktorého suroviny sú v akcii
+-- v jednom obchode. Upozornenie na tip po ťuknutí pridá tieto suroviny do nákupu (najviac jeden tip na obchod za týždeň).
+CREATE TABLE IF NOT EXISTS `letaky_tipy` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `obchod` varchar(20) NOT NULL,
+  `recept_id` int(11) DEFAULT NULL,             -- recept z appky…
+  `kucharka_id` int(10) UNSIGNED DEFAULT NULL,  -- …alebo z kuchárky v PDF (s číslom strany)
+  `strana` int(10) UNSIGNED DEFAULT NULL,
+  `nazov` varchar(200) NOT NULL,
+  `suroviny` text NOT NULL,                     -- JSON: suroviny v akcii [{nazov, surovina_id, mnozstvo, jednotka, produkt, cena, podmienka}]
+  `platne_do` date DEFAULT NULL,
+  `vytvorene_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_lt_obchod` (`obchod`, `vytvorene_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Kto si už suroviny z tipu pridal do nákupu (druhé ťuknutie ich nepridá znova).
+CREATE TABLE IF NOT EXISTS `letaky_tipy_nakup` (
+  `tip_id` int(10) UNSIGNED NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `pridane_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`tip_id`, `user_id`),
+  CONSTRAINT `fk_ltn_tip` FOREIGN KEY (`tip_id`) REFERENCES `letaky_tipy` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- ----------------------------------------------------------------------
 -- Základný zoznam surovín (418 položiek v 14 kategóriách)
 -- ----------------------------------------------------------------------

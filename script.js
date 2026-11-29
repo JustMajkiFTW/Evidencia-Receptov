@@ -975,6 +975,7 @@ const shopping = (function initShopping() {
 
     return {
         open: openModal,
+        obnov: () => call('shopping_get', null, { ticho: true }), // 3.6: po pridaní tipu z letákov (odznak s počtom)
         async addRecipe(recipeId, servings, button) {
             if (button) button.disabled = true;
             const data = await call('shopping_add_recipe', servings ? { recipe_id: recipeId, servings } : { recipe_id: recipeId });
@@ -4734,6 +4735,90 @@ const letaky = (function initLetaky() {
         return el;
     }
 
+    /** Tip „suroviny sú v akcii": recept (z appky alebo kuchárky), suroviny s cenou a tlačidlo Pridať do nákupu. */
+    function kartaTipu(t) {
+        const karta = document.createElement('div');
+        karta.className = 'letaky-tip';
+        karta.style.setProperty('--obchod-farba', obchod(t.obchod).farba || '#6c757d');
+        const hlava = document.createElement(t.recept_id ? 'button' : 'div');
+        hlava.className = 'letaky-tip-hlava';
+        if (t.recept_id) {
+            hlava.type = 'button';
+            hlava.addEventListener('click', () => otvorRecept(t.recept_id));
+        }
+        const nazov = document.createElement('span');
+        nazov.className = 'letaky-tip-nazov';
+        nazov.textContent = t.nazov;
+        const odkial = document.createElement('span');
+        odkial.className = 'letaky-tip-odkial';
+        odkial.textContent = (t.kucharka ? '📖 ' + t.kucharka + (t.strana ? ', strana ' + t.strana : '') : 'Recept z appky ›')
+            + ' · ' + obchod(t.obchod).nazov;
+        hlava.append(nazov, odkial);
+        const zoznam = document.createElement('ul');
+        zoznam.className = 'letaky-tip-suroviny';
+        t.suroviny.forEach((s) => {
+            const li = document.createElement('li');
+            const meno = document.createElement('span');
+            meno.textContent = s.nazov + (s.mnozstvo ? ' (' + String(s.mnozstvo).replace('.', ',') + ' ' + (s.jednotka || '') + ')' : '');
+            const c = document.createElement('strong');
+            c.textContent = cena(s.cena);
+            li.append(meno, c);
+            zoznam.append(li);
+        });
+        const pridat = document.createElement('button');
+        pridat.type = 'button';
+        pridat.className = 'btn btn-primary btn-lg w-100 fw-semibold';
+        const vNakupe = () => {
+            pridat.disabled = true;
+            pridat.className = 'btn btn-outline-success btn-lg w-100 fw-semibold';
+            pridat.innerHTML = '<i class="bi bi-check-lg me-1" aria-hidden="true"></i>Už je v nákupe';
+        };
+        if (t.pridane) vNakupe();
+        else pridat.innerHTML = '<i class="bi bi-cart-plus me-1" aria-hidden="true"></i>Pridať do nákupu';
+        pridat.addEventListener('click', async () => {
+            const json = await doNakupu('letak_tip_do_nakupu', { tip_id: t.id }, pridat);
+            if (json && json.success) {
+                t.pridane = true;
+                vNakupe();
+            }
+        });
+        karta.append(hlava, zoznam, pridat);
+        return karta;
+    }
+
+    /** Suroviny v akcii do nákupu (tip alebo recept zo zoznamu), hlásenie s tlačidlom Zobraziť zoznam. */
+    async function doNakupu(akcia, parametre, tlacidlo) {
+        const formData = new FormData();
+        formData.append('action', akcia);
+        formData.append('csrf_token', csrfToken());
+        Object.entries(parametre).forEach(([k, v]) => formData.append(k, v));
+        if (tlacidlo) tlacidlo.disabled = true;
+        let json = null;
+        try {
+            json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
+            showToast(json.message || json.error || 'Hotovo.', !json.success,
+                json.success && shopping ? { label: 'Zobraziť zoznam', onClick: () => shopping.open() } : undefined);
+            if (json.success) shopping?.obnov();
+        } catch (err) {
+            showToast('Do nákupu sa to nepodarilo pridať. Skús to znova.', true);
+        } finally {
+            if (tlacidlo && !(json && json.success && akcia === 'letak_tip_do_nakupu')) tlacidlo.disabled = false;
+        }
+        return json;
+    }
+
+    /**
+     * Príchod z upozornenia na tip (index.php?tip=ID): suroviny sa hneď pridajú do nákupu
+     * a otvorí sa stránka Letáky s tipom. Adresa sa vyčistí, aby obnovenie stránky nepridávalo znova.
+     */
+    const tipZUpozornenia = Number(window.APP_OPEN_TIP) || 0;
+    if (tipZUpozornenia > 0) {
+        history.replaceState(history.state, '', location.pathname);
+        setTimeout(() => {
+            doNakupu('letak_tip_do_nakupu', { tip_id: tipZUpozornenia }).then(() => open());
+        }, 300);
+    }
+
     function otvorRecept(id) {
         const karta = document.querySelector('.recipe-row[data-recipe-id="' + id + '"]');
         if (karta) openRecipeViewModal(JSON.parse(karta.getAttribute('data-payload')));
@@ -4771,8 +4856,14 @@ const letaky = (function initLetaky() {
         const nove = data.obchody.flatMap((o) => o.letak ? [o.letak.id] : []).filter((id) => !(videne() || []).includes(id));
         $('letakyDlazdice').replaceChildren(...data.obchody.map((o) => dlazdica(o, nove)));
 
+        const tipy = data.tipy || [];
+        $('letakyTipyZoznam').replaceChildren(...tipy.map(kartaTipu));
+        $('letakyTipy').hidden = !tipy.length;
+
         const recepty = $('letakyReceptyZoznam');
         recepty.replaceChildren(...data.recepty.map((r) => {
+            const riadok = document.createElement('div');
+            riadok.className = 'letaky-recept-riadok';
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'letaky-recept';
@@ -4784,7 +4875,14 @@ const letaky = (function initLetaky() {
             kde.textContent = obchod(r.obchod).v + ': ' + r.suroviny.map((s) => s.nazov.toLowerCase() + ' ' + cena(s.cena)).join(', ');
             btn.append(nazov, kde);
             btn.addEventListener('click', () => otvorRecept(r.id));
-            return btn;
+            const pridat = document.createElement('button');
+            pridat.type = 'button';
+            pridat.className = 'btn btn-outline-primary letaky-do-nakupu';
+            pridat.setAttribute('aria-label', 'Suroviny v akcii ' + obchod(r.obchod).v + ' do nákupu: ' + r.nazov);
+            pridat.innerHTML = '<i class="bi bi-cart-plus" aria-hidden="true"></i><span>Do nákupu</span>';
+            pridat.addEventListener('click', () => doNakupu('letak_recept_do_nakupu', { recipe_id: r.id, obchod: r.obchod }, pridat));
+            riadok.append(btn, pridat);
+            return riadok;
         }));
         $('letakyRecepty').hidden = !data.recepty.length;
         $('letakyAkcie').hidden = !data.akcie.length;

@@ -818,8 +818,18 @@ if ($plny) {
     $o = $p->post('index.php', ['action' => 'letak_nahraj', 'csrf_token' => $csrf, 'obchod' => 'lidl',
         'letak' => new CURLFile(__DIR__ . '/kucharka-test.pdf', 'application/pdf', 'letak.pdf')]);
     over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Bez kľúča Gemini sa leták nenahrá (AI by ho neprečítalo)', $o->popis());
+    $o = akcia($p, $csrf, 'letaky_get');
+    over(is_array($o->json()['tipy'] ?? null) && str_contains($stranka, 'id="letakyTipy"'), 'Letáky majú sekciu Tip na tento týždeň', $o->popis());
+    $o = akcia($p, $csrf, 'letak_tip_do_nakupu', ['tip_id' => 999999]);
+    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Neexistujúci tip sa do nákupu nepridá', $o->popis());
+    $o = akcia($p, $csrf, 'letak_recept_do_nakupu', ['recipe_id' => 999999, 'obchod' => 'lidl']);
+    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Neexistujúci recept sa do nákupu z akcie nepridá', $o->popis());
+    over($p->get('index.php?tip=5')->kod === 200 && str_contains($p->get('index.php?tip=5')->telo, 'window.APP_OPEN_TIP = 5;'),
+        'Odkaz z upozornenia na tip (index.php?tip=ID) appka pozná');
 } else {
     over(nespadla($o) && !str_contains($stranka, 'id="strankaLetaky"'), 'Bez migrácie 3.6 letáky nie sú v ponuke a akcia nespadne', $o->popis());
+    $o = akcia($p, $csrf, 'letak_tip_do_nakupu', ['tip_id' => 1]);
+    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Bez migrácie 3.6 tip do nákupu nespadne', $o->popis());
 }
 
 /* ---------------------------------------------------------------------- */
@@ -942,6 +952,9 @@ if ($mcpVDatabaze) {
     if (in_array('akcie_v_letakoch', $nastroje, true)) { // 3.6
         $o = $volaj('akcie_v_letakoch', ['dotaz' => 'maslo']);
         over(($o->json()['result']['isError'] ?? true) === false, 'Asistent vie pozrieť akcie v letákoch', $o->popis());
+        $o = $volaj('akcie_v_letakoch', []);
+        over(($o->json()['result']['isError'] ?? true) === false && is_array($o->json()['result']['structuredContent']['kucharky'] ?? null),
+            'Asistent pri akciách vidí aj strany kuchárok so surovinami v akcii', $o->popis());
     }
     $vysledok = static fn(Odpoved $o): array => $o->json()['result'] ?? [];
 

@@ -3125,6 +3125,20 @@ a.sprava-filter.is-active:hover { color: #1c1917; }
 }
 .letaky-recept-nazov { font-size: 1.1rem; font-weight: 700; }
 .letaky-recept-obchod { font-size: .95rem; color: var(--app-muted-text); }
+/* 3.6: riadok receptu s tlačidlom Do nákupu a tip týždňa (recept z appky alebo kuchárky) */
+.letaky-recept-riadok { display: flex; gap: .5rem; align-items: stretch; margin-bottom: .5rem; }
+.letaky-recept-riadok .letaky-recept { margin-bottom: 0; flex: 1; min-width: 0; }
+.letaky-do-nakupu { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
+    min-width: 76px; border-radius: 14px; font-size: .85rem; font-weight: 600; }
+.letaky-do-nakupu .bi { font-size: 1.35rem; }
+.letaky-tip { border: 1px solid var(--app-border); border-left: 6px solid var(--obchod-farba); border-radius: 14px;
+    background: var(--app-surface); padding: .85rem 1rem 1rem; margin-bottom: .75rem; }
+.letaky-tip-hlava { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; width: 100%; padding: 0; border: 0;
+    background: none; color: inherit; text-align: left; margin-bottom: .5rem; }
+.letaky-tip-nazov { font-size: 1.2rem; font-weight: 700; }
+.letaky-tip-odkial { font-size: .95rem; color: var(--app-muted-text); }
+.letaky-tip-suroviny { list-style: none; padding: 0; margin: 0 0 .75rem; }
+.letaky-tip-suroviny li { display: flex; justify-content: space-between; gap: .75rem; padding: .35rem 0; border-top: 1px solid var(--app-border); font-size: 1.05rem; }
 .letaky-skupina { border: 1px solid var(--app-border); border-radius: 14px; margin-bottom: .5rem; padding: .25rem .75rem; }
 .letaky-skupina summary { font-weight: 700; font-size: 1.05rem; padding: .5rem 0; min-height: 44px; }
 .letaky-akcia { display: flex; justify-content: space-between; gap: .75rem; padding: .45rem 0; border-top: 1px solid var(--app-border); font-size: 1rem; }

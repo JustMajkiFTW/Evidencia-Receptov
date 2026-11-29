@@ -447,8 +447,8 @@ function mcp_nastroje(PDO $pdo): array
             'name'        => 'akcie_v_letakoch',
             'title'       => 'Akcie v letákoch',
             'description' => 'Čo je teraz v akcii v letákoch obchodov Kaufland, Tesco, Lidl a Billa (potraviny, ceny, do kedy platí). '
-                . 'S dotazom („maslo", „kuracie mäso") vráti len zodpovedajúce akcie, najlacnejšie prvé. Bez dotazu vráti recepty z appky, '
-                . 'na ktoré sú v jednom obchode v akcii aspoň tri suroviny. Použi na „čo je v akcii", „kde je lacné maslo", „čo uvariť z akcií". '
+                . 'S dotazom („maslo", „kuracie mäso") vráti len zodpovedajúce akcie, najlacnejšie prvé. Bez dotazu vráti recepty z appky '
+                . 'a strany rodinných kuchárok, na ktoré sú v jednom obchode v akcii aspoň tri suroviny. Použi na „čo je v akcii", „kde je lacné maslo", „čo uvariť z akcií". '
                 . 'Ceny ber ako z letáka (môžu platiť len s kartou obchodu — to je v podmienke).',
             'inputSchema' => [
                 'type'       => 'object',
@@ -1223,7 +1223,7 @@ function mcp_akcie_v_letakoch(PDO $pdo, array $a): array
     $akcie = letaky_aktualne_akcie($pdo, $obchod);
     if (!$akcie) {
         return ['text' => 'Z letákov teraz nemám načítané žiadne akcie' . ($obchod ? ' pre ' . LETAKY_OBCHODY[$obchod]['nazov'] : '') . '.',
-            'data' => ['akcie' => [], 'recepty' => []]];
+            'data' => ['akcie' => [], 'recepty' => [], 'kucharky' => [], 'tipy' => []]];
     }
     $riadok = static fn(array $x): string => '- ' . LETAKY_OBCHODY[$x['obchod']]['nazov'] . ': ' . $x['produkt'] . ($x['mnozstvo'] ? ', ' . $x['mnozstvo'] : '')
         . ($x['cena'] !== null ? ' za ' . mcp_cislo($x['cena']) . ' €' : '') . ($x['povodna_cena'] ? ' (predtým ' . mcp_cislo($x['povodna_cena']) . ' €)' : '')
@@ -1252,7 +1252,26 @@ function mcp_akcie_v_letakoch(PDO $pdo, array $a): array
             '- ' . $r['nazov'] . ' (#' . $r['recept_id'] . ') ' . LETAKY_OBCHODY[$r['obchod']]['v'] . ': '
             . implode(', ', array_map(static fn($s) => $s['surovina'] . ($s['cena'] !== null ? ' ' . mcp_cislo($s['cena']) . ' €' : ''), $r['suroviny'])), $recepty))
         : 'Na žiadny recept z appky teraz nie sú v akcii aspoň ' . LETAKY_MIN_SUROVIN . ' suroviny v jednom obchode.';
-    return ['text' => $text . "\nSpolu potravín v akcii: " . count($akcie) . '.', 'data' => ['recepty' => $recepty, 'pocet_akcii' => count($akcie)]];
+    // Rodinné kuchárky v PDF: strany, kde sa spomínajú aspoň 3 suroviny v akcii v jednom obchode (začiatok strany kvôli názvu receptu)
+    $kucharky = [];
+    foreach ($obchod !== null ? [$obchod] : array_unique(array_column($akcie, 'obchod')) as $o) {
+        foreach (letaky_kucharky_v_akcii($pdo, $o, $akcie, $nic, 3) as $r) {
+            $kucharky[] = ['obchod' => $o, 'kucharka' => $r['nazov'], 'strana' => (int) $r['strana'], 'suroviny' => $r['najdene'],
+                'zaciatok' => mb_substr(preg_replace('/\s+/u', ' ', $r['text']), 0, 400, 'UTF-8')];
+        }
+    }
+    if ($kucharky) {
+        $text .= "\n\nV rodinných kuchárkach (strany, kde sa spomínajú suroviny v akcii — over recept cez hladaj_v_kucharkach):\n"
+            . implode("\n", array_map(static fn($k) => '- ' . $k['kucharka'] . ', strana ' . $k['strana'] . ' ' . LETAKY_OBCHODY[$k['obchod']]['v'] . ': '
+                . implode(', ', $k['suroviny']) . ' | začiatok strany: ' . $k['zaciatok'], $kucharky));
+    }
+    $tipy = letaky_tipy_aktualne($pdo);
+    if ($tipy) {
+        $text .= "\n\nTip týždňa (poslané upozornenie): " . implode('; ', array_map(static fn($t) => '„' . $t['nazov'] . '" '
+            . ($t['kucharka'] ? '(' . $t['kucharka'] . ', str. ' . $t['strana'] . ') ' : '') . LETAKY_OBCHODY[$t['obchod']]['v'], $tipy));
+    }
+    return ['text' => $text . "\nSpolu potravín v akcii: " . count($akcie) . '.',
+        'data' => ['recepty' => $recepty, 'kucharky' => $kucharky, 'tipy' => $tipy, 'pocet_akcii' => count($akcie)]];
 }
 
 function mcp_zapis_varenie(PDO $pdo, array $pripojenie, array $a): array
