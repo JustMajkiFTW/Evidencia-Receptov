@@ -4066,12 +4066,15 @@ const asistent = (function initAsistent() {
     let poslednaRec = 0; // kedy naposledy dočítal — iPhone potom chvíľu drží zvuk pre seba
     let kontrolaStartu = null;
 
-    /** $rucne = ťuknutie na „prečítať" (číta sa aj pri vypnutom čítaní nahlas). */
-    function hovor(text, rucne = false) {
+    /**
+     * $rucne = ťuknutie na „prečítať" (číta sa aj pri vypnutom čítaní nahlas).
+     * $bezZalohy (3.7): pozdrav a sprievodca — keď AI hlas nejde, radšej ticho ako robotický hlas telefónu.
+     */
+    function hovor(text, rucne = false, bezZalohy = false) {
         if (!vieCitat || (!citatNahlas && !rucne)) return;
         const cisty = naCitanie(text);
         if (aiHlas && volbaHlasu === 'ai' && cisty.length <= 2000) {
-            hovorAi(cisty, text, rucne);
+            hovorAi(cisty, text, rucne, bezZalohy);
             return;
         }
         hovorTelefonom(text, rucne);
@@ -4081,7 +4084,7 @@ const asistent = (function initAsistent() {
     let ziadostHlasu = null; // požiadavka na zvuk, ktorá práve beží (AbortController)
     let adresaZvuku = '';
 
-    async function hovorAi(cisty, text, rucne) {
+    async function hovorAi(cisty, text, rucne, bezZalohy = false) {
         if (!cisty) return;
         if (ziadostHlasu) ziadostHlasu.abort();
         const ziadost = new AbortController();
@@ -4090,7 +4093,8 @@ const asistent = (function initAsistent() {
             speechSynthesis.cancel();
             poslednyCancel = Date.now();
         }
-        prehravac.pause();
+        // tiché „odomknutie" z ťuknutia (data:…) nechať dohrať — po jeho prerušení by ďalší zvuk iPhone nepustil
+        if (!String(prehravac.src).startsWith('data:')) prehravac.pause();
         nastavStav('hovori', 'Chystám hlas…');
         const plati = () => ziadostHlasu === ziadost && !ziadost.signal.aborted && stav === 'hovori';
         try {
@@ -4118,7 +4122,11 @@ const asistent = (function initAsistent() {
                 nastavStav('caka', 'Ťukni na reproduktor pri odpovedi a prečítam ju.');
                 return;
             }
-            // AI hlas nejde (limit, výpadok) → hlas telefónu
+            // AI hlas nejde (limit, výpadok) → hlas telefónu; pozdrav a sprievodca radšej ticho
+            if (bezZalohy) {
+                nastavStav('caka', 'AI hlas teraz nejde, ťukni na reproduktor o chvíľu.');
+                return;
+            }
             nastavStav('caka');
             if (mozeHovorit) hovorTelefonom(text, rucne);
         }
@@ -4581,7 +4589,7 @@ const asistent = (function initAsistent() {
             if (pozdrav && !bezTuknutia && !historia.length && vieCitat) {
                 modalEl.addEventListener('shown.bs.modal', () => {
                     const text = $('asistentPozdrav')?.textContent || '';
-                    if (text && stav === 'caka') hovor(text, true);
+                    if (text && stav === 'caka') hovor(text, true, true);
                 }, { once: true });
             }
             const otvorene = document.querySelector('.modal.show');
@@ -4596,7 +4604,19 @@ const asistent = (function initAsistent() {
         /** Sprievodca appkou (3.7): povie text AI hlasom (inak hlasom telefónu), aj keď okno asistenta nie je otvorené. */
         povedz(text) {
             odomkniHlas();
-            hovor(text, true);
+            hovor(text, true, true);
+        },
+        /**
+         * Pevné vety (pozdrav, sprievodca) vopred AI hlasom na pozadí (3.7, akcia hlas_priprav) — pri prehratí
+         * sa už len načítajú, neminú limit a nikdy ich nečíta robotický hlas telefónu.
+         */
+        pripravHlas(texty) {
+            if (!aiHlas || !texty.length) return;
+            const formData = new FormData();
+            formData.append('action', 'hlas_priprav');
+            formData.append('csrf_token', csrfToken());
+            formData.append('texty', JSON.stringify(texty.map(naCitanie).filter(Boolean)));
+            fetch('index.php', { method: 'POST', body: formData }).catch(() => { /* skúsi sa pri ďalšom otvorení */ });
         },
         prestan() {
             prestanHovorit();
@@ -5439,6 +5459,16 @@ const prehliadka = (function initPrehliadka() {
         hlasZapnuty = false;
         vytvor();
         ukaz(0);
+    }
+
+    // Pozdrav Varečky a vety sprievodcu (ak sa ešte ukáže) vopred AI hlasom, kým ich niekto počuje
+    if (asistent) {
+        window.addEventListener('load', () => setTimeout(() => {
+            if (navigator.onLine === false || (typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny())) return;
+            const texty = [document.getElementById('asistentPozdrav')?.textContent || ''];
+            if (nastavenia.ukazat) KROKY.filter((k) => !k.uvod && (!k.ai || nastavenia.ai)).forEach((k) => texty.push(k.text()));
+            asistent.pripravHlas(texty.filter(Boolean));
+        }, 1500));
     }
 
     // Prvé otvorenie appky: po načítaní úvodu (nie offline a nie pri príchode z upozornenia na konkrétnu vec)

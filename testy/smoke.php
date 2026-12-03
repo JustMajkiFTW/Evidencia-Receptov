@@ -373,6 +373,11 @@ if ($rezim === 'asistent') {
             && strlen($o->telo) === 44 + 4800, 'AI hlas vráti zvuk WAV', 'HTTP ' . $o->kod . ' ' . ($o->hlavicky['content-type'] ?? '') . ' ' . strlen($o->telo) . ' B');
         $o = akcia($p, $csrf, 'asistent_hlas', ['text' => "Ahoj, tu je tvoj recept $znacka."]);
         over($o->kod === 200 && str_starts_with($o->telo, 'RIFF'), 'Rovnaký text druhýkrát z uloženého zvuku', $o->popis());
+        // 3.7: pozdrav a vety sprievodcu vopred AI hlasom (natrvalo, aby ich nečítal hlas telefónu)
+        $o = akcia($p, $csrf, 'hlas_priprav', ['texty' => json_encode(["Pozdrav $znacka.", "Krok sprievodcu $znacka.", "Pozdrav $znacka."], JSON_UNESCAPED_UNICODE)]);
+        over(uspech($o) && ($o->json()['pripravene'] ?? 0) === 2, 'Pozdrav a vety sprievodcu sa pripravia vopred AI hlasom (3.7)', $o->popis());
+        $o = akcia($p, $csrf, 'asistent_hlas', ['text' => "Krok sprievodcu $znacka."]);
+        over($o->kod === 200 && str_starts_with($o->telo, 'RIFF'), 'Pripravená veta sa prehrá z uloženého zvuku', $o->popis());
         $o = akcia($p, $csrf, 'asistent_hlas', ['text' => "HLAS429 $znacka"]);
         over($o->kod === 503 && ($o->json()['success'] ?? null) === false, 'Pri minutom limite AI hlas odpovie chybou (appka prečíta hlasom telefónu)', $o->popis());
         $o = akcia($p, $csrf, 'asistent_hlas', ['text' => "Ďalší text $znacka"]);

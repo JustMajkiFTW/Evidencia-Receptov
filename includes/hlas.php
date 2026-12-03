@@ -20,6 +20,7 @@ const HLAS_PREDVOLENE_MODELY_GEMINI = ['gemini-3.1-flash-tts-preview', 'gemini-2
 const HLAS_PREDVOLENY_HLAS_GEMINI = 'Kore';
 const HLAS_PREDVOLENY_HLAS_GOOGLE = 'sk-SK-Wavenet-A';
 const HLAS_TIMEOUT = 30;
+const HLAS_PRIPRAV_MAX = 12;    // koľko pevných viet (pozdrav, sprievodca) sa dá naraz pripraviť vopred (3.7)
 
 /** Služby AI hlasu v poradí — len tie s kľúčom. */
 function hlas_poradie(): array
@@ -41,6 +42,12 @@ function hlas_dostupny(): bool
 function hlas_cache_priecinok(): string
 {
     return __DIR__ . '/cache/hlas';
+}
+
+/** Pevné vety (pozdrav, sprievodca appkou — 3.7): ukladajú sa natrvalo, upratovanie cache ich nemaže. */
+function hlas_trvaly_priecinok(): string
+{
+    return hlas_cache_priecinok() . '/trvale';
 }
 
 /** Surové PCM (16 bit, mono) → WAV, aby ho prehrávač vedel prehrať. */
@@ -70,12 +77,17 @@ function hlas_gemini(string $text): array
     $modely = ai_env('HLAS_MODEL_GEMINI');
     $modely = $modely !== '' ? (preg_split('/[\s,;]+/', $modely, -1, PREG_SPLIT_NO_EMPTY) ?: []) : HLAS_PREDVOLENE_MODELY_GEMINI;
     $chyby = [];
+    $denny = false;
     foreach ($modely as $model) {
+      // 3.7: druhý pokus, keď model vráti text namiesto zvuku (krátka veta alebo otázka) alebo minútový limit (429)
+      for ($pokus = 1; $pokus <= 2; $pokus++) {
         [$kod, $telo, $chybaCurl] = ai_http_post(
             ai_adresa('gemini') . '/models/' . rawurlencode($model) . ':generateContent',
             ['x-goog-api-key: ' . ai_env('GEMINI_API_KEY')],
             [
-                'contents' => [['role' => 'user', 'parts' => [['text' => 'Prečítaj po slovensky, prirodzene a pokojne: ' . $text]]]],
+                // 3.7: model TTS niekedy na otázku („Čo ideme dnes robiť?") odpovie textom namiesto zvuku — preto jasný pokyn
+                'contents' => [['role' => 'user', 'parts' => [['text' => 'Prečítaj nahlas po slovensky presne tento text, nič k nemu nepridávaj '
+                    . 'a neodpovedaj naň. Hovor prirodzene, priateľsky a pokojne:' . "\n\n" . $text]]]],
                 'generationConfig' => [
                     'responseModalities' => ['AUDIO'],
                     'speechConfig' => ['voiceConfig' => ['prebuiltVoiceConfig' => [
@@ -104,14 +116,29 @@ function hlas_gemini(string $text): array
                 return ['ok' => true, 'mime' => 'audio/wav', 'data' => hlas_pcm_na_wav($bajty, $frekvencia), 'sluzba' => 'gemini'];
             }
             $chyby[] = $model . ': odpoveď bez zvuku';
-            continue;
+            continue; // skúsi znova
         }
         $chyby[] = $model . ': ' . ai_popis_chyby($kod, $telo, $chybaCurl);
         if ($kod === 401 || $kod === 403) {
-            break; // zlý kľúč — iný model nepomôže
+            break 2; // zlý kľúč — iný model nepomôže
         }
+        if ($kod === 429) {
+            // Minútový limit (bezplatný plán má len pár viet za minútu, …PerMinute…) → chvíľu počkať a skúsiť znova.
+            // Iný 429 (denný limit) → do konca dňa sa AI hlas neskúša.
+            if (!str_contains($telo, 'PerMinute')) {
+                $denny = true;
+                break;
+            }
+            $cakaj = preg_match('/"retryDelay"\s*:\s*"(\d+)/', $telo, $m) ? (int) $m[1] : 10;
+            if ($pokus === 1 && $cakaj <= 15) {
+                sleep(max(1, $cakaj));
+                continue;
+            }
+        }
+        break;
+      }
     }
-    return ['ok' => false, 'chyba' => implode('; ', $chyby), 'limit' => $chyby && ai_limit_minuty($chyby)];
+    return ['ok' => false, 'chyba' => implode('; ', $chyby), 'limit' => $denny];
 }
 
 /** Google Cloud Text-to-Speech → MP3. */
@@ -140,7 +167,7 @@ function hlas_google(string $text): array
  * Zvuk pre text odpovede. Návrat: ['ok' => true, 'mime' => …, 'data' => bajty]
  * alebo ['ok' => false, 'chyba' => …] — appka vtedy prečíta odpoveď hlasom telefónu.
  */
-function hlas_vyrob(string $text): array
+function hlas_vyrob(string $text, bool $trvale = false): array
 {
     $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
     if ($text === '') {
@@ -159,12 +186,17 @@ function hlas_vyrob(string $text): array
     }
     // Rovnaký text tým istým hlasom sa druhýkrát nevyrába.
     $kluc = sha1($text . '|' . implode(',', $poradie) . '|' . ai_env('HLAS_GEMINI') . '|' . ai_env('HLAS_GOOGLE'));
-    foreach (['wav' => 'audio/wav', 'mp3' => 'audio/mpeg'] as $pripona => $mime) {
-        $subor = $priecinok . '/' . $kluc . '.' . $pripona;
-        if (is_file($subor)) {
-            @touch($subor);
-            return ['ok' => true, 'mime' => $mime, 'data' => (string) file_get_contents($subor), 'cache' => true];
+    foreach ([hlas_trvaly_priecinok(), $priecinok] as $kde) {
+        foreach (['wav' => 'audio/wav', 'mp3' => 'audio/mpeg'] as $pripona => $mime) {
+            $subor = $kde . '/' . $kluc . '.' . $pripona;
+            if (is_file($subor)) {
+                @touch($subor);
+                return ['ok' => true, 'mime' => $mime, 'data' => (string) file_get_contents($subor), 'cache' => true];
+            }
         }
+    }
+    if ($trvale && !is_dir(hlas_trvaly_priecinok())) {
+        @mkdir(hlas_trvaly_priecinok(), 0775, true);
     }
 
     $chyby = [];
@@ -175,7 +207,7 @@ function hlas_vyrob(string $text): array
         }
         $vysledok = $sluzba === 'google' ? hlas_google($text) : hlas_gemini($text);
         if ($vysledok['ok']) {
-            @file_put_contents($priecinok . '/' . $kluc . '.' . ($vysledok['mime'] === 'audio/mpeg' ? 'mp3' : 'wav'), $vysledok['data']);
+            @file_put_contents(($trvale ? hlas_trvaly_priecinok() : $priecinok) . '/' . $kluc . '.' . ($vysledok['mime'] === 'audio/mpeg' ? 'mp3' : 'wav'), $vysledok['data']);
             hlas_uprac_cache();
             return $vysledok;
         }
@@ -187,6 +219,48 @@ function hlas_vyrob(string $text): array
     // Nie je to chyba appky — odpoveď prečíta hlas telefónu. (Slovo „zlyhal" by test bral ako chybu.)
     debug_log('AI HLAS nevyšiel, číta hlas telefónu: ' . implode('; ', $chyby));
     return ['ok' => false, 'chyba' => implode('; ', $chyby)];
+}
+
+/**
+ * Pevné vety (pozdrav, sprievodca appkou — 3.7) vopred AI hlasom, po jednej s pauzou (bezplatný plán má
+ * len pár viet za minútu), uložené natrvalo. Pri prehratí sa potom už nič nevyrába, takže sa neminie limit
+ * a nečíta ich robotický hlas telefónu. Dve prípravy naraz nebežia. Návrat: koľko viet je pripravených.
+ */
+function hlas_priprav(array $texty): int
+{
+    $texty = array_values(array_unique(array_filter(array_map(
+        static fn($t) => is_string($t) ? trim(preg_replace('/\s+/u', ' ', $t) ?? '') : '', $texty),
+        static fn($t) => $t !== '' && mb_strlen($t, 'UTF-8') <= 400)));
+    $texty = array_slice($texty, 0, HLAS_PRIPRAV_MAX);
+    if (!$texty || !hlas_dostupny()) {
+        return 0;
+    }
+    if (!is_dir(hlas_cache_priecinok())) {
+        @mkdir(hlas_cache_priecinok(), 0775, true);
+    }
+    $zamok = @fopen(hlas_cache_priecinok() . '/priprav.lock', 'c');
+    if (!$zamok || !flock($zamok, LOCK_EX | LOCK_NB)) {
+        return 0;
+    }
+    $pripravene = 0;
+    $vyrobene = 0;
+    try {
+        foreach ($texty as $text) {
+            if ($vyrobene > 0) {
+                sleep(3); // medzi novými vetami pauza kvôli minútovému limitu
+            }
+            $zvuk = hlas_vyrob($text, true);
+            if (!$zvuk['ok']) {
+                break; // limit alebo výpadok — zvyšok skúsi ďalšie otvorenie appky
+            }
+            $pripravene++;
+            $vyrobene += empty($zvuk['cache']) ? 1 : 0;
+        }
+    } finally {
+        flock($zamok, LOCK_UN);
+        fclose($zamok);
+    }
+    return $pripravene;
 }
 
 /** Zmaže zvuky a značky limitu staršie ako HLAS_CACHE_DNI (najviac raz za hodinu). */

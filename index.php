@@ -42,7 +42,7 @@ $action = $_POST['action'] ?? $_GET['action'] ?? null;
 if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recipe', 'delete_photo', 'get_logs', 'rate_recipe', 'save_push_subscription',
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'prehliadka_hotova',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
-        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
+        'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'hlas_priprav', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
         'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
@@ -286,6 +286,16 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             break;
 
         /* ---------------- AI hlas (includes/hlas.php, verzia 3.5) ---------------- */
+        case 'hlas_priprav':
+            // 3.7: pevné vety (pozdrav Varečky, sprievodca appkou) vopred AI hlasom — appka ich pýta na pozadí
+            // pri otvorení, kým ich ešte nikto nepočul. Natrvalo v includes/cache/hlas/trvale/.
+            session_write_close();
+            ignore_user_abort(true);
+            set_time_limit(300);
+            $texty = json_decode((string) ($_POST['texty'] ?? '[]'), true);
+            $result = ['success' => true, 'pripravene' => hlas_priprav(is_array($texty) ? $texty : [])];
+            break;
+
         case 'asistent_hlas':
             // Zvuk odpovede asistenta: WAV (Gemini) alebo MP3 (Google). Pri chybe JSON — appka prečíta hlasom telefónu.
             session_write_close();
@@ -2376,7 +2386,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=63"></script>
+<script src="script.js?v=64"></script>
 </body>
 </html>
 <?php
