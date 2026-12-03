@@ -13,7 +13,6 @@ require_once __DIR__ . '/webpush.php';
 
 // Meno AI asistentky (3.7) — v okne asistenta, v pozdrave, v sprievodcovi aj v pokynoch pre AI
 const ASISTENT_MENO = 'Varečka';
-const ASISTENT_MENO_4 = 'Varečku';   // 4. pád — „pridané cez Varečku"
 // Ako ju ľudia môžu osloviť (aj keď to rozpoznávanie reči napíše inak)
 const ASISTENT_OSLOVENIA = ['Varečka', 'Vareška', 'Varecha', 'Varička', 'Varečko', 'Vareško', 'Varenka', 'Barečka'];
 

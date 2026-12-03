@@ -3712,7 +3712,3 @@ body.prehliadka-bezi { overflow: hidden; }
     .prehliadka-bublina.je-koniec .prehliadka-hotovo { animation: none; }
 }
 
-/* Spodná lišta: „Umelá inteligencia" (3.7, namiesto „AI") na dva riadky menším písmom */
-.spodna-lista-dva-riadky { display: block; font-size: .7rem; line-height: 1.05; white-space: normal; text-align: center; max-width: 84px; }
-.app-bocna-asistent-text { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.1; text-align: left; }
-.app-bocna-asistent-text small { font-size: .72rem; font-weight: 600; opacity: .8; }

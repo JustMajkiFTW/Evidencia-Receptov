@@ -4139,7 +4139,7 @@ const asistent = (function initAsistent() {
             }
             // AI hlas nejde (limit, výpadok) → hlas telefónu; pozdrav a sprievodca radšej ticho
             if (bezZalohy) {
-                nastavStav('caka', 'Hlas teraz nejde, ťukni na reproduktor o chvíľu.');
+                nastavStav('caka', 'AI hlas teraz nejde, ťukni na reproduktor o chvíľu.');
                 dohovoril(false);
                 return;
             }
@@ -4862,7 +4862,7 @@ const letaky = (function initLetaky() {
                 znova.innerHTML = '<i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Skúsiť znova';
                 znova.addEventListener('click', async () => {
                     znova.disabled = true;
-                    dovod.textContent = 'Umelá inteligencia číta leták… (aj minútu, môžeš zatiaľ robiť niečo iné)';
+                    dovod.textContent = 'AI číta leták… (aj minútu, môžeš zatiaľ robiť niečo iné)';
                     const formData = new FormData();
                     formData.append('action', 'letak_precitaj');
                     formData.append('csrf_token', csrfToken());
@@ -4871,7 +4871,7 @@ const letaky = (function initLetaky() {
                         const json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
                         showToast(json.message || json.error || 'Hotovo.', !json.success);
                     } catch (err) {
-                        showToast('Spojenie sa prerušilo, umelá inteligencia leták možno ešte číta. O chvíľu obnov Letáky.');
+                        showToast('Spojenie sa prerušilo, AI leták možno ešte číta. O chvíľu obnov Letáky.');
                     }
                     await nacitaj(true);
                     if (!strankaEl.hidden) render();
@@ -5371,7 +5371,7 @@ const prehliadka = (function initPrehliadka() {
         { vOkne: true, ciel: ['#shoppingAddInput', '#shoppingAddInput'], demo: { pole: '#shoppingAddInput', text: '2 l mlieko', pod: 230 }, zavri: true,
             text: () => 'Sem napíšeš, čo treba kúpiť, aj s množstvom, napríklad dva litre mlieka. V obchode si položky odškrtáš a ostatní to vidia hneď.' },
         { ciel: ['#spodnaLista [data-lista="hlas"]', '.app-bocna-asistent'], tukni: true, okno: true, ai: true,
-            text: () => 'A tu som ja, ' + meno + '. Ťukni na mňa.' },
+            text: () => 'Tlačidlo AI znamená umelá inteligencia. To som ja, ' + meno + '. Ťukni na mňa.' },
         { vOkne: true, ciel: ['#asistentMikrofon', '#asistentMikrofon'], ai: true, zavri: true,
             text: () => 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, pridám suroviny do nákupu alebo zapíšem, že ste varili. Odpoviem aj nahlas.' },
         { ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,

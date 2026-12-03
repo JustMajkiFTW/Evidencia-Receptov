@@ -321,7 +321,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $prepis = null;
             $asistentPripojenie = [
                 'id' => 0, 'nazov' => 'AI asistent', 'user_id' => $userId, 'meno' => $menoAsistent, 'role' => $user['role'] ?? 'user',
-                'poznamka' => 'Pridané cez ' . ASISTENT_MENO_4 . ' (umelá inteligencia)', 'cez' => ASISTENT_MENO_4,
+                'poznamka' => 'Pridané cez AI asistenta', 'cez' => 'AI asistenta',
             ];
             // 3.1: fotka do nákupu (po nástroji odfot_na_nakup telefón pošle fotku namiesto otázky)
             if (!empty($_FILES['fotka']['name']) && ($_POST['ucel'] ?? '') === 'nakup') {
@@ -739,7 +739,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=62">
+    <link rel="stylesheet" href="style.css?v=63">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -766,7 +766,7 @@ header('X-Recepty-Offline: 1');
     </button>
     <?php if ($asistentEnabled): ?>
     <button type="button" class="btn app-bocna-asistent" onclick="openAsistent()" data-vyzaduje-siet>
-        <i class="bi bi-stars" aria-hidden="true"></i><span class="app-bocna-asistent-text"><?= ASISTENT_MENO ?><small>umelá inteligencia</small></span>
+        <i class="bi bi-stars" aria-hidden="true"></i>AI <?= ASISTENT_MENO ?>
     </button>
     <?php endif; ?>
     <!-- Recepty a Objednané jedlo sú dve stránky v hlavnom obsahu, prepína ich script.js (data-stranka) -->
@@ -916,7 +916,7 @@ header('X-Recepty-Offline: 1');
             <?php if ($asistentEnabled): ?>
             <!-- Mikrofón v hľadaní otvorí AI asistenta (verzia 2.7) -->
             <button type="button" class="btn recepty-mikrofon rounded-end-pill" onclick="openAsistent()"
-                    aria-label="<?= ASISTENT_MENO ?> — umelá inteligencia" title="<?= ASISTENT_MENO ?> — umelá inteligencia" data-vyzaduje-siet>
+                    aria-label="AI asistent" title="AI asistent" data-vyzaduje-siet>
                 <i class="bi bi-mic-fill" aria-hidden="true"></i>
             </button>
             <?php endif; ?>
@@ -1418,7 +1418,7 @@ header('X-Recepty-Offline: 1');
         <?php if (is_admin() && letaky_ai_dostupne()): ?>
         <details class="letaky-sekcia letaky-admin">
             <summary class="letaky-nadpis"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať leták <small>(admin)</small></summary>
-            <p class="letaky-pozn">Keď appka akcie obchodu sama nenačíta, nahraj leták v PDF alebo fotku strany. Umelá inteligencia z neho prečíta potraviny v akcii.</p>
+            <p class="letaky-pozn">Keď appka akcie obchodu sama nenačíta, nahraj leták v PDF alebo fotku strany. AI z neho prečíta potraviny v akcii.</p>
             <form id="letakyNahratForm" class="letaky-nahrat">
                 <select class="form-select" name="obchod" required aria-label="Obchod">
                     <?php foreach (LETAKY_OBCHODY as $kluc => $obchod): ?>
@@ -1481,7 +1481,7 @@ header('X-Recepty-Offline: 1');
                             <i class="bi bi-camera me-2" aria-hidden="true"></i>Vyplniť z fotky
                         </label>
                         <input type="file" id="aiFotkaFormular" class="visually-hidden" accept="image/jpeg,image/png,image/webp">
-                        <div class="form-text">Fotka jedla alebo receptu z kuchárky — umelá inteligencia navrhne názov a suroviny. Nič sa neuloží, kým nestlačíš Uložiť.</div>
+                        <div class="form-text">Fotka jedla alebo receptu z kuchárky — AI navrhne názov a suroviny. Nič sa neuloží, kým nestlačíš Uložiť.</div>
                     </div>
                     <div class="ai-stav mb-3 d-none" id="aiStavFormular" role="status" aria-live="polite">
                         <span class="spinner-border spinner-border-sm text-warning" aria-hidden="true"></span>
@@ -1709,7 +1709,7 @@ header('X-Recepty-Offline: 1');
                     </label>
                     <input type="file" id="aiFotkaGaleria" class="visually-hidden" accept="image/jpeg,image/png,image/webp">
                     <button type="button" class="btn ai-rucne" id="aiRucne">
-                        <i class="bi bi-pencil me-2" aria-hidden="true"></i>Vyplniť ručne, bez umelej inteligencie
+                        <i class="bi bi-pencil me-2" aria-hidden="true"></i>Vyplniť ručne, bez AI
                     </button>
                     <div class="ai-info">
                         <i class="bi bi-info-circle" aria-hidden="true"></i>
@@ -1988,8 +1988,8 @@ header('X-Recepty-Offline: 1');
     </button>
     <?php endif; ?>
     <?php if ($asistentEnabled): ?>
-    <button type="button" class="spodna-lista-polozka je-hlas" data-lista="hlas" data-vyzaduje-siet aria-label="<?= ASISTENT_MENO ?> — umelá inteligencia">
-        <i class="bi bi-stars" aria-hidden="true"></i><span class="spodna-lista-dva-riadky">Umelá inteligencia</span>
+    <button type="button" class="spodna-lista-polozka je-hlas" data-lista="hlas" data-vyzaduje-siet aria-label="AI asistentka <?= ASISTENT_MENO ?>">
+        <i class="bi bi-stars" aria-hidden="true"></i><span>AI</span>
     </button>
     <?php elseif ($objednavkyEnabled): ?>
     <button type="button" class="spodna-lista-polozka" data-lista="objednane">
@@ -2051,7 +2051,7 @@ header('X-Recepty-Offline: 1');
                     <?php if ($asistentEnabled): ?>
                     <button type="button" class="viac-riadok" onclick="openAsistent()" data-vyzaduje-siet>
                         <i class="bi bi-stars viac-ikona" aria-hidden="true"></i>
-                        <span class="viac-text"><?= ASISTENT_MENO ?><small>Umelá inteligencia — povedz, čo potrebuješ</small></span>
+                        <span class="viac-text">AI asistentka <?= ASISTENT_MENO ?><small>Povedz, čo potrebuješ</small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
@@ -2093,7 +2093,7 @@ header('X-Recepty-Offline: 1');
         <div class="modal-content asistent">
             <div class="modal-header">
                 <h5 class="modal-title" id="asistentTitle"><i class="bi bi-stars me-2 text-warning" aria-hidden="true"></i><?= ASISTENT_MENO ?>
-                    <small class="asistent-podtitul">umelá inteligencia</small></h5>
+                    <small class="asistent-podtitul">AI asistentka</small></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body asistent-rozhovor" id="asistentRozhovor" aria-live="polite">
@@ -2123,7 +2123,7 @@ header('X-Recepty-Offline: 1');
                 <div class="asistent-hlas d-none" id="asistentHlasWrap" role="group" aria-label="Hlas">
                     <span class="asistent-hlas-popis">Hlas:</span>
                     <input type="radio" class="btn-check" name="asistentHlas" id="asistentHlasAi" value="ai" autocomplete="off">
-                    <label class="btn btn-outline-secondary btn-sm" for="asistentHlasAi">Hlas Varečky</label>
+                    <label class="btn btn-outline-secondary btn-sm" for="asistentHlasAi">AI hlas</label>
                     <input type="radio" class="btn-check" name="asistentHlas" id="asistentHlasTelefon" value="telefon" autocomplete="off">
                     <label class="btn btn-outline-secondary btn-sm" for="asistentHlasTelefon">Hlas telefónu</label>
                 </div>
@@ -2386,7 +2386,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=69"></script>
+<script src="script.js?v=70"></script>
 </body>
 </html>
 <?php

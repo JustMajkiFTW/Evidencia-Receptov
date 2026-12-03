@@ -342,7 +342,7 @@ if ($rezim === 'asistent') {
     over(($recept['name'] ?? '') === $nazov && count($recept['suroviny'] ?? []) === 3, 'Recept od asistenta je v appke aj so surovinami',
         json_encode($recept, JSON_UNESCAPED_UNICODE));
     $o = akcia($p, $csrf, 'get_logs', ['recipe_id' => $receptId]);
-    over(in_array('Pridané cez Varečku (umelá inteligencia)', array_column($o->json()['logs'] ?? [], 'note'), true),
+    over(in_array('Pridané cez AI asistenta', array_column($o->json()['logs'] ?? [], 'note'), true),
         'V histórii je, že recept pridal AI asistent', $o->popis());
     // 3.0: po uložení receptu AI odhadne výživové hodnoty jeho surovín (falošná AI: 200 kcal / 100 g, 1 ks = 50 g).
     // Múka 300 g + Vajcia 4 ks (200 g) + Kakao 2 PL (30 g) = 530 g → 1060 kcal / 8 porcií = 133 kcal
