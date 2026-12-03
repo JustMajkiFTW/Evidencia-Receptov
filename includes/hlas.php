@@ -18,7 +18,8 @@ const HLAS_MAX_ZNAKOV = 2000;   // dlhší text (celý recept) prečíta hlas te
 const HLAS_CACHE_DNI = 7;
 const HLAS_PREDVOLENE_MODELY_GEMINI = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
 const HLAS_PREDVOLENY_HLAS_GEMINI = 'Kore';
-const HLAS_PREDVOLENY_HLAS_GOOGLE = 'sk-SK-Wavenet-A';
+// 3.7: Chirp 3 HD (od 12/2025 aj po slovensky) — ten istý ženský hlas Kore ako Gemini TTS, ale odpovie za zlomok sekundy
+const HLAS_PREDVOLENY_HLAS_GOOGLE = 'sk-SK-Chirp3-HD-Kore';
 const HLAS_TIMEOUT = 30;
 const HLAS_PRIPRAV_MAX = 12;    // koľko pevných viet (pozdrav, sprievodca) sa dá naraz pripraviť vopred (3.7)
 
@@ -30,7 +31,8 @@ function hlas_poradie(): array
     }
     $kluce = ['gemini' => ai_env('GEMINI_API_KEY'), 'google' => ai_env('HLAS_GOOGLE_API_KEY')];
     $nastavene = strtolower(ai_env('HLAS_PORADIE'));
-    $zoznam = $nastavene !== '' ? (preg_split('/[\s,;]+/', $nastavene, -1, PREG_SPLIT_NO_EMPTY) ?: []) : ['gemini', 'google'];
+    // 3.7: Google prvý (rýchly, veľký bezplatný mesačný limit), keď má kľúč; inak Gemini
+    $zoznam = $nastavene !== '' ? (preg_split('/[\s,;]+/', $nastavene, -1, PREG_SPLIT_NO_EMPTY) ?: []) : ['google', 'gemini'];
     return array_values(array_unique(array_filter($zoznam, static fn($s) => ($kluce[$s] ?? '') !== '')));
 }
 
@@ -145,13 +147,18 @@ function hlas_gemini(string $text, int $maxCakanie = 4): array
 /** Google Cloud Text-to-Speech → MP3. */
 function hlas_google(string $text): array
 {
+    $hlas = ai_env('HLAS_GOOGLE') ?: HLAS_PREDVOLENY_HLAS_GOOGLE;
+    $zvuk = ['audioEncoding' => 'MP3'];
+    if (!str_contains($hlas, 'Chirp3')) {
+        $zvuk['speakingRate'] = 0.95; // Chirp 3 HD má tempo nastavené sám (staršie hlasy trochu pomalšie)
+    }
     [$kod, $telo, $chybaCurl] = ai_http_post(
         'https://texttospeech.googleapis.com/v1/text:synthesize',
         ['x-goog-api-key: ' . ai_env('HLAS_GOOGLE_API_KEY')],
         [
             'input' => ['text' => $text],
-            'voice' => ['languageCode' => 'sk-SK', 'name' => ai_env('HLAS_GOOGLE') ?: HLAS_PREDVOLENY_HLAS_GOOGLE],
-            'audioConfig' => ['audioEncoding' => 'MP3', 'speakingRate' => 0.95],
+            'voice' => ['languageCode' => 'sk-SK', 'name' => $hlas],
+            'audioConfig' => $zvuk,
         ],
         HLAS_TIMEOUT
     );
