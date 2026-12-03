@@ -21,7 +21,7 @@ const HLAS_PREDVOLENY_HLAS_GEMINI = 'Kore';
 // 3.7: Chirp 3 HD (od 12/2025 aj po slovensky) — ten istý ženský hlas Kore ako Gemini TTS, ale odpovie za zlomok sekundy
 const HLAS_PREDVOLENY_HLAS_GOOGLE = 'sk-SK-Chirp3-HD-Kore';
 const HLAS_TIMEOUT = 30;
-const HLAS_PRIPRAV_MAX = 24;
+const HLAS_PRIPRAV_MAX = 32; // 3.7: pozdrav + vety sprievodcu (telefón aj PC)
 // Ženské hlasy Google Chirp 3 HD na výber v Správe (3.7) — krátky názov => popis
 const HLAS_GOOGLE_ZENSKE = [
     'Kore' => 'pevný a istý (doterajší)', 'Sulafat' => 'teplý', 'Achernar' => 'jemný', 'Vindemiatrix' => 'láskavý',
