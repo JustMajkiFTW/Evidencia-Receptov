@@ -43,7 +43,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
         'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
-        'letak_tip_do_nakupu', 'letak_recept_do_nakupu'], true)
+        'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -223,6 +223,28 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             ignore_user_abort(true);
             letaky_skontroluj_ak_treba($pdo);
             $result = ['success' => true];
+            break;
+
+        case 'letaky_uvod_priprav':
+            // Tip na dnešný obed z kuchárok (3.7): úvod ho pýta na pozadí, keď pre aktuálne akcie ešte nie je vybraný.
+            // AI trvá desiatky sekúnd — úvod na odpoveď nečaká, tip sa ukáže pri ďalšom otvorení.
+            if (!letaky_available($pdo)) {
+                $result = ['success' => false];
+                break;
+            }
+            session_write_close();
+            ignore_user_abort(true);
+            set_time_limit(600);
+            $result = ['success' => true, 'nove' => letaky_uvod_priprav($pdo)];
+            break;
+
+        case 'letak_kucharka_do_nakupu':
+            // Tlačidlo Do nákupu pri tipe z kuchárky na úvode (3.7)
+            if (!letaky_available($pdo) || !shopping_available($pdo)) {
+                $result = ['success' => false, 'error' => 'Letáky alebo nákupný zoznam ešte nie sú v databáze pripravené.'];
+                break;
+            }
+            $result = letaky_kucharka_do_nakupu($pdo, $userId, $user['full_name'] ?? $user['username'] ?? 'Niekto', (string) ($_POST['obchod'] ?? ''));
             break;
 
         case 'letak_tip_do_nakupu':
@@ -506,7 +528,7 @@ foreach (preg_split('/\s+/u', trim((string) ($user['full_name'] ?: $user['userna
     }
 }
 
-// Úvodná stránka (3.7, „Kuchynská tabuľa"): tip na dnešný obed z letákov, dlaždice
+// Úvodná stránka (3.7, „Kuchynská tabuľa"): tip na dnešný obed z letákov (recept z appky alebo z kuchárky), dlaždice
 // kategórií s počtom receptov, útrata za objednané jedlo a pripomienka najdlhšie
 // nevareného receptu (viac ako 90 dní). Databázu netreba meniť; bez migrácií letákov
 // alebo objednávok sa príslušná časť len neukáže.
@@ -546,28 +568,37 @@ if ($uvodNevareny) {
     $uvodNevareny['datumText'] = $d ? $d->format('j') . '. ' . $uvodMesiaceGen[(int) $d->format('n')] : '';
 }
 
-// Tip na dnešný obed: recept, ktorého aspoň 3 suroviny sú v akcii v jednom obchode.
+// Tip na dnešný obed: recept z appky alebo z rodinnej kuchárky, ktorého aspoň 3 suroviny sú v akcii
+// v jednom obchode — striedajú sa po dňoch. Tip z kuchárky vyberá AI na pozadí (data-priprav-tip).
 $uvodTip = null;
+$uvodPripravTip = false;
 if ($letakyEnabled && letaky_akcie_zapnute()) {
     try {
-        $tipy = letaky_recepty_v_akcii($pdo);
-        $tip = $tipy[0] ?? null;
-        if ($tip && isset($receptyPodlaId[(int) $tip['recept_id']])) {
-            $r = $receptyPodlaId[(int) $tip['recept_id']];
-            $fotky = $recipePhotos[(int) $r['id']] ?? [];
+        $uvodAkcie = letaky_aktualne_akcie($pdo);
+        $uvodPripravTip = letaky_uvod_chybaju_kucharky($pdo, $uvodAkcie) !== [];
+        $tip = letaky_tip_na_dnes($pdo, $uvodAkcie);
+        $r = $tip && $tip['druh'] === 'recept' ? ($receptyPodlaId[$tip['recept_id']] ?? null) : null;
+        if ($tip && ($tip['druh'] === 'kucharka' || $r)) {
             $suroviny = [];
             foreach (array_slice($tip['suroviny'], 0, 4) as $a) {
                 $zlava = ($a['cena'] !== null && !empty($a['povodna_cena']) && $a['povodna_cena'] > $a['cena'])
                     ? (int) round((1 - $a['cena'] / $a['povodna_cena']) * 100) : null;
-                $suroviny[] = mb_strtolower((string) $a['surovina'], 'UTF-8') . ($zlava ? ' −' . $zlava . ' %' : '');
+                $suroviny[] = mb_strtolower((string) $a['nazov'], 'UTF-8') . ($zlava ? ' −' . $zlava . ' %' : '');
             }
+            $fotky = $r ? ($recipePhotos[(int) $r['id']] ?? []) : [];
             $uvodTip = [
-                'id' => (int) $r['id'], 'nazov' => (string) $r['name'], 'obchodKluc' => (string) $tip['obchod'],
+                'id' => $r ? (int) $r['id'] : 0, 'nazov' => $r ? (string) $r['name'] : $tip['nazov'], 'obchodKluc' => (string) $tip['obchod'],
                 'obchod' => LETAKY_OBCHODY[$tip['obchod']]['nazov'] ?? ucfirst((string) $tip['obchod']),
                 'pocet' => count($tip['suroviny']), 'suroviny' => $suroviny,
-                'cas' => !empty($r['prep_time']) ? (int) $r['prep_time'] : null,
-                'fotka' => $fotky[0]['path'] ?? ($r['image_path'] ?? ''),
+                'cas' => $r && !empty($r['prep_time']) ? (int) $r['prep_time'] : null,
+                'fotka' => $r ? ($fotky[0]['path'] ?? ($r['image_path'] ?? '')) : '',
+                'kucharka' => $tip['druh'] === 'kucharka' ? $tip['kucharka'] : null, 'strana' => $tip['strana'],
             ];
+            if ($uvodTip['kucharka'] !== null) {
+                // Ukázať recept: otázka pre AI asistenta — nájde stranu v kuchárke a recept povie po slovensky
+                $uvodTip['otazka'] = 'Ukáž mi recept „' . $uvodTip['nazov'] . '“ z kuchárky ' . $uvodTip['kucharka']
+                    . ($uvodTip['strana'] ? ', strana ' . $uvodTip['strana'] : '') . '. Napíš suroviny a postup.';
+            }
         }
     } catch (Throwable $e) {
         $uvodTip = null; // Letáky nesmú zhodiť hlavnú stránku.
@@ -649,7 +680,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=57">
+    <link rel="stylesheet" href="style.css?v=58">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -840,28 +871,39 @@ header('X-Recepty-Offline: 1');
     <!-- Úvod (3.7, „Kuchynská tabuľa"): tip na dnešný obed z letákov, dlaždice kategórií
          a pripomienka dlho nevareného receptu. Pri hľadaní alebo vybranej kategórii
          ho script.js skryje, aby boli výsledky hneď pod poľom hľadania. -->
-    <section class="uvod" id="uvod" aria-label="Úvod">
+    <section class="uvod" id="uvod" aria-label="Úvod"<?= $uvodPripravTip ? ' data-priprav-tip="1"' : '' ?>>
         <?php if ($uvodTip): ?>
         <article class="uvod-tip">
             <div class="uvod-tip-foto">
                 <?php if ($uvodTip['fotka'] !== ''): ?>
                     <img src="<?= htmlspecialchars($uvodTip['fotka']) ?>" alt="" loading="lazy">
                 <?php else: ?>
-                    <i class="bi bi-egg-fried" aria-hidden="true"></i>
+                    <i class="bi <?= $uvodTip['kucharka'] !== null ? 'bi-book' : 'bi-egg-fried' ?>" aria-hidden="true"></i>
                 <?php endif; ?>
                 <span class="uvod-tip-stitok"><?= $uvodTip['pocet'] ?> <?= uvod_tvar($uvodTip['pocet'], 'surovina', 'suroviny', 'surovín') ?> v akcii</span>
             </div>
             <div class="uvod-tip-telo">
-                <span class="uvod-nadtitulok">Tip na dnešný obed</span>
+                <span class="uvod-nadtitulok">Tip na dnešný obed<?= $uvodTip['kucharka'] !== null ? ' z kuchárky' : '' ?></span>
                 <h2 class="uvod-tip-nazov"><?= htmlspecialchars($uvodTip['nazov']) ?></h2>
+                <?php if ($uvodTip['kucharka'] !== null): ?>
+                <span class="uvod-tip-zdroj"><i class="bi bi-book" aria-hidden="true"></i>
+                    <?= htmlspecialchars($uvodTip['kucharka']) ?><?php if ($uvodTip['strana']): ?>, strana <span class="cislo"><?= $uvodTip['strana'] ?></span><?php endif; ?></span>
+                <?php endif; ?>
                 <span class="uvod-tip-info">
                     <?php if ($uvodTip['cas']): ?><span class="cislo"><?= $uvodTip['cas'] ?> min</span> · <?php endif; ?>
                     <?= htmlspecialchars($uvodTip['obchod']) ?>: <?= htmlspecialchars(implode(', ', $uvodTip['suroviny'])) ?>
                 </span>
                 <div class="uvod-tip-tlacidla">
+                    <?php if ($uvodTip['kucharka'] !== null): ?>
+                    <button type="button" class="btn btn-primary" data-uvod="kucharka-recept" data-otazka="<?= htmlspecialchars($uvodTip['otazka']) ?>"
+                            <?= $asistentEnabled ? '' : 'hidden' ?> data-vyzaduje-siet>Ukázať recept</button>
+                    <button type="button" class="btn uvod-tlacidlo-druhe" data-uvod="kucharka-nakup"
+                            data-obchod="<?= htmlspecialchars($uvodTip['obchodKluc']) ?>" data-vyzaduje-siet>Do nákupu</button>
+                    <?php else: ?>
                     <button type="button" class="btn btn-primary" data-uvod="recept" data-recept-id="<?= $uvodTip['id'] ?>">Otvoriť recept</button>
                     <button type="button" class="btn uvod-tlacidlo-druhe" data-uvod="tip-nakup" data-recept-id="<?= $uvodTip['id'] ?>"
                             data-obchod="<?= htmlspecialchars($uvodTip['obchodKluc']) ?>" data-vyzaduje-siet>Do nákupu</button>
+                    <?php endif; ?>
                 </div>
             </div>
         </article>
@@ -2261,7 +2303,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=61"></script>
+<script src="script.js?v=62"></script>
 </body>
 </html>
 <?php

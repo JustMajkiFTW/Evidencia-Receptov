@@ -428,12 +428,15 @@ function mcp_nastroje(PDO $pdo): array
                 . '(napr. „kuracie mäso ryža", „bábovka", „cuketa"). Odporuč konkrétny recept a povedz knihu a stranu. Keď ho chce uložiť do appky, '
                 . 'použi pridaj_recept a do postupu na koniec pridaj „Zdroj: kniha, strana". Keď chce len nakúpiť suroviny, použi pridaj_do_nakupu so surovinami '
                 . '(recept neukladaj). Niektoré kuchárky sú po česky — používateľovi všetko povedz a zapíš po slovensky (názov, suroviny aj postup prelož). '
-                . 'Hľadaj slovensky aj česky (napr. „zemiaky brambory").',
+                . 'Hľadaj slovensky aj česky (napr. „zemiaky brambory"). Keď poznáš knihu a stranu (napr. z tipu na dnešný obed), '
+                . 'pošli aj kniha a strana — vráti presne tú stranu.',
             'inputSchema' => [
                 'type'       => 'object',
                 'properties' => [
                     'dotaz' => ['type' => 'string', 'minLength' => 2, 'description' => 'Jedlo alebo suroviny, napr. „sviečková", „kuracie stehná zemiaky".'],
                     'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 8, 'description' => 'Koľko strán vrátiť (predvolene 4).'],
+                    'kniha' => ['type' => 'string', 'description' => 'Názov kuchárky, keď ho poznáš (spolu so stranou).'],
+                    'strana' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Číslo strany v tej kuchárke.'],
                 ],
                 'required'   => ['dotaz'],
                 'additionalProperties' => false,
@@ -1461,6 +1464,13 @@ function mcp_hladaj_v_kucharkach(PDO $pdo, array $a): array
     }
     $limit = mcp_cele_cislo($a['limit'] ?? null);
     $vysledky = kucharky_hladaj($pdo, $dotaz, ($limit !== null && $limit >= 1) ? min($limit, 8) : 4);
+    // Známa kniha a strana (tip na dnešný obed z kuchárky, 3.7): tá strana prvá
+    $strana = mcp_cele_cislo($a['strana'] ?? null);
+    $presna = is_string($a['kniha'] ?? null) && $strana !== null ? kucharky_strana($pdo, $a['kniha'], $strana) : null;
+    if ($presna) {
+        $vysledky = array_merge([$presna], array_values(array_filter($vysledky,
+            static fn($v) => !($v['kniha'] === $presna['kniha'] && $v['strana'] === $presna['strana']))));
+    }
     if (!$vysledky) {
         return ['text' => 'V kuchárkach som pre „' . $dotaz . '" nič nenašiel. Skús iné slová (napr. len hlavnú surovinu).',
             'data' => ['pocet' => 0, 'strany' => []]];

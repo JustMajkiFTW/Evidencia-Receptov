@@ -320,23 +320,59 @@ function kucharky_hladaj(PDO $pdo, string $dotaz, int $limit = 5): array
          ORDER BY skore DESC, k.nazov, s.strana LIMIT ' . max(1, min(10, $limit))
     );
     $stmt->execute([$boolean, $boolean]);
-    $dalsia = $pdo->prepare('SELECT text FROM kucharky_strany WHERE kucharka_id = ? AND strana = ?');
     $vysledky = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $text = $r['text'];
-        if (mb_strlen($text, 'UTF-8') < KUCHARKY_UKAZKA_ZNAKOV - 500) {
-            $dalsia->execute([(int) $r['kucharka_id'], (int) $r['strana'] + 1]);
-            $pokracovanie = (string) $dalsia->fetchColumn();
-            if ($pokracovanie !== '') {
-                $text .= "\n[pokračovanie na strane " . ((int) $r['strana'] + 1) . "]\n" . $pokracovanie;
-            }
-        }
         $vysledky[] = [
             'kniha'  => $r['nazov'],
             'strana' => (int) $r['strana'],
-            'text'   => mb_substr($text, 0, KUCHARKY_UKAZKA_ZNAKOV, 'UTF-8'),
+            'text'   => kucharky_text_s_pokracovanim($pdo, (int) $r['kucharka_id'], (int) $r['strana'], (string) $r['text']),
             'skore'  => round((float) $r['skore'], 2),
         ];
     }
     return $vysledky;
+}
+
+/** Text strany (+ začiatok ďalšej, recept môže pokračovať), skrátený na KUCHARKY_UKAZKA_ZNAKOV. */
+function kucharky_text_s_pokracovanim(PDO $pdo, int $kucharkaId, int $strana, string $text): string
+{
+    if (mb_strlen($text, 'UTF-8') < KUCHARKY_UKAZKA_ZNAKOV - 500) {
+        $dalsia = $pdo->prepare('SELECT text FROM kucharky_strany WHERE kucharka_id = ? AND strana = ?');
+        $dalsia->execute([$kucharkaId, $strana + 1]);
+        $pokracovanie = (string) $dalsia->fetchColumn();
+        if ($pokracovanie !== '') {
+            $text .= "\n[pokračovanie na strane " . ($strana + 1) . "]\n" . $pokracovanie;
+        }
+    }
+    return mb_substr($text, 0, KUCHARKY_UKAZKA_ZNAKOV, 'UTF-8');
+}
+
+/**
+ * Konkrétna strana kuchárky podľa názvu knihy (presne, inak časť názvu; bez diakritiky) — napr. tip na dnešný obed
+ * („Babkina kuchárka, strana 45"). Návrat: ['kniha', 'strana', 'text', 'skore'] ako pri hľadaní, alebo null.
+ */
+function kucharky_strana(PDO $pdo, string $kniha, int $strana): ?array
+{
+    $kluc = surovina_key($kniha);
+    if ($kluc === '' || $strana < 1) {
+        return null;
+    }
+    $najdena = null;
+    foreach ($pdo->query("SELECT id, nazov FROM kucharky WHERE stav = 'ok'")->fetchAll(PDO::FETCH_ASSOC) as $k) {
+        $knihaKluc = surovina_key((string) $k['nazov']);
+        if ($knihaKluc === $kluc) {
+            $najdena = $k;
+            break;
+        }
+        if ($najdena === null && (str_contains($knihaKluc, $kluc) || str_contains($kluc, $knihaKluc))) {
+            $najdena = $k;
+        }
+    }
+    if ($najdena === null) {
+        return null;
+    }
+    $stmt = $pdo->prepare('SELECT text FROM kucharky_strany WHERE kucharka_id = ? AND strana = ?');
+    $stmt->execute([(int) $najdena['id'], $strana]);
+    $text = $stmt->fetchColumn();
+    return $text === false ? null : ['kniha' => $najdena['nazov'], 'strana' => $strana,
+        'text' => kucharky_text_s_pokracovanim($pdo, (int) $najdena['id'], $strana, (string) $text), 'skore' => 100.0];
 }

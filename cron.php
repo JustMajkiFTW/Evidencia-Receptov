@@ -57,4 +57,8 @@ if (letaky_available($pdo)) {
     foreach (letaky_upozorni($pdo) as $text) {
         echo 'Upozornenie: ' . $text . "\n";
     }
+    $tipy = letaky_uvod_priprav($pdo); // tip na dnešný obed z kuchárok (3.7)
+    if ($tipy > 0) {
+        echo 'Tipy z kuchárok na úvod: ' . $tipy . "\n";
+    }
 }

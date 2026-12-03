@@ -4527,6 +4527,16 @@ const asistent = (function initAsistent() {
                 ukaz();
             }
         },
+        /** Otvorí asistenta a rovno sa ho opýta (tip z kuchárky na úvode: „Ukáž mi recept…"). */
+        opytaj(text) {
+            if (modalEl.classList.contains('show')) {
+                posli(text);
+                return;
+            }
+            // až po otvorení okna (pri otvorení sa stav nastaví na „čaká" a prepísal by „premýšľa")
+            modalEl.addEventListener('shown.bs.modal', () => posli(text), { once: true });
+            this.otvor();
+        },
     };
 })();
 
@@ -5056,8 +5066,9 @@ function openObjednane() {
 }
 
 /* ========================================================================
-   Úvod receptov (3.7, „Kuchynská tabuľa"): tip na dnešný obed z letákov,
-   dlaždice kategórií a Objednané jedlá, pripomienka dlho nevareného receptu.
+   Úvod receptov (3.7, „Kuchynská tabuľa"): tip na dnešný obed z letákov
+   (recept z appky alebo z rodinnej kuchárky), dlaždice kategórií
+   a Objednané jedlá, pripomienka dlho nevareného receptu.
    Pri hľadaní alebo vybranej kategórii sa úvod skryje, aby boli výsledky
    hneď pod poľom hľadania.
    ======================================================================== */
@@ -5077,6 +5088,13 @@ function openObjednane() {
                 // Suroviny receptu v akcii do nákupu, rovnako ako na stránke Letáky.
                 if (letaky?.doNakupu) letaky.doNakupu('letak_recept_do_nakupu', { recipe_id: btn.dataset.receptId, obchod: btn.dataset.obchod }, btn);
                 break;
+            case 'kucharka-recept':
+                // Recept z kuchárky nie je v appke — AI asistent ho nájde v kuchárke a povie po slovensky (a uloží, keď chceš).
+                if (asistent) asistent.opytaj(btn.dataset.otazka);
+                break;
+            case 'kucharka-nakup':
+                if (letaky?.doNakupu) letaky.doNakupu('letak_kucharka_do_nakupu', { obchod: btn.dataset.obchod }, btn);
+                break;
             case 'kategoria':
                 document.querySelector('.kategoria-cip[data-kategoria="' + CSS.escape(btn.dataset.kategoria) + '"]')?.click();
                 document.getElementById('recipesTable')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -5095,4 +5113,13 @@ function openObjednane() {
     hladanie?.addEventListener('input', aktualizuj);
     kategoria?.addEventListener('change', aktualizuj);
     aktualizuj();
+
+    // Tip z kuchárok pre aktuálne akcie ešte nie je vybraný: AI ho vyberie na pozadí (trvá desiatky sekúnd),
+    // ukáže sa pri ďalšom otvorení appky. Na odpoveď sa nečaká.
+    if (uvod.dataset.pripravTip === '1' && navigator.onLine !== false) {
+        const formData = new FormData();
+        formData.append('action', 'letaky_uvod_priprav');
+        formData.append('csrf_token', csrfToken());
+        fetch('index.php', { method: 'POST', body: formData }).catch(() => { /* skúsi sa pri ďalšom otvorení */ });
+    }
 })();

@@ -14,6 +14,8 @@
  *   Po minutom bezplatnom limite (429) sa do konca dňa nič neskúša.
  * - Keď sú v jednom obchode v akcii aspoň LETAKY_MIN_SUROVIN suroviny niektorého
  *   receptu, príde upozornenie „čo tak uvariť…" — najviac jedno na obchod za týždeň.
+ * - Tip na dnešný obed na úvode (3.7): recept z appky alebo z rodinných kuchárok (AI ho vyberie
+ *   na pozadí raz pre aktuálne akcie obchodu a uloží do includes/cache/letaky), striedajú sa po dňoch.
  * - LETAKY_AUTOMATICKY=0 vypne automatické zisťovanie letákov (ostane ručné nahratie).
  * - Kaufland: www.kaufland.sk chce overenie „nie som robot" (neobchádza sa), leták je na stránke predajní
  *   predajne.kaufland.sk (týždenný leták „KDZ" s prehliadačom a PDF, ako Lidl). Záložne vie appka čítať
@@ -1227,7 +1229,8 @@ function letaky_kucharka_tip(PDO $pdo, string $obchod, array $akcie): ?array
         $jednotka = in_array($s['jednotka'] ?? '', $jednotky, true) ? $s['jednotka'] : null;
         $mnozstvo = is_numeric($s['mnozstvo'] ?? null) && (float) $s['mnozstvo'] > 0 ? (float) $s['mnozstvo'] : null;
         $suroviny[$a['surovina']] = ['nazov' => $a['surovina'], 'surovina_id' => $a['surovina_id'], 'mnozstvo' => $mnozstvo,
-            'jednotka' => $mnozstvo !== null ? $jednotka : null, 'produkt' => $a['produkt'], 'cena' => $a['cena'], 'podmienka' => $a['podmienka']];
+            'jednotka' => $mnozstvo !== null ? $jednotka : null, 'produkt' => $a['produkt'], 'cena' => $a['cena'],
+            'povodna_cena' => $a['povodna_cena'] ?? null, 'podmienka' => $a['podmienka']];
     }
     if (count($suroviny) < LETAKY_MIN_SUROVIN) {
         @touch($znacka);
@@ -1289,6 +1292,9 @@ function letaky_upozorni(PDO $pdo, ?string $lenObchod = null, bool $lenCezDen = 
                 'nazov' => $k['nazov'], 'suroviny' => letaky_recept_suroviny_v_akcii($pdo, $k['recept_id'], $obchod, $akcie)];
         }
         $zKucharky = letaky_kucharka_tip($pdo, $obchod, $akcie);
+        if ($zKucharky !== null) {
+            letaky_uvod_uloz($akcie, $obchod, $zKucharky); // použije ho aj tip na dnešný obed na úvode
+        }
         if ($zKucharky !== null && ($tip === null || count($zKucharky['suroviny']) > count($tip['suroviny'])
                 || (count($zKucharky['suroviny']) === count($tip['suroviny']) && (int) date('W') % 2 === 1))) {
             $tip = $zKucharky;
@@ -1392,6 +1398,147 @@ function letaky_recept_do_nakupu(PDO $pdo, int $userId, string $kto, int $recept
         'message' => 'Do nákupu (' . LETAKY_OBCHODY[$obchod]['nazov'] . '): ' . letaky_vymenuj(array_column($suroviny, 'nazov')) . '.'];
 }
 
+/* ----------------------------------------------------------------------
+   Tip na dnešný obed na úvode (3.7): recepty z appky aj z rodinných kuchárok
+   ---------------------------------------------------------------------- */
+
+/** Súbor s tipom z kuchárok pre úvod — jeden na obchod (vybraný pre aktuálne akcie obchodu). */
+function letaky_uvod_subor(string $obchod): string
+{
+    return letaky_cache_priecinok() . '/uvod-kucharka-' . preg_replace('/[^a-z]/', '', $obchod) . '.json';
+}
+
+/** Značka aktuálnych akcií obchodu — po novom letáku sa tip z kuchárok vyberie znova. */
+function letaky_uvod_znacka(array $akcie, string $obchod): string
+{
+    $id = array_column(array_filter($akcie, static fn($a) => $a['obchod'] === $obchod), 'id');
+    sort($id);
+    return md5(implode(',', $id));
+}
+
+/** Uložený tip z kuchárok pre obchod: ['znacka', 'cas', 'tip' => tip alebo null], alebo null. */
+function letaky_uvod_nacitaj(string $obchod): ?array
+{
+    $subor = letaky_uvod_subor($obchod);
+    $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
+    return is_array($data) ? $data : null;
+}
+
+/** Uloží tip z kuchárok pre úvod (aj null — AI nič nevybrala alebo nebola dostupná). */
+function letaky_uvod_uloz(array $akcie, string $obchod, ?array $tip): void
+{
+    @file_put_contents(letaky_uvod_subor($obchod), json_encode(['znacka' => letaky_uvod_znacka($akcie, $obchod),
+        'cas' => time(), 'tip' => $tip], JSON_UNESCAPED_UNICODE), LOCK_EX);
+}
+
+/** Tip z kuchárok, ktorý platí pre aktuálne akcie obchodu, alebo null. */
+function letaky_uvod_tip_kucharky(array $akcie, string $obchod): ?array
+{
+    $ulozene = letaky_uvod_nacitaj($obchod);
+    return ($ulozene && is_array($ulozene['tip'] ?? null) && ($ulozene['znacka'] ?? '') === letaky_uvod_znacka($akcie, $obchod))
+        ? $ulozene['tip'] : null;
+}
+
+/**
+ * Obchody s akciami, pre ktoré ešte nie je vybraný tip z kuchárok (alebo sa naposledy nepodaril
+ * pred viac ako LETAKY_KONTROLA_HODIN). Bez AI (Gemini) alebo bez kuchárok nič.
+ */
+function letaky_uvod_chybaju_kucharky(PDO $pdo, array $akcie): array
+{
+    if (!$akcie || !letaky_ai_dostupne() || !in_array('gemini', ai_poradie(), true)
+            || !function_exists('kucharky_available') || !kucharky_available($pdo) || kucharky_pocet_stran($pdo) === 0) {
+        return [];
+    }
+    $chybaju = [];
+    foreach (array_unique(array_column($akcie, 'obchod')) as $obchod) {
+        $ulozene = letaky_uvod_nacitaj($obchod);
+        if ($ulozene === null || ($ulozene['znacka'] ?? '') !== letaky_uvod_znacka($akcie, $obchod)
+                || (empty($ulozene['tip']) && (int) ($ulozene['cas'] ?? 0) < time() - LETAKY_KONTROLA_HODIN * 3600)) {
+            $chybaju[] = $obchod;
+        }
+    }
+    return $chybaju;
+}
+
+/**
+ * Vyberie (AI, jedna požiadavka na obchod) tipy z kuchárok pre obchody, ktorým chýbajú. Volá ju cron,
+ * kontrola letákov a úvod na pozadí (letaky_uvod_priprav) — dve naraz nebežia. Návrat: počet nových tipov.
+ */
+function letaky_uvod_priprav(PDO $pdo, ?array $akcie = null): int
+{
+    if (!letaky_available($pdo) || !letaky_akcie_zapnute()) {
+        return 0;
+    }
+    $zamok = @fopen(letaky_cache_priecinok() . '/uvod.lock', 'c');
+    if (!$zamok || !flock($zamok, LOCK_EX | LOCK_NB)) {
+        return 0; // už to robí iná požiadavka
+    }
+    $pocet = 0;
+    try {
+        $akcie ??= letaky_aktualne_akcie($pdo);
+        foreach (letaky_uvod_chybaju_kucharky($pdo, $akcie) as $obchod) {
+            $tip = letaky_kucharka_tip($pdo, $obchod, $akcie);
+            letaky_uvod_uloz($akcie, $obchod, $tip);
+            if ($tip) {
+                $pocet++;
+                debug_log('LETÁKY: tip na úvod z kuchárky (' . $obchod . '): ' . $tip['nazov'] . ' — ' . $tip['kucharka'] . ', str. ' . $tip['strana']);
+            }
+        }
+    } finally {
+        flock($zamok, LOCK_UN);
+        fclose($zamok);
+    }
+    return $pocet;
+}
+
+/**
+ * Tip na dnešný obed: recepty z appky (najviac 3, najviac surovín v akcii) a z kuchárok (jeden na obchod).
+ * Keď sú oba druhy, striedajú sa po dňoch (deň z appky, deň z kuchárky), v rámci druhu ďalší recept.
+ * Návrat: ['druh' => 'recept'|'kucharka', 'recept_id', 'nazov', 'obchod', 'kucharka', 'strana',
+ * 'suroviny' => [['nazov', 'cena', 'povodna_cena']]] alebo null.
+ */
+function letaky_tip_na_dnes(PDO $pdo, ?array $akcie = null, ?string $dnes = null): ?array
+{
+    $akcie ??= letaky_aktualne_akcie($pdo);
+    if (!$akcie) {
+        return null;
+    }
+    $suroviny = static fn(array $zoznam): array => array_map(static fn($s) => ['nazov' => (string) ($s['surovina'] ?? $s['nazov'] ?? ''),
+        'cena' => $s['cena'] ?? null, 'povodna_cena' => $s['povodna_cena'] ?? null], $zoznam);
+    $zAppky = array_map(static fn($r) => ['druh' => 'recept', 'recept_id' => (int) $r['recept_id'], 'nazov' => $r['nazov'],
+        'obchod' => $r['obchod'], 'kucharka' => null, 'strana' => null, 'suroviny' => $suroviny($r['suroviny'])],
+        array_slice(letaky_recepty_v_akcii($pdo, LETAKY_MIN_SUROVIN, $akcie), 0, 3));
+    $zKucharok = [];
+    foreach (array_unique(array_column($akcie, 'obchod')) as $obchod) {
+        $t = letaky_uvod_tip_kucharky($akcie, $obchod);
+        if ($t && count($t['suroviny'] ?? []) >= LETAKY_MIN_SUROVIN) {
+            $zKucharok[] = ['druh' => 'kucharka', 'recept_id' => null, 'nazov' => (string) $t['nazov'], 'obchod' => $obchod,
+                'kucharka' => (string) ($t['kucharka'] ?? ''), 'strana' => isset($t['strana']) ? (int) $t['strana'] : null,
+                'suroviny' => $suroviny($t['suroviny'])];
+        }
+    }
+    usort($zKucharok, static fn($a, $b) => [count($b['suroviny']), $a['obchod']] <=> [count($a['suroviny']), $b['obchod']]);
+    $druhy = array_values(array_filter([$zAppky, $zKucharok]));
+    if (!$druhy) {
+        return null;
+    }
+    $den = intdiv((int) strtotime(($dnes ?? app_today()) . ' 12:00:00 UTC'), 86400);
+    $druh = $druhy[$den % count($druhy)];
+    return $druh[intdiv($den, count($druhy)) % count($druh)];
+}
+
+/** Tlačidlo Do nákupu pri tipe z kuchárky na úvode: suroviny v akcii do nákupu (zdroj = názov jedla). */
+function letaky_kucharka_do_nakupu(PDO $pdo, int $userId, string $kto, string $obchod): array
+{
+    $tip = isset(LETAKY_OBCHODY[$obchod]) ? letaky_uvod_tip_kucharky(letaky_aktualne_akcie($pdo), $obchod) : null;
+    if (!$tip || empty($tip['suroviny'])) {
+        return ['success' => false, 'error' => 'Tento tip už neplatí — akcie sa medzitým zmenili. Obnov stránku.'];
+    }
+    $pocet = letaky_do_nakupu($pdo, $userId, $kto, $tip['suroviny'], (string) $tip['nazov'], null);
+    return ['success' => true, 'pridane' => $pocet,
+        'message' => 'Do nákupu (' . LETAKY_OBCHODY[$obchod]['nazov'] . '): ' . letaky_vymenuj(array_column($tip['suroviny'], 'nazov')) . '.'];
+}
+
 function letaky_znacka_kontroly(): string
 {
     return letaky_cache_priecinok() . '/kontrola-7'; // -7: po pridaní tipov z kuchárok skontrolovať (a vytvoriť tip) hneď
@@ -1421,6 +1568,7 @@ function letaky_skontroluj_ak_treba(PDO $pdo): void
     letaky_zisti_nove($pdo);
     letaky_precitaj_nove($pdo, 4); // z textu AkčnéLetáky.sk je to krátka požiadavka na leták
     letaky_upozorni($pdo);
+    letaky_uvod_priprav($pdo); // tip na dnešný obed z kuchárok (3.7)
 }
 
 /** Všetko pre stránku Letáky: obchody s aktuálnym letákom, recepty v akcii, akcie. */
