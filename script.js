@@ -5307,7 +5307,7 @@ const prehliadka = (function initPrehliadka() {
             + 'Prejdeme si appku spolu. Keď ťa poprosím, ťukni na zvýraznené tlačidlo.' },
         { ciel: ['.uvod-tip', '.uvod-tip'],
             text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky je iný.' },
-        { ciel: ['#recipeSearch', '#recipeSearch'], demo: { pole: '#recipeSearch', text: 'kur' },
+        { ciel: ['#recipeSearch', '#recipeSearch'], demo: { pole: '#recipeSearch', text: 'kur', pod: 340 },
             text: () => 'Tu hľadáš recepty. Pozri, napíšem sem kur a hneď sa ukážu recepty s kuracím mäsom.' },
         { ciel: ['.horna-lista-pridat', '.app-bocna-pridat'], tukni: true, okno: true,
             text: () => 'Tu pridáš nový recept. Skús to, ťukni naň.' },
@@ -5315,7 +5315,7 @@ const prehliadka = (function initPrehliadka() {
             text: () => 'Recept môžeš odfotiť z kuchárky alebo z taniera a AI ho vyplní za teba, alebo ho napíšeš ručne. Teraz nič neukladáme, len sa pozeráme.' },
         { ciel: ['#spodnaLista [data-lista="nakup"]', '.app-bocna-polozka[onclick="openShoppingModal()"]'], tukni: true, okno: true,
             text: () => 'Tu je nákupný zoznam. Ťukni naň.' },
-        { vOkne: true, ciel: ['#shoppingAddInput', '#shoppingAddInput'], demo: { pole: '#shoppingAddInput', text: '2 l mlieko' }, zavri: true,
+        { vOkne: true, ciel: ['#shoppingAddInput', '#shoppingAddInput'], demo: { pole: '#shoppingAddInput', text: '2 l mlieko', pod: 230 }, zavri: true,
             text: () => 'Sem napíšeš, čo treba kúpiť, aj s množstvom, napríklad dva litre mlieka. Suroviny z receptu pridáš jedným ťuknutím, v obchode si ich odškrtáš a ostatní to vidia hneď.' },
         { ciel: ['#spodnaLista [data-lista="hlas"]', '.app-bocna-asistent'], tukni: true, okno: true, ai: true,
             text: () => 'A tu som ja, ' + meno + '. Ťukni na mňa.' },
@@ -5529,18 +5529,42 @@ const prehliadka = (function initPrehliadka() {
             bublina.style.top = bublina.style.left = '';
             return;
         }
-        const r = aktivny.getBoundingClientRect();
+        const krok = kroky[index];
+        const b = aktivny.getBoundingClientRect();
+        const r = { top: b.top, left: b.left, width: b.width, height: b.height, bottom: b.bottom };
         svetlo.classList.remove('je-skryte');
         bublina.classList.remove('v-strede');
-        Object.assign(svetlo.style, { top: (r.top - okraj) + 'px', left: (r.left - okraj) + 'px',
-            width: (r.width + 2 * okraj) + 'px', height: (r.height + 2 * okraj) + 'px' });
         const sirka = Math.min(380, window.innerWidth - 24);
         const vyska = bublina.offsetHeight;
-        const left = Math.max(12, Math.min(window.innerWidth - sirka - 12, r.left + r.width / 2 - sirka / 2));
-        const dole = window.innerHeight - r.bottom;
-        let top = dole >= vyska + 24 || dole > r.top ? r.bottom + okraj + 12 : r.top - okraj - 12 - vyska;
-        // veľký cieľ (celé okno) — bublina dole na obrazovku cez neho
-        if (r.height > window.innerHeight * 0.55) top = window.innerHeight - vyska - 16;
+        let left = Math.max(12, Math.min(window.innerWidth - sirka - 12, r.left + r.width / 2 - sirka / 2));
+        let top;
+        if (krok.demo) {
+            // Ukážka písania (3.7): svetlo aj na to, čo sa pod poľom ukáže (recepty, návrhy), a bublina mimo —
+            // nad poľom, keď je tam miesto, inak úplne dole na obrazovke
+            r.bottom = Math.min(window.innerHeight - 8, b.bottom + (krok.demo.pod || 0));
+            // na šírku celej stránky / okna, aby bolo vidno aj výsledky pod poľom celé
+            const obal = aktivny.closest('.modal-body, .stranka');
+            if (obal) {
+                const o = obal.getBoundingClientRect();
+                r.left = Math.max(o.left + 4, 8);
+                r.width = Math.min(o.right - 4, window.innerWidth - 8) - r.left;
+            }
+            const nad = r.top - okraj - 12 - vyska;
+            top = nad >= 12 ? nad : window.innerHeight - vyska - 12;
+            if (nad < 12 && !telefon()) {
+                left = window.innerWidth - sirka - 20; // PC: bublina vpravo dole, výsledky vľavo ostanú vidno
+            } else if (nad < 12) {
+                r.bottom = Math.min(r.bottom, top - okraj - 12);
+            }
+            r.height = Math.max(b.height, r.bottom - r.top);
+        } else {
+            const dole = window.innerHeight - r.bottom;
+            top = dole >= vyska + 24 || dole > r.top ? r.bottom + okraj + 12 : r.top - okraj - 12 - vyska;
+            // veľký cieľ (celé okno) — bublina dole na obrazovku cez neho
+            if (r.height > window.innerHeight * 0.55) top = window.innerHeight - vyska - 16;
+        }
+        Object.assign(svetlo.style, { top: (r.top - okraj) + 'px', left: (r.left - okraj) + 'px',
+            width: (r.width + 2 * okraj) + 'px', height: (r.height + 2 * okraj) + 'px' });
         Object.assign(bublina.style, { width: sirka + 'px', left: left + 'px', top: Math.max(12, Math.min(window.innerHeight - vyska - 12, top)) + 'px' });
     }
 
@@ -5550,6 +5574,7 @@ const prehliadka = (function initPrehliadka() {
         if (!pole) return;
         let i = 0;
         pole.value = '';
+        pole.focus({ preventScroll: true }); // aby sa ukázali aj návrhy pod poľom (nákup)
         const pis = () => {
             if (!vrstva || kroky[index] !== krok) return;
             pole.value = krok.demo.text.slice(0, ++i);
@@ -5582,7 +5607,10 @@ const prehliadka = (function initPrehliadka() {
             return;
         }
         aktivny = krok.ciel ? cielKroku(krok) : null;
-        if (aktivny && !aktivny.closest('.spodna-lista, .horna-lista, .app-bocna, .modal')) {
+        if (aktivny && krok.demo && !aktivny.closest('.modal')) {
+            // pole s ukážkou trochu pod stred, aby nad ním bola bublina a pod ním výsledky
+            window.scrollTo(0, Math.max(0, window.scrollY + aktivny.getBoundingClientRect().top - window.innerHeight * 0.38));
+        } else if (aktivny && !aktivny.closest('.spodna-lista, .horna-lista, .app-bocna, .modal')) {
             aktivny.scrollIntoView({ block: 'center' });
         } else if (aktivny && aktivny.closest('.modal-body') && aktivny !== aktivny.closest('.modal-body')) {
             aktivny.scrollIntoView({ block: 'nearest' });
