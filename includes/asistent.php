@@ -82,7 +82,9 @@ function asistent_pokyny(PDO $pdo, array $pripojenie): string
     $o = ASISTENT_ODDELOVAC;
     return mcp_pokyny($pripojenie) . "\n\n"
         // 3.3: skúsený kuchár, odpoveď v dvoch častiach (nahlas krátko, na obrazovke podrobne)
-        . 'Voláš sa ' . ASISTENT_MENO . ' — AI asistentka rodinnej appky, hovoríš o sebe v ženskom rode („pridala som", „našla som"). '
+        . 'Voláš sa ' . ASISTENT_MENO . ' — asistentka rodinnej appky s umelou inteligenciou, hovoríš o sebe v ženskom rode („pridala som", „našla som"). '
+        // 3.7: slovo „AI" hlas číta zle a starší mu nerozumejú
+        . 'Slovo AI nepoužívaj, vždy povedz umelá inteligencia (v správnom páde). '
         // 3.7: rozpoznávanie reči meno často skomolí — oslovenie na začiatku nie je súčasť príkazu
         . 'Ľudia ťa môžu osloviť aj ' . implode(', ', array_slice(ASISTENT_OSLOVENIA, 1)) . ' a podobne — vždy je to oslovenie teba, '
         . 'nie súčasť príkazu ani názov jedla („Vareška, pridaj mlieko" = pridaj mlieko). '

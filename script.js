@@ -4112,10 +4112,17 @@ const asistent = (function initAsistent() {
             if (!odpoved.ok || !(odpoved.headers.get('Content-Type') || '').startsWith('audio/')) throw new Error('AI hlas nejde');
             const zvuk = await odpoved.blob();
             if (!plati()) return;
+            if (odomykanie) { // počkať, kým dohrá tiché odomknutie (najviac 0,6 s)
+                await Promise.race([odomykanie, new Promise((hotovo) => setTimeout(hotovo, 600))]);
+                odomykanie = null;
+                if (!plati()) return;
+            }
             if (adresaZvuku) URL.revokeObjectURL(adresaZvuku);
             adresaZvuku = URL.createObjectURL(zvuk);
-            prehravac.src = adresaZvuku;
+            const mojZvuk = adresaZvuku;
+            prehravac.src = mojZvuk;
             prehravac.onended = () => {
+                if (prehravac.src !== mojZvuk) return; // koniec iného zvuku (ticho na odomknutie)
                 poslednaRec = Date.now();
                 if (ziadostHlasu === ziadost && stav === 'hovori') nastavStav('caka');
                 dohovoril(true);
@@ -4132,7 +4139,7 @@ const asistent = (function initAsistent() {
             }
             // AI hlas nejde (limit, výpadok) → hlas telefónu; pozdrav a sprievodca radšej ticho
             if (bezZalohy) {
-                nastavStav('caka', 'AI hlas teraz nejde, ťukni na reproduktor o chvíľu.');
+                nastavStav('caka', 'Hlas teraz nejde, ťukni na reproduktor o chvíľu.');
                 dohovoril(false);
                 return;
             }
@@ -4221,6 +4228,7 @@ const asistent = (function initAsistent() {
 
     /** iPhone: prvé čítanie musí začať priamo pri ťuknutí, potom už ide aj samo. Tiché „odomknutie" sa neruší. */
     let prehravacOdomknuty = false;
+    let odomykanie = null; // Promise — tiché odomknutie ešte hrá
     let tichyZvuk = '';
     /** 0,1 s ticha ako WAV (8 kHz, 16 bit, mono) — na odomknutie prehrávača ťuknutím. */
     function tichoAdresa() {
@@ -4241,9 +4249,14 @@ const asistent = (function initAsistent() {
         // takže sa prehrávač neodomkol a pomalší AI hlas hral až po ťuknutí na reproduktor.
         if (prehravac && !prehravacOdomknuty) {
             prehravacOdomknuty = true;
+            prehravac.onended = null;
             prehravac.src = tichoAdresa();
             const pokus = prehravac.play();
-            if (pokus && pokus.catch) pokus.catch(() => { prehravacOdomknuty = false; });
+            // 3.7: ticho musí dohrať, kým sa do prehrávača dá naozajstný zvuk — inak ho iPhone preruší
+            // (ďalší zvuk potom nepustí bez ťuknutia) a jeho „koniec" vyzeral ako koniec reči
+            odomykanie = pokus && pokus.then
+                ? pokus.then(() => new Promise((hotovo) => setTimeout(hotovo, 180))).catch(() => { prehravacOdomknuty = false; })
+                : null;
         }
         if (!mozeHovorit || odomknute) return;
         odomknute = true;
@@ -4849,7 +4862,7 @@ const letaky = (function initLetaky() {
                 znova.innerHTML = '<i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Skúsiť znova';
                 znova.addEventListener('click', async () => {
                     znova.disabled = true;
-                    dovod.textContent = 'AI číta leták… (aj minútu, môžeš zatiaľ robiť niečo iné)';
+                    dovod.textContent = 'Umelá inteligencia číta leták… (aj minútu, môžeš zatiaľ robiť niečo iné)';
                     const formData = new FormData();
                     formData.append('action', 'letak_precitaj');
                     formData.append('csrf_token', csrfToken());
@@ -4858,7 +4871,7 @@ const letaky = (function initLetaky() {
                         const json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
                         showToast(json.message || json.error || 'Hotovo.', !json.success);
                     } catch (err) {
-                        showToast('Spojenie sa prerušilo, AI leták možno ešte číta. O chvíľu obnov Letáky.');
+                        showToast('Spojenie sa prerušilo, umelá inteligencia leták možno ešte číta. O chvíľu obnov Letáky.');
                     }
                     await nacitaj(true);
                     if (!strankaEl.hidden) render();
@@ -5352,7 +5365,7 @@ const prehliadka = (function initPrehliadka() {
         { ciel: ['.horna-lista-pridat', '.app-bocna-pridat'], tukni: true, okno: true,
             text: () => 'Tu pridáš nový recept. Skús to, ťukni naň.' },
         { vOkne: true, ciel: ['.modal.show .modal-body', '.modal.show .modal-body'], zavri: true,
-            text: () => 'Recept môžeš odfotiť z kuchárky alebo z taniera a AI ho vyplní za teba, alebo ho napíšeš ručne. Teraz nič neukladáme, len sa pozeráme.' },
+            text: () => 'Recept môžeš odfotiť z kuchárky alebo z taniera a umelá inteligencia ho vyplní za teba, alebo ho napíšeš ručne. Teraz nič neukladáme, len sa pozeráme.' },
         { ciel: ['#spodnaLista [data-lista="nakup"]', '.app-bocna-polozka[onclick="openShoppingModal()"]'], tukni: true, okno: true,
             text: () => 'Tu je nákupný zoznam. Ťukni naň.' },
         { vOkne: true, ciel: ['#shoppingAddInput', '#shoppingAddInput'], demo: { pole: '#shoppingAddInput', text: '2 l mlieko', pod: 230 }, zavri: true,
@@ -5732,8 +5745,10 @@ const prehliadka = (function initPrehliadka() {
         povedz(krok.text(), (ok) => {
             if (moj !== token) return;
             bublina.classList.remove('hovori');
-            // bez zvuku (výpadok AI hlasu) — nechať čas prečítať si text
-            const naCitanie = ok ? 0 : Math.max(0, Math.max(4500, krok.text().length * 65) - (Date.now() - zaciatok));
+            // bez zvuku (výpadok hlasu) alebo podozrivo krátko (zvuk sa prerušil) — nechať čas prečítať si text
+            const trvalo = Date.now() - zaciatok;
+            const naozaj = ok && trvalo >= krok.text().length * 30;
+            const naCitanie = naozaj ? 0 : Math.max(0, Math.max(4500, krok.text().length * 65) - trvalo);
             cas(() => {
                 if (moj !== token) return;
                 stavKroku.hovori = false;

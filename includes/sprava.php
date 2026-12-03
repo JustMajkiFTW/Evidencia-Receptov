@@ -93,7 +93,7 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=61">
+    <link rel="stylesheet" href="../style.css?v=62">
 </head>
 <body class="ma-spodnu-listu sprava">
 
@@ -203,8 +203,8 @@ function sprava_koniec(PDO $pdo): void
     </a>
     <?php endif; ?>
     <?php if ($u['ai']): ?>
-    <a href="../index.php?asistent=hlas" class="spodna-lista-polozka je-hlas" aria-label="AI asistentka <?= ASISTENT_MENO ?>">
-        <i class="bi bi-stars" aria-hidden="true"></i><span>AI</span>
+    <a href="../index.php?asistent=hlas" class="spodna-lista-polozka je-hlas" aria-label="<?= ASISTENT_MENO ?> — umelá inteligencia">
+        <i class="bi bi-stars" aria-hidden="true"></i><span class="spodna-lista-dva-riadky">Umelá inteligencia</span>
     </a>
     <?php elseif ($u['objednavky']): ?>
     <a href="../index.php?otvor=objednavky" class="spodna-lista-polozka">
