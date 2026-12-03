@@ -24,12 +24,17 @@ if [ "${RECEPTY_PRIPRAVA:-1}" != "0" ]; then
     fi
 
     # --- 2. Priečinky na zápis ----------------------------------------------------------
-    for priecinok in uploads uploads/recipes uploads/objfood kucharky; do
+    # includes/cache (3.7): AI hlas, letáky, tipy z kuchárok, výber hlasu. Na domácom serveri patrí priečinok
+    # projektu rootovi (git z aktualizátora), takže si ho Apache (www-data) sám vytvoriť nevedel a cache potichu nešla.
+    for priecinok in uploads uploads/recipes uploads/objfood kucharky includes/cache includes/cache/hlas includes/cache/hlas/trvale includes/cache/letaky; do
         mkdir -p "$priecinok"
         if ! runuser -u www-data -- test -w "$priecinok"; then
             chown www-data:www-data "$priecinok" 2>/dev/null || chmod a+rwx "$priecinok" 2>/dev/null || true
         fi
     done
+    # záznam chýb appky (includes/debug-log.txt) — tiež musí vedieť zapisovať
+    touch includes/debug-log.txt 2>/dev/null && { runuser -u www-data -- test -w includes/debug-log.txt \
+        || chown www-data:www-data includes/debug-log.txt 2>/dev/null || true; }
 
     # --- 3. Databáza --------------------------------------------------------------------
     # Pomocník z testov (testy/db.php) importuje SQL rovnako ako phpMyAdmin.

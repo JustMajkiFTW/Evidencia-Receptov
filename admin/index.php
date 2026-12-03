@@ -75,7 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (hlas_uloz_volbu($hlas)) {
                 $message = 'Varečka bude hovoriť hlasom ' . $hlas . '. Pozdrav a sprievodca sa novým hlasom pripravia pri ďalšom otvorení appky.';
             } else {
-                $error = 'Hlas sa nepodarilo uložiť.';
+                $error = isset(HLAS_GOOGLE_ZENSKE[$hlas])
+                    ? 'Hlas sa nepodarilo uložiť — appka nemôže zapisovať do priečinka includes/cache/hlas na serveri.'
+                    : 'Vyber jeden z hlasov.';
             }
         } elseif ($action === 'delete_user') {
             $userId = (int) ($_POST['user_id'] ?? 0);
