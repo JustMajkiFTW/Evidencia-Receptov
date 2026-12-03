@@ -6,7 +6,25 @@
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/sprava.php';
+require_once __DIR__ . '/../includes/hlas.php';
 require_admin();
+
+// Hlas Varečky (3.7): ukážka hlasu Google na vypočutie (GET ?ukazka=Sulafat vráti MP3)
+if (isset($_GET['ukazka'])) {
+    session_write_close();
+    $zvuk = hlas_ukazka((string) $_GET['ukazka']);
+    if (!$zvuk['ok']) {
+        http_response_code(503);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'Ukážka nejde: ' . $zvuk['chyba'];
+        exit;
+    }
+    header('Content-Type: ' . $zvuk['mime']);
+    header('Content-Length: ' . strlen($zvuk['data']));
+    header('Cache-Control: private, max-age=86400');
+    echo $zvuk['data'];
+    exit;
+}
 
 $currentUser = current_user();
 $message = null;
@@ -52,6 +70,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Nové heslo odhlási používateľa zo všetkých zapamätaných zariadení.
             remember_forget_user($pdo, $userId);
             $message = "Nové heslo nastavené: {$newPassword}";
+        } elseif ($action === 'hlas_vyber') {
+            $hlas = (string) ($_POST['hlas'] ?? '');
+            if (hlas_uloz_volbu($hlas)) {
+                $message = 'Varečka bude hovoriť hlasom ' . $hlas . '. Pozdrav a sprievodca sa novým hlasom pripravia pri ďalšom otvorení appky.';
+            } else {
+                $error = 'Hlas sa nepodarilo uložiť.';
+            }
         } elseif ($action === 'delete_user') {
             $userId = (int) ($_POST['user_id'] ?? 0);
             if ($userId === $currentUser['id']) {
@@ -204,6 +229,47 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                     <i class="bi bi-plus-lg" aria-hidden="true"></i>Vytvoriť používateľa
                 </button>
             </form>
+        </section>
+
+        <!-- Hlas Varečky (3.7): ženské hlasy Google Chirp 3 HD, ukážka na vypočutie a výber pre celú appku -->
+        <section class="sprava-karta" aria-labelledby="hlasNadpis">
+            <h2 class="sprava-karta-nadpis" id="hlasNadpis"><i class="bi bi-stars" aria-hidden="true"></i>Hlas Varečky</h2>
+            <?php if (ai_env('HLAS_GOOGLE_API_KEY') === ''): ?>
+            <p class="sprava-popis">Výber hlasu ide s Google Cloud Text-to-Speech — v <code>.env</code> chýba <code>HLAS_GOOGLE_API_KEY</code>.
+                Bez neho hovorí Varečka hlasom Gemini (<code>HLAS_GEMINI</code>).</p>
+            <?php else: $vybrany = hlas_volba() ?? (preg_match('/Chirp3-HD-(\w+)$/', hlas_google_meno(), $m) ? $m[1] : 'Kore'); ?>
+            <p class="sprava-popis">Ťukni na ▶ a vypočuj si ukážku. Vybraný hlas platí pre všetkých v appke.</p>
+            <form method="post" class="sprava-hlasy">
+                <input type="hidden" name="action" value="hlas_vyber">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                <?php foreach (HLAS_GOOGLE_ZENSKE as $hlas => $popis): ?>
+                <div class="sprava-hlas">
+                    <input class="form-check-input" type="radio" name="hlas" id="hlas-<?= $hlas ?>" value="<?= $hlas ?>"<?= $hlas === $vybrany ? ' checked' : '' ?>>
+                    <label class="sprava-hlas-meno" for="hlas-<?= $hlas ?>"><strong><?= $hlas ?></strong><small><?= htmlspecialchars($popis) ?></small></label>
+                    <button type="button" class="btn sprava-tlacidlo sprava-vedlajsie sprava-hlas-ukazka" data-hlas="<?= $hlas ?>" aria-label="Vypočuť hlas <?= $hlas ?>">
+                        <i class="bi bi-play-fill" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <?php endforeach; ?>
+                <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-check-lg" aria-hidden="true"></i>Použiť vybraný hlas</button>
+            </form>
+            <script>
+            (function () {
+                const prehravac = new Audio();
+                prehravac.setAttribute('playsinline', '');
+                document.querySelectorAll('.sprava-hlas-ukazka').forEach((btn) => btn.addEventListener('click', () => {
+                    document.querySelectorAll('.sprava-hlas-ukazka i').forEach((i) => { i.className = 'bi bi-play-fill'; });
+                    btn.querySelector('i').className = 'bi bi-hourglass-split';
+                    prehravac.src = '?ukazka=' + encodeURIComponent(btn.dataset.hlas);
+                    prehravac.onplaying = () => { btn.querySelector('i').className = 'bi bi-volume-up-fill'; };
+                    prehravac.onended = prehravac.onerror = () => { btn.querySelector('i').className = 'bi bi-play-fill'; };
+                    prehravac.play().catch(() => { btn.querySelector('i').className = 'bi bi-play-fill'; });
+                    const radio = document.getElementById('hlas-' + btn.dataset.hlas);
+                    if (radio) radio.checked = true;
+                }));
+            })();
+            </script>
+            <?php endif; ?>
         </section>
     </div>
 <?php sprava_koniec($pdo); ?>

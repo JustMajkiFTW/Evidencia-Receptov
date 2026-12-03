@@ -93,7 +93,7 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=59">
+    <link rel="stylesheet" href="../style.css?v=60">
 </head>
 <body class="ma-spodnu-listu sprava">
 

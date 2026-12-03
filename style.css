@@ -3606,7 +3606,9 @@ li[data-surovina]::after { content: ""; display: block; clear: both; }
 .surovina-akcia-detail .letaky-akcia:first-child { border-top: 0; }
 
 /* ── Sprievodca appkou (3.7): stmavnutie, zvýraznené tlačidlo, bublina s Varečkou ── */
-.prehliadka { position: fixed; inset: 0; z-index: 2000; }
+.prehliadka { position: fixed; inset: 0; z-index: 2000; pointer-events: none; }
+.prehliadka-blok { position: fixed; inset: 0; pointer-events: auto; }
+.prehliadka-bublina { pointer-events: auto; }
 .prehliadka-svetlo {
     position: fixed; border-radius: 20px; pointer-events: none;
     box-shadow: 0 0 0 4px var(--app-accent), 0 0 0 9999px rgba(20, 14, 10, .62);
@@ -3635,3 +3637,25 @@ li[data-surovina]::after { content: ""; display: block; clear: both; }
 .prehliadka-preskocit { padding-left: .25rem; padding-right: .25rem; color: var(--app-muted-text, var(--app-muted)); text-decoration: underline; }
 body.prehliadka-bezi { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .prehliadka-svetlo, .prehliadka-bublina { transition: none; } }
+
+/* ── Správa: výber hlasu Varečky (3.7) ── */
+.sprava-hlasy { display: flex; flex-direction: column; gap: .5rem; }
+.sprava-hlas { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border: var(--app-okraj, 2px) solid var(--app-border); border-radius: 16px; }
+.sprava-hlas .form-check-input { width: 1.5rem; height: 1.5rem; margin: 0; flex-shrink: 0; }
+.sprava-hlas-meno { flex: 1; display: flex; flex-direction: column; cursor: pointer; }
+.sprava-hlas-meno small { color: var(--app-muted-text, var(--app-muted)); }
+.sprava-hlas-ukazka { width: 48px; height: 48px; padding: 0; justify-content: center; font-size: 1.3rem; }
+
+/* Sprievodca ako tutoriál v hre (3.7): krok „ťukni" — pulzujúce svetlo a výzva */
+.prehliadka-svetlo.je-tukni { animation: prehliadka-pulz 1.4s ease-in-out infinite; }
+@keyframes prehliadka-pulz {
+    0%, 100% { box-shadow: 0 0 0 4px var(--app-accent), 0 0 0 9999px rgba(20, 14, 10, .62); }
+    50% { box-shadow: 0 0 0 10px var(--app-accent), 0 0 0 9999px rgba(20, 14, 10, .62); }
+}
+.prehliadka-svetlo.je-upozornenie { animation: prehliadka-tras .35s ease-in-out 2; }
+@keyframes prehliadka-tras { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.prehliadka-tukni { display: flex; align-items: center; gap: .4rem; margin: -.4rem 0 .8rem; font-weight: 700; color: var(--app-accent); }
+.prehliadka-tukni[hidden] { display: none; }
+.prehliadka-tukni .bi { font-size: 1.3rem; animation: prehliadka-prst 1.2s ease-in-out infinite; }
+@keyframes prehliadka-prst { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .prehliadka-svetlo.je-tukni, .prehliadka-tukni .bi, .prehliadka-svetlo.je-upozornenie { animation: none; } }

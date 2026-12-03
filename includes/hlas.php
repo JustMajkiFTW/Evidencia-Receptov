@@ -21,7 +21,13 @@ const HLAS_PREDVOLENY_HLAS_GEMINI = 'Kore';
 // 3.7: Chirp 3 HD (od 12/2025 aj po slovensky) — ten istý ženský hlas Kore ako Gemini TTS, ale odpovie za zlomok sekundy
 const HLAS_PREDVOLENY_HLAS_GOOGLE = 'sk-SK-Chirp3-HD-Kore';
 const HLAS_TIMEOUT = 30;
-const HLAS_PRIPRAV_MAX = 12;    // koľko pevných viet (pozdrav, sprievodca) sa dá naraz pripraviť vopred (3.7)
+const HLAS_PRIPRAV_MAX = 16;
+// Ženské hlasy Google Chirp 3 HD na výber v Správe (3.7) — krátky názov => popis
+const HLAS_GOOGLE_ZENSKE = [
+    'Kore' => 'pevný a istý (doterajší)', 'Sulafat' => 'teplý', 'Achernar' => 'jemný', 'Vindemiatrix' => 'láskavý',
+    'Aoede' => 'svieži a ľahký', 'Leda' => 'mladistvý', 'Despina' => 'hladký a pokojný', 'Gacrux' => 'zrelý',
+];
+const HLAS_UKAZKA = 'Ahoj, tu Varečka. Čo dnes uvaríme? Pozriem do receptov aj do letákov.';    // koľko pevných viet (pozdrav, sprievodca) sa dá naraz pripraviť vopred (3.7)
 
 /** Služby AI hlasu v poradí — len tie s kľúčom. */
 function hlas_poradie(): array
@@ -44,6 +50,57 @@ function hlas_dostupny(): bool
 function hlas_cache_priecinok(): string
 {
     return __DIR__ . '/cache/hlas';
+}
+
+/** Hlas Google, ktorý vybral admin v Správe (3.7), inak HLAS_GOOGLE z .env, inak predvolený. */
+function hlas_google_meno(): string
+{
+    $volba = hlas_volba();
+    if ($volba !== null) {
+        return 'sk-SK-Chirp3-HD-' . $volba;
+    }
+    return ai_env('HLAS_GOOGLE') ?: HLAS_PREDVOLENY_HLAS_GOOGLE;
+}
+
+/** Krátky názov hlasu vybraného v Správe (napr. „Sulafat"), alebo null. */
+function hlas_volba(): ?string
+{
+    $subor = hlas_trvaly_priecinok() . '/volba.json';
+    $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
+    $meno = is_array($data) ? (string) ($data['google'] ?? '') : '';
+    return isset(HLAS_GOOGLE_ZENSKE[$meno]) ? $meno : null;
+}
+
+/** Uloží hlas vybraný v Správe. Pevné vety (pozdrav, sprievodca) sa novým hlasom vyrobia pri ďalšom otvorení appky. */
+function hlas_uloz_volbu(string $meno): bool
+{
+    if (!isset(HLAS_GOOGLE_ZENSKE[$meno])) {
+        return false;
+    }
+    if (!is_dir(hlas_trvaly_priecinok())) {
+        @mkdir(hlas_trvaly_priecinok(), 0775, true);
+    }
+    return @file_put_contents(hlas_trvaly_priecinok() . '/volba.json', json_encode(['google' => $meno])) !== false;
+}
+
+/** Ukážka hlasu na vypočutie v Správe (uloží sa natrvalo, aby sa pri každom vypočutí nevyrábala). */
+function hlas_ukazka(string $meno): array
+{
+    if (!isset(HLAS_GOOGLE_ZENSKE[$meno]) || ai_env('HLAS_GOOGLE_API_KEY') === '') {
+        return ['ok' => false, 'chyba' => 'Hlas nie je na výber alebo chýba HLAS_GOOGLE_API_KEY.'];
+    }
+    $subor = hlas_trvaly_priecinok() . '/ukazka-' . $meno . '.mp3';
+    if (is_file($subor)) {
+        return ['ok' => true, 'mime' => 'audio/mpeg', 'data' => (string) file_get_contents($subor)];
+    }
+    $zvuk = hlas_google(HLAS_UKAZKA, 'sk-SK-Chirp3-HD-' . $meno);
+    if ($zvuk['ok']) {
+        if (!is_dir(hlas_trvaly_priecinok())) {
+            @mkdir(hlas_trvaly_priecinok(), 0775, true);
+        }
+        @file_put_contents($subor, $zvuk['data']);
+    }
+    return $zvuk;
 }
 
 /** Pevné vety (pozdrav, sprievodca appkou — 3.7): ukladajú sa natrvalo, upratovanie cache ich nemaže. */
@@ -145,9 +202,9 @@ function hlas_gemini(string $text, int $maxCakanie = 4): array
 }
 
 /** Google Cloud Text-to-Speech → MP3. */
-function hlas_google(string $text): array
+function hlas_google(string $text, ?string $hlas = null): array
 {
-    $hlas = ai_env('HLAS_GOOGLE') ?: HLAS_PREDVOLENY_HLAS_GOOGLE;
+    $hlas ??= hlas_google_meno();
     $zvuk = ['audioEncoding' => 'MP3'];
     if (!str_contains($hlas, 'Chirp3')) {
         $zvuk['speakingRate'] = 0.95; // Chirp 3 HD má tempo nastavené sám (staršie hlasy trochu pomalšie)
@@ -193,7 +250,7 @@ function hlas_vyrob(string $text, bool $trvale = false): array
         @mkdir($priecinok, 0775, true);
     }
     // Rovnaký text tým istým hlasom sa druhýkrát nevyrába.
-    $kluc = sha1($text . '|' . implode(',', $poradie) . '|' . ai_env('HLAS_GEMINI') . '|' . ai_env('HLAS_GOOGLE'));
+    $kluc = sha1($text . '|' . implode(',', $poradie) . '|' . ai_env('HLAS_GEMINI') . '|' . (in_array('google', $poradie, true) ? hlas_google_meno() : ''));
     foreach ([hlas_trvaly_priecinok(), $priecinok] as $kde) {
         foreach (['wav' => 'audio/wav', 'mp3' => 'audio/mpeg'] as $pripona => $mime) {
             $subor = $kde . '/' . $kluc . '.' . $pripona;

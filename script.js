@@ -4599,7 +4599,7 @@ const asistent = (function initAsistent() {
         otvor(bezTuknutia = false, pozdrav = true) {
             if (!bezTuknutia) odomkniHlas(); // ťuknutie na otvorenie: iPhone potom dovolí čítať odpovede aj samé
             // Pozdrav menom nahlas (3.7) — len na začiatku rozhovoru a po ťuknutí (bez neho iPhone zvuk nepustí)
-            if (pozdrav && !bezTuknutia && !historia.length && vieCitat) {
+            if (pozdrav && !bezTuknutia && !historia.length && vieCitat && !document.body.classList.contains('prehliadka-bezi')) {
                 modalEl.addEventListener('shown.bs.modal', () => {
                     const text = $('asistentPozdrav')?.textContent || '';
                     if (text && stav === 'caka') hovor(text, true, true);
@@ -5283,11 +5283,12 @@ function openObjednane() {
 
 
 /* ========================================================================
-   Sprievodca appkou (3.7): pri prvom otvorení Varečka ukáže, čo kde v appke je.
-   Zvyšok obrazovky stmavne, zvýrazní sa jedno tlačidlo a pri ňom bublina s textom,
-   ktorý Varečka povie AI hlasom (inak hlasom telefónu). Ďalej / Späť / Preskočiť.
-   Raz pre každého používateľa (users.prehliadka_at, akcia prehliadka_hotova),
-   znova sa dá pustiť z okna Viac alebo z bočnej ponuky (Prehliadka appky).
+   Sprievodca appkou (3.7): pri prvom otvorení Varečka prevedie appkou ako tutoriál v hre.
+   Zvyšok obrazovky stmavne, zvýrazní sa jedno tlačidlo a pri ňom bublina s textom, ktorý
+   Varečka povie AI hlasom. Kde treba, používateľ sám ťukne na zvýraznené tlačidlo — otvorí sa
+   naozajstné okno (Pridať, Nákup, AI, Viac) a sprievodca ukáže, čo v ňom je (aj s ukážkou písania).
+   Nič sa pri tom neukladá. Raz pre každého používateľa (users.prehliadka_at, akcia prehliadka_hotova),
+   znova cez Viac → Prehliadka appky alebo v bočnej ponuke na PC.
    ======================================================================== */
 const prehliadka = (function initPrehliadka() {
     const nastavenia = window.APP_PREHLIADKA || {};
@@ -5295,31 +5296,54 @@ const prehliadka = (function initPrehliadka() {
     const telefon = () => window.matchMedia('(max-width: 767.98px)').matches;
     const viditelny = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 
-    // Kroky: ciel = selektor pre telefón / PC; bez cieľa bublina v strede obrazovky
+    /*
+     * Kroky. ciel = [selektor na telefóne, selektor na PC] (null = krok na tom zariadení nie je, bez cieľa = v strede).
+     * tukni: čaká sa, kým používateľ ťukne na zvýraznené tlačidlo; okno: po ťuknutí sa otvorí okno.
+     * vOkne: krok vo vnútri otvoreného okna; zavri: po Ďalej sa okno zavrie. demo: ukážka písania do poľa.
+     */
     const KROKY = [
+        { uvod: true, nehovor: true, text: () => meno + ' ti ukáže, čo kde v appke nájdeš. Bude pri tom aj hovoriť, tak si zapni zvuk.' },
         { text: () => 'Ahoj' + (nastavenia.meno ? ' ' + nastavenia.meno : '') + '! Som ' + meno + ', tvoja pomocníčka v kuchyni. '
-            + 'Za minútku ti ukážem, čo kde v appke nájdeš.', uvod: true },
-        { ciel: ['#recipeSearch', '#recipeSearch'], text: () => 'Tu hľadáš recepty. Stačí napísať názov alebo surovinu, napríklad kuracie.' },
-        { ciel: ['.uvod-tip', '.uvod-tip'], text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky iný.' },
-        { ciel: ['.horna-lista-pridat', '.app-bocna-pridat'], text: () => 'Tu pridáš nový recept. Môžeš ho aj odfotiť z kuchárky a AI ho prepíše za teba.' },
-        { ciel: ['#spodnaLista [data-lista="nakup"]', '.app-bocna-polozka[onclick="openShoppingModal()"]'],
-            text: () => 'Toto je nákupný zoznam. Suroviny z receptu sem pridáš jedným ťuknutím a v obchode si ich odškrtáš.' },
-        { ciel: ['#spodnaLista [data-lista="hlas"]', '.app-bocna-asistent'], ai: true,
-            text: () => 'A tu som ja, ' + meno + '. Ťukni na mňa a povedz, čo potrebuješ. Nájdem recept, pridám suroviny do nákupu alebo zapíšem, že ste varili.' },
-        { ciel: ['#spodnaLista [data-lista="viac"]', '.app-bocna-polozka[data-stranka="letaky"]'],
-            text: () => telefon()
-                ? 'V ponuke Viac sú letáky obchodov, objednané jedlo a nastavenia. Aj táto prehliadka, keby si ju chcel vidieť znova.'
-                : 'Vľavo nájdeš aj letáky obchodov a objednané jedlo. Prehliadku si môžeš pustiť znova dole v nastaveniach.' },
-        { text: () => 'To je všetko. Dobrú chuť a keď niečo nebudeš vedieť, opýtaj sa ma!', koniec: true },
+            + 'Prejdeme si appku spolu. Keď ťa poprosím, ťukni na zvýraznené tlačidlo.' },
+        { ciel: ['.uvod-tip', '.uvod-tip'],
+            text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky je iný.' },
+        { ciel: ['#recipeSearch', '#recipeSearch'], demo: { pole: '#recipeSearch', text: 'kur' },
+            text: () => 'Tu hľadáš recepty. Pozri, napíšem sem kur a hneď sa ukážu recepty s kuracím mäsom.' },
+        { ciel: ['.horna-lista-pridat', '.app-bocna-pridat'], tukni: true, okno: true,
+            text: () => 'Tu pridáš nový recept. Skús to, ťukni naň.' },
+        { vOkne: true, ciel: ['.modal.show .modal-body', '.modal.show .modal-body'], zavri: true,
+            text: () => 'Recept môžeš odfotiť z kuchárky alebo z taniera a AI ho vyplní za teba, alebo ho napíšeš ručne. Teraz nič neukladáme, len sa pozeráme.' },
+        { ciel: ['#spodnaLista [data-lista="nakup"]', '.app-bocna-polozka[onclick="openShoppingModal()"]'], tukni: true, okno: true,
+            text: () => 'Tu je nákupný zoznam. Ťukni naň.' },
+        { vOkne: true, ciel: ['#shoppingAddInput', '#shoppingAddInput'], demo: { pole: '#shoppingAddInput', text: '2 l mlieko' }, zavri: true,
+            text: () => 'Sem napíšeš, čo treba kúpiť, aj s množstvom, napríklad dva litre mlieka. Suroviny z receptu pridáš jedným ťuknutím, v obchode si ich odškrtáš a ostatní to vidia hneď.' },
+        { ciel: ['#spodnaLista [data-lista="hlas"]', '.app-bocna-asistent'], tukni: true, okno: true, ai: true,
+            text: () => 'A tu som ja, ' + meno + '. Ťukni na mňa.' },
+        { vOkne: true, ciel: ['#asistentMikrofon', '#asistentMikrofon'], ai: true, zavri: true,
+            text: () => 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, pridám suroviny do nákupu alebo zapíšem, že ste varili. Odpoviem aj nahlas.' },
+        { ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,
+            text: () => 'V ponuke Viac je zvyšok appky. Ťukni na ňu.' },
+        { vOkne: true, ciel: ['#viacModal button[onclick="openLetaky()"]', null],
+            text: () => 'Tu sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.' },
+        { vOkne: true, ciel: ['#viacModal button[onclick="spustiPrehliadku()"]', null], zavri: true,
+            text: () => 'A tu si túto prehliadku kedykoľvek pustíš znova.' },
+        { ciel: [null, '.app-bocna-polozka[data-stranka="letaky"]'],
+            text: () => 'Vľavo nájdeš letáky obchodov a objednané jedlo.' },
+        { ciel: [null, '.app-bocna-nastavenie[onclick="spustiPrehliadku()"]'],
+            text: () => 'A tu dole si túto prehliadku kedykoľvek pustíš znova.' },
+        { koniec: true, text: () => 'To je všetko. Dobrú chuť! A keď niečo nebudeš vedieť, opýtaj sa ma.' },
     ];
 
     let kroky = [];
     let index = 0;
     let vrstva = null;
+    let blok = null;
     let svetlo = null;
     let bublina = null;
     let aktivny = null;
     let hlasZapnuty = false; // po ťuknutí na Začať (iPhone pustí zvuk až po ťuknutí)
+    let demoCasovac = null;
+    let cakaNaOkno = null;
 
     function povedz(text) {
         if (!hlasZapnuty) return;
@@ -5337,10 +5361,35 @@ const prehliadka = (function initPrehliadka() {
         else if ('speechSynthesis' in window) speechSynthesis.cancel();
     }
 
+    const selektor = (krok) => krok.ciel ? krok.ciel[telefon() ? 0 : 1] : undefined;
+    const otvoreneOkno = () => document.querySelector('.modal.show');
+
     function cielKroku(krok) {
-        if (!krok.ciel) return null;
-        const el = document.querySelector(krok.ciel[telefon() ? 0 : 1]);
-        return viditelny(el) ? el : null;
+        const sel = selektor(krok);
+        if (!sel) return null;
+        const el = document.querySelector(sel);
+        if (viditelny(el)) return el;
+        return krok.vOkne ? otvoreneOkno()?.querySelector('.modal-content') || null : null;
+    }
+
+    /** Kroky pre toto zariadenie: bez cieľa na tomto zariadení preč, bez AI bez krokov asistenta. */
+    function vyberKroky() {
+        const vysledok = [];
+        let bezOkna = false;
+        KROKY.forEach((k) => {
+            if (k.ai && !nastavenia.ai) return;
+            if (k.vOkne) {
+                if (!bezOkna && selektor(k) !== null) vysledok.push(k);
+                return;
+            }
+            bezOkna = false;
+            if (k.ciel && (selektor(k) === null || !cielKroku(k))) {
+                if (k.okno) bezOkna = true; // ani kroky v jeho okne
+                return;
+            }
+            vysledok.push(k);
+        });
+        return vysledok;
     }
 
     function vytvor() {
@@ -5349,6 +5398,8 @@ const prehliadka = (function initPrehliadka() {
         vrstva.setAttribute('role', 'dialog');
         vrstva.setAttribute('aria-modal', 'true');
         vrstva.setAttribute('aria-label', 'Prehliadka appky');
+        blok = document.createElement('div');
+        blok.className = 'prehliadka-blok';
         svetlo = document.createElement('div');
         svetlo.className = 'prehliadka-svetlo';
         bublina = document.createElement('div');
@@ -5357,6 +5408,7 @@ const prehliadka = (function initPrehliadka() {
             + '<strong class="prehliadka-meno"></strong><span class="prehliadka-krok"></span>'
             + '<button type="button" class="prehliadka-zopakuj" aria-label="Povedať znova"><i class="bi bi-volume-up-fill" aria-hidden="true"></i></button></div>'
             + '<p class="prehliadka-text" aria-live="polite"></p>'
+            + '<p class="prehliadka-tukni"><i class="bi bi-hand-index-thumb" aria-hidden="true"></i> Ťukni na zvýraznené tlačidlo</p>'
             + '<div class="prehliadka-tlacidla"><button type="button" class="btn prehliadka-preskocit"></button>'
             + '<button type="button" class="btn prehliadka-spat">Späť</button>'
             + '<button type="button" class="btn btn-primary prehliadka-dalej"></button></div>';
@@ -5366,26 +5418,105 @@ const prehliadka = (function initPrehliadka() {
             povedz(kroky[index].text());
         });
         bublina.querySelector('.prehliadka-preskocit').addEventListener('click', () => skonci());
-        bublina.querySelector('.prehliadka-spat').addEventListener('click', () => ukaz(index - 1));
+        bublina.querySelector('.prehliadka-spat').addEventListener('click', () => spat());
         bublina.querySelector('.prehliadka-dalej').addEventListener('click', () => {
-            if (kroky[index].uvod) hlasZapnuty = true; // Začať = ťuknutie, od teraz môže hovoriť
-            if (index >= kroky.length - 1) skonci();
-            else ukaz(index + 1);
+            if (kroky[index].uvod) hlasZapnuty = true; // Začať = ťuknutie, od teraz môže hovoriť (aj na iPhone)
+            dalej();
         });
-        // ťuknutie mimo bubliny nič nespraví (aby sa omylom nepreskočilo)
-        vrstva.addEventListener('click', (e) => e.stopPropagation());
-        vrstva.append(svetlo, bublina);
+        // ťuknutie mimo bubliny: pri kroku „ťukni" prejde na zvýraznené tlačidlo, inak nič (aby sa omylom nič nestlačilo)
+        blok.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const krok = kroky[index];
+            if (!krok.tukni || !aktivny) return;
+            const r = aktivny.getBoundingClientRect();
+            const okraj = 12;
+            if (e.clientX >= r.left - okraj && e.clientX <= r.right + okraj && e.clientY >= r.top - okraj && e.clientY <= r.bottom + okraj) {
+                tukol();
+            } else {
+                svetlo.classList.remove('je-upozornenie');
+                void svetlo.offsetWidth; // znova spustiť animáciu
+                svetlo.classList.add('je-upozornenie');
+            }
+        });
+        vrstva.append(blok, svetlo, bublina);
         document.body.append(vrstva);
         document.body.classList.add('prehliadka-bezi');
         window.addEventListener('resize', poloz);
         window.addEventListener('scroll', poloz, true);
-        document.addEventListener('keydown', klavesy);
+        document.addEventListener('keydown', klavesy, true);
     }
 
     function klavesy(e) {
-        if (e.key === 'Escape') skonci();
-        else if (e.key === 'ArrowRight') bublina.querySelector('.prehliadka-dalej').click();
-        else if (e.key === 'ArrowLeft' && index > 0) ukaz(index - 1);
+        if (!vrstva) return;
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            skonci();
+        } else if (e.key === 'ArrowRight' && !kroky[index].tukni) {
+            dalej();
+        } else if (e.key === 'ArrowLeft') {
+            spat();
+        }
+    }
+
+    /** Používateľ ťukol na zvýraznené tlačidlo: naozaj ho stlačí, pri okne počká, kým sa otvorí. */
+    function tukol() {
+        const krok = kroky[index];
+        const ciel = aktivny;
+        if (krok.okno) {
+            clearTimeout(cakaNaOkno);
+            const otvorene = () => {
+                clearTimeout(cakaNaOkno);
+                document.removeEventListener('shown.bs.modal', otvorene);
+                setTimeout(() => ukaz(index + 1), 150);
+            };
+            document.addEventListener('shown.bs.modal', otvorene);
+            cakaNaOkno = setTimeout(() => { // okno sa neotvorilo (napr. bez internetu) — kroky v ňom preskočiť
+                document.removeEventListener('shown.bs.modal', otvorene);
+                let dalsi = index + 1;
+                while (kroky[dalsi] && kroky[dalsi].vOkne) dalsi++;
+                ukaz(dalsi);
+            }, 3000);
+        }
+        ciel.click();
+        if (!krok.okno) ukaz(index + 1);
+    }
+
+    function dalej() {
+        const krok = kroky[index];
+        if (krok.tukni) return;
+        if (index >= kroky.length - 1) {
+            skonci();
+            return;
+        }
+        if (krok.zavri) zavriOkno(() => ukaz(index + 1));
+        else ukaz(index + 1);
+    }
+
+    /** Späť: z okna aj do okna sa vracia na krok s ťuknutím (okno sa zavrie, ťukne sa znova). */
+    function spat() {
+        let ciel = index - 1;
+        while (ciel > 0 && kroky[ciel].vOkne && !otvoreneOkno()) ciel--;
+        if (kroky[index].vOkne && kroky[index - 1] && !kroky[index - 1].vOkne) {
+            zavriOkno(() => ukaz(index - 1));
+            return;
+        }
+        if (ciel !== index - 1 || (!kroky[ciel].vOkne && otvoreneOkno())) {
+            zavriOkno(() => ukaz(ciel));
+            return;
+        }
+        ukaz(ciel);
+    }
+
+    function zavriOkno(potom) {
+        const okno = otvoreneOkno();
+        if (!okno) {
+            potom();
+            return;
+        }
+        okno.addEventListener('hidden.bs.modal', () => setTimeout(potom, 100), { once: true });
+        bootstrap.Modal.getInstance(okno)?.hide();
     }
 
     /** Svetlo nad cieľom a bublina pod ním alebo nad ním (podľa toho, kde je viac miesta). */
@@ -5407,34 +5538,83 @@ const prehliadka = (function initPrehliadka() {
         const vyska = bublina.offsetHeight;
         const left = Math.max(12, Math.min(window.innerWidth - sirka - 12, r.left + r.width / 2 - sirka / 2));
         const dole = window.innerHeight - r.bottom;
-        const top = dole >= vyska + 24 || dole > r.top ? r.bottom + okraj + 12 : r.top - okraj - 12 - vyska;
+        let top = dole >= vyska + 24 || dole > r.top ? r.bottom + okraj + 12 : r.top - okraj - 12 - vyska;
+        // veľký cieľ (celé okno) — bublina dole na obrazovku cez neho
+        if (r.height > window.innerHeight * 0.55) top = window.innerHeight - vyska - 16;
         Object.assign(bublina.style, { width: sirka + 'px', left: left + 'px', top: Math.max(12, Math.min(window.innerHeight - vyska - 12, top)) + 'px' });
     }
 
+    /** Ukážka písania do poľa (hľadanie, nákup) — písmeno po písmene, potom sa pri odchode vymaže. */
+    function demo(krok) {
+        const pole = document.querySelector(krok.demo.pole);
+        if (!pole) return;
+        let i = 0;
+        pole.value = '';
+        const pis = () => {
+            if (!vrstva || kroky[index] !== krok) return;
+            pole.value = krok.demo.text.slice(0, ++i);
+            pole.dispatchEvent(new Event('input', { bubbles: true }));
+            poloz();
+            if (i < krok.demo.text.length) demoCasovac = setTimeout(pis, 180);
+        };
+        demoCasovac = setTimeout(pis, 900);
+    }
+    function zrusDemo() {
+        clearTimeout(demoCasovac);
+        kroky.forEach((k) => {
+            const pole = k.demo && document.querySelector(k.demo.pole);
+            if (pole && pole.value) {
+                pole.value = '';
+                pole.dispatchEvent(new Event('input', { bubbles: true }));
+                pole.blur();
+            }
+        });
+    }
+
     function ukaz(novy) {
+        clearTimeout(cakaNaOkno);
+        zrusDemo();
         index = Math.max(0, Math.min(kroky.length - 1, novy));
         const krok = kroky[index];
-        aktivny = cielKroku(krok);
-        if (aktivny && !aktivny.closest('.spodna-lista, .horna-lista, .app-bocna')) {
-            aktivny.scrollIntoView({ block: 'center', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
+        // krok mimo okna, ale okno je otvorené (Späť, preskočené) → najprv zavrieť
+        if (!krok.vOkne && otvoreneOkno()) {
+            zavriOkno(() => ukaz(index));
+            return;
+        }
+        aktivny = krok.ciel ? cielKroku(krok) : null;
+        if (aktivny && !aktivny.closest('.spodna-lista, .horna-lista, .app-bocna, .modal')) {
+            aktivny.scrollIntoView({ block: 'center' });
+        } else if (aktivny && aktivny.closest('.modal-body') && aktivny !== aktivny.closest('.modal-body')) {
+            aktivny.scrollIntoView({ block: 'nearest' });
         }
         const text = krok.text();
+        const pocet = kroky.filter((k) => !k.uvod && !k.koniec).length;
+        const poradie = kroky.slice(0, index + 1).filter((k) => !k.uvod && !k.koniec).length;
         bublina.querySelector('.prehliadka-text').textContent = text;
-        bublina.querySelector('.prehliadka-krok').textContent = krok.uvod ? '' : index + ' / ' + (kroky.length - 2 > 0 ? kroky.length - 2 : 1);
-        bublina.querySelector('.prehliadka-krok').hidden = krok.uvod || krok.koniec;
-        bublina.querySelector('.prehliadka-dalej').textContent = krok.uvod ? 'Začať' : krok.koniec ? 'Hotovo' : 'Ďalej';
-        bublina.querySelector('.prehliadka-spat').hidden = krok.uvod || index === 1;
-        bublina.querySelector('.prehliadka-preskocit').textContent = krok.uvod ? 'Teraz nie' : 'Preskočiť';
-        bublina.querySelector('.prehliadka-preskocit').hidden = !!krok.koniec;
+        bublina.querySelector('.prehliadka-krok').textContent = poradie + ' / ' + pocet;
+        bublina.querySelector('.prehliadka-krok').hidden = !!(krok.uvod || krok.koniec);
+        bublina.querySelector('.prehliadka-zopakuj').hidden = !!krok.nehovor;
+        bublina.querySelector('.prehliadka-tukni').hidden = !krok.tukni;
+        const dalejBtn = bublina.querySelector('.prehliadka-dalej');
+        dalejBtn.hidden = !!krok.tukni;
+        dalejBtn.textContent = krok.uvod ? 'Začať' : krok.koniec ? 'Hotovo' : 'Ďalej';
+        bublina.querySelector('.prehliadka-spat').hidden = !!krok.uvod || index <= 1;
+        const preskocit = bublina.querySelector('.prehliadka-preskocit');
+        preskocit.textContent = krok.uvod ? 'Teraz nie' : 'Ukončiť';
+        preskocit.hidden = !!krok.koniec;
+        svetlo.classList.toggle('je-tukni', !!krok.tukni);
         requestAnimationFrame(() => {
             poloz();
-            bublina.querySelector('.prehliadka-dalej').focus({ preventScroll: true });
+            if (!krok.tukni) dalejBtn.focus({ preventScroll: true });
         });
         stichni();
-        povedz(text);
+        if (!krok.nehovor) povedz(text);
+        if (krok.demo) demo(krok);
     }
 
     function skonci() {
+        clearTimeout(cakaNaOkno);
+        zrusDemo();
         stichni();
         if (vrstva) {
             vrstva.remove();
@@ -5443,7 +5623,9 @@ const prehliadka = (function initPrehliadka() {
         document.body.classList.remove('prehliadka-bezi');
         window.removeEventListener('resize', poloz);
         window.removeEventListener('scroll', poloz, true);
-        document.removeEventListener('keydown', klavesy);
+        document.removeEventListener('keydown', klavesy, true);
+        const okno = otvoreneOkno();
+        if (okno) bootstrap.Modal.getInstance(okno)?.hide();
         // zapamätať v účte (aj na inom telefóne sa už sám neukáže) aj v zariadení (offline kópia stránky)
         try { localStorage.setItem('prehliadkaHotova', String(nastavenia.pouzivatel || 1)); } catch (err) { /* súkromný režim */ }
         if (nastavenia.ukazat) {
@@ -5458,28 +5640,36 @@ const prehliadka = (function initPrehliadka() {
     function spusti() {
         if (vrstva) return;
         // Prehliadka je na stránke receptov — zavrieť otvorené okno a prepnúť na Recepty
-        const otvorene = document.querySelector('.modal.show');
+        const otvorene = otvoreneOkno();
         if (otvorene) {
             otvorene.addEventListener('hidden.bs.modal', () => setTimeout(spusti, 150), { once: true });
             bootstrap.Modal.getInstance(otvorene)?.hide();
             return;
         }
-        if (objednavky && objednavky.aktualna && objednavky.aktualna() !== 'recepty') {
-            objednavky.prejdi('recepty');
+        if (objednavky && objednavky.aktualna && objednavky.aktualna() !== 'recepty') objednavky.prejdi('recepty');
+        const hladanie = document.getElementById('recipeSearch');
+        if (hladanie && hladanie.value) {
+            hladanie.value = '';
+            hladanie.dispatchEvent(new Event('input', { bubbles: true }));
         }
         window.scrollTo(0, 0);
-        kroky = KROKY.filter((k) => (!k.ai || nastavenia.ai) && (!k.ciel || cielKroku(k)));
+        kroky = vyberKroky();
         hlasZapnuty = false;
         vytvor();
         ukaz(0);
     }
 
-    // Pozdrav Varečky a vety sprievodcu (ak sa ešte ukáže) vopred AI hlasom, kým ich niekto počuje
+    /** Vety, ktoré sprievodca povie (na prípravu AI hlasu vopred). */
+    function vety() {
+        return KROKY.filter((k) => !k.nehovor && (!k.ai || nastavenia.ai) && (!k.ciel || selektor(k) !== null)).map((k) => k.text());
+    }
+
+    // Pozdrav Varečky a vety sprievodcu (ak sa ešte ukáže) vopred AI hlasom, aby hrali hneď
     if (asistent) {
         window.addEventListener('load', () => setTimeout(() => {
             if (navigator.onLine === false || (typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny())) return;
             const texty = [document.getElementById('asistentPozdrav')?.textContent || ''];
-            if (nastavenia.ukazat) KROKY.filter((k) => !k.uvod && (!k.ai || nastavenia.ai)).forEach((k) => texty.push(k.text()));
+            if (nastavenia.ukazat) texty.push(...vety());
             asistent.pripravHlas(texty.filter(Boolean));
         }, 1500));
     }
@@ -5490,11 +5680,11 @@ const prehliadka = (function initPrehliadka() {
     if (nastavenia.ukazat && !hotovo && !Number(window.APP_OPEN_RECIPE) && !Number(window.APP_OPEN_TIP)
             && !Number(window.APP_OPEN_OBJEDNAVKA) && !new URLSearchParams(location.search).has('otvor')) {
         window.addEventListener('load', () => setTimeout(() => {
-            if (!document.querySelector('.modal.show') && !(typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny())) spusti();
+            if (!otvoreneOkno() && !(typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny())) spusti();
         }, 900));
     }
 
-    return { spusti };
+    return { spusti, bezi: () => !!vrstva };
 })();
 
 /** Viac → Prehliadka appky, bočná ponuka (PC). */
