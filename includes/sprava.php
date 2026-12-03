@@ -4,7 +4,7 @@
  *
  * Správa vyzerá rovnako ako zvyšok appky:
  *  - PC a tablet (od 768 px): bočná ponuka ako na stránke receptov, pod položkou
- *    Správa sú jej časti (Používatelia, Kategórie, Suroviny, Prevod surovín),
+ *    Správa sú jej časti (Používatelia, Kategórie, Suroviny, Kuchárky, Zmeny, Prevod surovín),
  *    vpravo veľký nadpis a obsah.
  *  - Telefón: veľký nadpis, štyri tlačidlá s časťami Správy a spodná lišta
  *    (Recepty, Pridať, Nákup, Viac). Lišta vedie späť do appky, kde sa cez
@@ -28,6 +28,7 @@ const SPRAVA_CASTI = [
     'kategorie'    => ['kategorie.php', 'bi-tags', 'Kategórie receptov', 'Kategórie'],
     'suroviny'     => ['suroviny.php', 'bi-basket', 'Suroviny', 'Suroviny'],
     'kucharky'     => ['kucharky.php', 'bi-book', 'Kuchárky v PDF', 'Kuchárky'],
+    'zmeny'        => ['zmeny.php', 'bi-clock-history', 'Zmeny vo verziách', 'Zmeny'],
     'prevod'       => ['prevod-surovin.php', 'bi-arrow-left-right', 'Prevod surovín', 'Prevod'],
 ];
 

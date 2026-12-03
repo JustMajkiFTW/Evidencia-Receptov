@@ -1138,6 +1138,17 @@ if ($mcpVDatabaze) {
 }
 
 /* ---------------------------------------------------------------------- */
+/* 5d2. Zmeny (verzia 3.7.1) — prehľad vydaní v Správe, len pre admina.     */
+/* ---------------------------------------------------------------------- */
+echo "\nZmeny\n";
+$o = $p->get('admin/zmeny.php');
+over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Prehľad všetkých vydaní'), 'Stránka Zmeny sa otvorí', $o->popis());
+over(str_contains($o->telo, 'href="index.php"') && str_contains($o->telo, '../theme.js'), 'Zmeny majú cestu späť do Správy a spoločný motív');
+over(str_contains($p->get('admin/index.php')->telo, 'href="zmeny.php"'), 'Zo Správy vedie odkaz na Zmeny');
+$o = (new Prehliadac($adresa))->get('admin/zmeny.php');
+over(in_array($o->kod, [301, 302, 303], true), 'Zmeny bez prihlásenia presmerujú na prihlásenie', $o->popis());
+
+/* ---------------------------------------------------------------------- */
 /* 5e. Kuchárky v PDF (verzia 2.8, tabuľky z migracia-2.8.sql) — nahratie   */
 /*     v Správe, spracovanie, hľadanie v Správe aj cez MCP, zmazanie.       */
 /* ---------------------------------------------------------------------- */
