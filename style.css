@@ -3659,3 +3659,55 @@ body.prehliadka-bezi { overflow: hidden; }
 .prehliadka-tukni .bi { font-size: 1.3rem; animation: prehliadka-prst 1.2s ease-in-out infinite; }
 @keyframes prehliadka-prst { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .prehliadka-svetlo.je-tukni, .prehliadka-tukni .bi, .prehliadka-svetlo.je-upozornenie { animation: none; } }
+
+/* Sprievodca — vylepšenia (3.7): postup, ruka, „hovorí", automatické pokračovanie, záver */
+.prehliadka-bublina { overflow: hidden; transition: top .3s ease, left .3s ease, opacity .18s ease, transform .18s ease; }
+.prehliadka-bublina.je-zmena { opacity: 0; transform: translateY(6px); }
+.prehliadka-bublina.v-strede.je-zmena { transform: translate(-50%, calc(-50% + 6px)); }
+.prehliadka-postup { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--app-jemna, rgba(0,0,0,.06)); }
+.prehliadka-postup span { display: block; height: 100%; width: 0; background: var(--app-accent); transition: width .4s ease; }
+.prehliadka-kto { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.prehliadka-kto .prehliadka-krok { font-size: .8rem; }
+.prehliadka-hlava .prehliadka-pauza { margin-left: auto; }
+.prehliadka-pauza { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--app-jemna, rgba(0,0,0,.05));
+    color: var(--app-text); font-size: 1.3rem; flex-shrink: 0; }
+.prehliadka-zopakuj { margin-left: 0; }
+.prehliadka-pauza[hidden] + .prehliadka-zopakuj, .prehliadka-vlny + .prehliadka-pauza[hidden] { margin-left: auto; }
+/* Varečka hovorí: vlnky vedľa mena a pulzujúci avatar */
+.prehliadka-vlny { display: none; align-items: center; gap: 3px; height: 18px; margin-left: .25rem; }
+.prehliadka-vlny i { width: 3px; height: 6px; border-radius: 2px; background: var(--app-accent); animation: prehliadka-vlna .9s ease-in-out infinite; }
+.prehliadka-vlny i:nth-child(2) { animation-delay: .15s; }
+.prehliadka-vlny i:nth-child(3) { animation-delay: .3s; }
+.prehliadka-vlny i:nth-child(4) { animation-delay: .45s; }
+.prehliadka-bublina.hovori .prehliadka-vlny { display: inline-flex; }
+.prehliadka-bublina.hovori .prehliadka-avatar { box-shadow: 0 0 0 0 var(--app-accent); animation: prehliadka-avatar 1.4s ease-out infinite; }
+@keyframes prehliadka-vlna { 0%, 100% { height: 5px; } 50% { height: 18px; } }
+@keyframes prehliadka-avatar { 0% { box-shadow: 0 0 0 0 rgba(185, 56, 21, .45); } 100% { box-shadow: 0 0 0 12px rgba(185, 56, 21, 0); } }
+/* Pauza: tlačidlo zvýraznené */
+.prehliadka-bublina.je-pauza .prehliadka-pauza { background: var(--app-accent); color: #fff; }
+/* Ďalší krok sa chystá sám — tlačidlo Ďalej sa „napĺňa" */
+.prehliadka-dalej { position: relative; overflow: hidden; }
+.prehliadka-bublina.ide-dalej .prehliadka-dalej::after {
+    content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: rgba(255, 255, 255, .75);
+    transform-origin: left; animation: prehliadka-odpocet 1.3s linear forwards;
+}
+@keyframes prehliadka-odpocet { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.prehliadka-spat { min-width: 50px; }
+/* Ruka ukazuje na tlačidlo, na ktoré treba ťuknúť */
+.prehliadka-ruka { position: fixed; z-index: 1; pointer-events: none; font-size: 2.6rem; color: #fff; opacity: 0;
+    transform: translate(-30%, 10%); filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); transition: opacity .2s ease; }
+.prehliadka-ruka.je-videt { opacity: 1; animation: prehliadka-tuk 1.4s ease-in-out infinite; }
+@keyframes prehliadka-tuk {
+    0%, 100% { transform: translate(-30%, 30%) scale(1); }
+    45% { transform: translate(-30%, 5%) scale(.9); }
+    55% { transform: translate(-30%, 5%) scale(.9); }
+}
+/* Záver: odznak s fajkou */
+.prehliadka-hotovo { display: none; justify-content: center; font-size: 3.2rem; color: #1F6F43; margin: .25rem 0 .25rem; }
+.prehliadka-bublina.je-koniec .prehliadka-hotovo { display: flex; animation: prehliadka-pop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes prehliadka-pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.prehliadka-bublina.je-koniec .prehliadka-text { text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+    .prehliadka-ruka.je-videt, .prehliadka-vlny i, .prehliadka-bublina.hovori .prehliadka-avatar,
+    .prehliadka-bublina.je-koniec .prehliadka-hotovo { animation: none; }
+}
