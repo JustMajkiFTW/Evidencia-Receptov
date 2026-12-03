@@ -3946,10 +3946,11 @@ const asistent = (function initAsistent() {
             : 'Ťukni na mikrofón a hovor.',
         pocuva: () => 'Počúvam… ťukni znova, keď skončíš.',
         premysla: () => 'Chvíľku, premýšľam…',
-        hovori: () => 'Hovorím… ťukni, ak mám prestať.',
+        hovori: () => 'Hovorím… ťukni na mikrofón, ak chceš hovoriť ty.',
     };
-    const IKONA = { caka: 'bi-mic-fill', pocuva: 'bi-stop-fill', premysla: 'bi-hourglass-split', hovori: 'bi-volume-mute-fill' };
-    const POPIS_TLACIDLA = { caka: 'Hovoriť', pocuva: 'Skončiť a poslať', premysla: 'Asistent premýšľa', hovori: 'Prestať čítať' };
+    // 3.7: aj keď Varečka hovorí, je na tlačidle mikrofón — ťuknutie ju preruší a hneď počúva (predtým reproduktor)
+    const IKONA = { caka: 'bi-mic-fill', pocuva: 'bi-stop-fill', premysla: 'bi-hourglass-split', hovori: 'bi-mic-fill' };
+    const POPIS_TLACIDLA = { caka: 'Hovoriť', pocuva: 'Skončiť a poslať', premysla: 'Asistent premýšľa', hovori: 'Prerušiť a hovoriť' };
 
     let casovac = null; // počas premýšľania ukazuje ubehnuté sekundy, nech je vidno, že sa niečo deje
     function nastavStav(novy, sprava) {
@@ -4573,7 +4574,8 @@ const asistent = (function initAsistent() {
             if (nahravanie) nahravanie.stop(); // dokončí sa v onstop a pošle
             else rozpoznavanie?.stop(); // dokončí sa v onend a pošle
         } else if (stav === 'hovori') {
-            prestanHovorit();
+            prestanHovorit(); // a hneď počúvať (pocuvaj počká, kým reč naozaj stíchne)
+            pocuvaj();
         } else if (stav === 'caka') {
             pocuvaj();
         }
