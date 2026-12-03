@@ -1,0 +1,74 @@
+[
+ {
+  "tag_name": "V3.7.0",
+  "name": "V3.7.0 – Nový vzhľad, Varečka a sprievodca appkou",
+  "body": "## Čo je nové vo verzii 3.7\r\n\r\n### 🎨 Nový vzhľad „Kuchynská tabuľa\"\r\n- Svetlé ovsené pozadie, biele karty a paprikové tlačidlá, tmavý motív v tmavom orechu.\r\n- Čitateľnejšie písmo (Atkinson Hyperlegible), väčšie zaoblenia a výrazné okraje.\r\n- Nová ikona appky (doska, kuchárka, varecha a bylinka).\r\n- **Telefón:** horná lišta (logo, meno, motív, Pridať) a spodná lišta **Recepty · Nákup · AI · Viac**, rovnaká aj v Správe.\r\n- Letáky a Objednané jedlo sú na úvode ako dlaždice a v ponuke Viac.\r\n\r\n### 🍽️ Tip na obed\r\n- Pri každom otvorení appky je iný tip.\r\n- Vyberá z receptov v appke (len **Hlavné jedlá** a **Nízkokalorické/FIT**) aj **z rodinných kuchárok**: AI nájde recepty, na ktoré sú suroviny práve v akcii, aj s knihou a stranou.\r\n- Tlačidlá **Ukázať recept** (opýta sa asistentky) a **Do nákupu**.\r\n\r\n### 👩‍🍳 AI asistentka Varečka\r\n- Asistentka má meno Varečka a pozdraví ťa: „Ahoj Marián, tu Varečka. Čo ideme dnes robiť?\"\r\n- Rozumie aj osloveniu Vareška, Varecha, Varička…\r\n- Každú odpoveď povie nahlas (prepínač „Čítať nahlas\" je preč), 🔊 pri odpovedi ju zopakuje.\r\n- Na veľkom tlačidle je aj počas reči mikrofón: ťuknutím Varečku prerušíš a hneď počúva.\r\n\r\n### 🔊 AI hlas\r\n- **Google Cloud Text-to-Speech** (Chirp 3 HD): odpovie za zlomok sekundy a má 1 milión znakov mesačne zadarmo.\r\n- V Správe si admin vypočuje a vyberie jeden z 8 ženských hlasov.\r\n- Pozdrav a vety sprievodcu sa vyrobia vopred a natrvalo, takže hrajú hneď a nemíňajú limit.\r\n- Pri výpadku ich nečíta robotický hlas telefónu.\r\n- Gemini TTS pri minútovom limite počká a skúsi znova, nevypne sa na celý deň.\r\n- iPhone: hlas sa spustí spoľahlivo a nepreruší sa.\r\n\r\n### 🧭 Sprievodca appkou (nové)\r\n- Pri prvom otvorení prejde appkou ako tutoriál v hre: zvýrazní miesto na obrazovke, Varečka hovorí a kroky bez ťukania idú samy.\r\n- Na recept, Pridať, Nákup, AI a Viac ťukneš sám (ukáže to ruka) a otvorí sa naozajstné okno.\r\n- Ukáže celý recept: fotky, čas a porcie, hodnotenie, suroviny s prepočtom, výživové hodnoty (kcal), postup, Do nákupu a Uvarené.\r\n- V nákupe naozaj pridá „2 l mlieko\" a odškrtne ho. Je to len ukážka na obrazovke, ostatní ju neuvidia.\r\n- Na iPhone začne hovoriť až po ťuknutí na ▶ Pustiť.\r\n- Každému sa ukáže raz, znova ho spustíš cez **Viac → Prehliadka appky**.\r\n\r\n### 🛒 Nákupný zoznam\r\n- Množstvo sa dá napísať rovno s položkou: „2 l mlieko\", „pol kila masla\", „20 dkg šunky\".\r\n- Pri položke sa dá upraviť množstvo (veľké − / + a jednotka).\r\n\r\n### 📰 Letáky a recepty\r\n- Stránka Letáky má biele karty obchodov s tlačidlami Leták a Akcie, nahratie letáka je zbalené.\r\n- V náhľade receptu je namiesto dlhého zoznamu akcií štítok pri surovine („Lidl 0,89 € +1\").\r\n\r\n### Ostatné\r\n- **Pripojiť ku Claude** vidí len admin.\r\n- Nástroj `hladaj_v_kucharkach` vie vrátiť presnú stranu (kniha a strana).\r\n\r\n### ⚙️ Pri aktualizácii\r\n- Importuj `sql/migracia-3.7.sql` (stĺpec `users.prehliadka_at`). Bez nej appka beží, len sa sprievodca sám neukáže.\r\n- Odporúčané: do `includes/.env` doplň `HLAS_GOOGLE_API_KEY` (Cloud Text-to-Speech API, kľúč obmedzený len na toto API). Bez neho ostáva Gemini TTS.",
+  "published_at": "2026-12-03T18:51:30Z",
+  "prerelease": false,
+  "html_url": "https://github.com/JustMajkiFTW/Evidencia-Receptov/releases/tag/V3.7.0",
+  "draft": false
+ },
+ {
+  "tag_name": "V3.6.1",
+  "name": "3.6.1 – oprava AI asistenta pri akciách a tipoch",
+  "body": "## Opravy\r\n\r\n### 🎙️ AI asistent\r\n- **Tipy a akcie sa ukážu na obrazovke.** Na „čo uvariť z akcií\" alebo „aký je tip týždňa\" asistent povedal „tipy máš na obrazovke\", ale nič sa nezobrazilo. Teraz vypíše recepty, strany z kuchárok a tip týždňa so surovinami a cenami. Keď to AI aj tak vynechá, appka ukáže, čo našla sama.\r\n- **Otázky bez upresnenia už nepadajú.** Napr. „čo uvariť z akcií\" alebo „čo mám v nákupe\" skončili hláškou „Asistent teraz neodpovedá\" (Gemini vrátil chybu 400). Opravené aj pre Claude.\r\n\r\nDatabáza sa nemení, migrácia netreba.",
+  "published_at": "2026-11-29T14:09:12Z",
+  "prerelease": false,
+  "html_url": "https://github.com/JustMajkiFTW/Evidencia-Receptov/releases/tag/V3.6.1",
+  "draft": false
+ },
+ {
+  "tag_name": "V3.6.0",
+  "name": "3.6 – Letáky, AI hlas a úprava receptov cez asistenta",
+  "body": "## Novinky\r\n\r\n### 🗞️ Letáky (Kaufland, Tesco, Lidl, Billa)\r\n- Nová stránka **Letáky** (na PC v bočnej ponuke, na telefóne Viac → Letáky).\r\n- Ťuknutie na obchod otvorí aktuálny leták v PDF v samostatnom okne.\r\n- Keď vyjde nový leták, príde upozornenie.\r\n- AI prečíta z letákov potraviny v akcii:\r\n  - v nákupe pri položke vidno napr. „v akcii v Lidli 1,49 €\",\r\n  - v recepte je sekcia Suroviny v akcii.\r\n- **Recepty, na ktoré je teraz akcia** (aspoň 3 suroviny v jednom obchode) s tlačidlom Do nákupu.\r\n- **Tip na tento týždeň**: recept z appky alebo z našich kuchárok, na ktorý sú suroviny v akcii. Ťuknutie na upozornenie pridá tie suroviny do nákupu.\r\n- AI asistent vie odpovedať na „čo je v akcii\" a „čo uvariť z akcií\".\r\n\r\n### 🔊 AI hlas (3.5)\r\n- Asistent číta odpovede AI hlasom, aj keď je iPhone v tichom režime.\r\n- Dá sa prepnúť na hlas telefónu. Keď AI hlas nejde, prečíta to telefón.\r\n\r\n### ✏️ Úprava receptu cez asistenta a upozornenie na varenie (3.4)\r\n- Recept sa dá upraviť cez AI asistenta (suroviny, postup, porcie). Asistent najprv ukáže zmeny a uloží ich až po súhlase.\r\n- Keď niekto uvarí recept, ostatným príde upozornenie, napr. „Mama uvaril(a) „Guláš\" — naposledy pred 2 týždňami\".\r\n\r\n## Po nasadení\r\nNaimportuj `sql/migracia-3.6.sql` cez phpMyAdmin. Bez nej appka beží, len bez Letákov.",
+  "published_at": "2026-11-29T12:58:35Z",
+  "prerelease": false,
+  "html_url": "https://github.com/JustMajkiFTW/Evidencia-Receptov/releases/tag/V3.6.0",
+  "draft": false
+ },
+ {
+  "tag_name": "V2.7.0",
+  "name": "V2.7.0",
+  "body": "Hlasový asistent priamo v appke: mikrofón vo vyhľadávaní receptov (na PC aj v bočnej ponuke, na telefóne aj vo Viac). Povieš, čo potrebuješ – napr. „čo treba kúpiť?\", „kedy sme naposledy robili guláš?\", „navrhni recept na bábovku a ulož ho\" – a odpoveď prečíta telefón slovenským hlasom (na iPhone najlepšie Laura vylepšená). Asistent vie hľadať recepty, uložiť nový recept, zapísať varenie a pridať suroviny do nákupu, všetko pod menom prihláseného. Kde rozpoznanie reči nejde, dá sa nadiktovať z klávesnice. Používa ten istý kľúč k AI ako recept z fotky, denný limit AI_ASISTENT_DENNY_LIMIT (predvolene 100).\r\n\r\nPripojenie k Claude (2.6): v Nastaveniach / Viac → Pripojiť k Claude si každý vytvorí vlastnú adresu a vloží ju do Claude ako vlastný konektor. Claude potom vie v appke hľadať a ukladať recepty, zapisovať varenie a pracovať s nákupom.\r\n\r\nOprava (2.5.1): „Naposledy varené\" sa pri novom recepte na iPhone neukladalo – pribudli tlačidlá Dnes, Včera, Vymazať a text, čo sa uloží. Šípka hore (2.5.2).\r\n\r\nMigrácia migracia-2.6.sql (len pre Pripojenie k Claude, hlasový asistent databázu nepotrebuje).",
+  "published_at": "2026-11-15T12:29:00Z",
+  "prerelease": false,
+  "html_url": "https://github.com/JustMajkiFTW/Evidencia-Receptov/releases/tag/V2.7.0",
+  "draft": false
+ },
+ {
+  "tag_name": "V1.1.0",
+  "name": "v1.1 — galéria fotiek a okno Uvarené",
+  "body": "## Novinky\r\n\r\n- **Galéria fotiek receptu.** Ku každému vareniu sa dá pridať nová fotka a staršie ostávajú, každá s dátumom varenia a menom toho, kto ju pridal. Na karte receptu je najnovšia fotka a počet fotiek, v náhľade receptu sa medzi nimi listuje šípkami, posúvaním prstom alebo klikom na miniatúru.\r\n- **Okno Uvarené.** Tlačidlo Uvarené otvorí okno s dňom varenia (predvolene dnes, dá sa zvoliť aj skorší deň) a nepovinnou fotkou. Spätne zapísané staršie varenie neposunie „naposledy varené\" dozadu.\r\n- **Fotky vo formulári receptu.** Doterajšie fotky ako miniatúry, nová fotka sa pridá k ostatným s vlastným dátumom. Jednotlivé fotky môže mazať len administrátor.\r\n- **História receptu** zaznamenáva pridanie aj zmazanie fotky.\r\n\r\n## Opravy\r\n\r\n- Text poznámok v histórii receptu sa vkladal do stránky bez escapovania.\r\n- Záznamy v histórii z tej istej sekundy sa zobrazujú v správnom poradí.\r\n\r\n## Aktualizácia z verzie 1.0\r\n\r\n1. Zálohuj databázu a priečinok `uploads/recipes/`.\r\n2. Nahraj nové súbory cez staré. `includes/.env`, `vendor/` a `uploads/recipes/` nechaj tak.\r\n3. V phpMyAdmin naimportuj `sql/migracia-1.1.sql`.\r\n\r\nMigrácia vytvorí tabuľku `recipe_photos` a doterajšiu fotku každého receptu prenesie ako prvú fotku galérie. Dátum fotky zistí z názvu súboru a autora z histórie receptu. Dá sa spustiť aj opakovane. Kým migrácia nie je naimportovaná, appka beží ďalej po starom.\r\n\r\nNová inštalácia: postup je v [[README](https://claude.ai/chat/README.md#%C4%8Das%C5%A5-a-in%C5%A1tal%C3%A1cia)](README.md#časť-a-inštalácia), `sql/instalacia.sql` už obsahuje všetko.",
+  "published_at": "2026-10-18T17:31:27Z",
+  "prerelease": false,
+  "html_url": "https://github.com/JustMajkiFTW/Evidencia-Receptov/releases/tag/V1.1.0",
+  "draft": false
+ },
+ {
+  "tag_name": "v1.0.0",
+  "name": "Prvá verzia",
+  "body": "Apka vie to čo je v README.me",
+  "published_at": "2026-10-03T19:18:43Z",
+  "prerelease": false,
+  "html_url": "https://github.com/JustMajkiFTW/Evidencia-Receptov/releases/tag/v1.0.0",
+  "draft": false
+ },
+ {
+  "tag_name": "V0.9.0",
+  "name": "Skúška <b>escapovania</b>",
+  "body": "- Text <script>alert(1)</script> a **tučné** s `kod<i>`\n- [odkaz mimo GitHub](https://example.com/zle)",
+  "published_at": "2026-09-01T10:00:00Z",
+  "prerelease": true,
+  "html_url": "javascript:alert(1)",
+  "draft": false
+ },
+ {
+  "tag_name": "V9.9.9",
+  "name": "Koncept",
+  "body": "nemá sa ukázať",
+  "published_at": "",
+  "prerelease": false,
+  "html_url": "",
+  "draft": true
+ }
+]

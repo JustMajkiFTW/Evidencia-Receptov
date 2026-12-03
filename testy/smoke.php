@@ -1144,6 +1144,15 @@ echo "\nZmeny\n";
 $o = $p->get('admin/zmeny.php');
 over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Prehľad všetkých vydaní'), 'Stránka Zmeny sa otvorí', $o->popis());
 over(str_contains($o->telo, 'href="index.php"') && str_contains($o->telo, '../theme.js'), 'Zmeny majú cestu späť do Správy a spoločný motív');
+// Vydania sú z testy/zmeny-vydania.json (ZMENY_ZDROJ), nie z GitHubu.
+// Text na hľadanie (data-search) obsahuje celý release, preto ho pri kontrole zobrazenia vynecháme.
+$zmenyBezHladania = (string) preg_replace('~ data-search="[^"]*"~', '', $o->telo);
+over(str_contains($o->telo, 'Generácia 3.x') && str_contains($o->telo, 'Generácia 1.x') && str_contains($o->telo, 'data-tab="v3"'), 'Zmeny delia vydania podľa generácií');
+over(str_contains($o->telo, '>V3.7.0<') && str_contains($o->telo, 'Najnovšie') && str_contains($o->telo, 'Technické poznámky'), 'Najnovšie vydanie je zvýraznené aj s technickými poznámkami');
+over(str_contains($o->telo, 'sql/migracia-3.6.sql') && str_contains($o->telo, 'Migrácia SQL') && str_contains($o->telo, 'Bez migrácie'), 'Zmeny ukazujú migrácie zo zápisu releasu');
+over(!str_contains($zmenyBezHladania, '**') && !str_contains($zmenyBezHladania, 'migrácia netreba') && str_contains($o->telo, 'v recepte je sekcia Suroviny v akcii'), 'Markdown releasu je prevedený (tučné, podbody, bez viet o databáze)');
+over(!str_contains($o->telo, '<script>alert') && str_contains($zmenyBezHladania, '&lt;script&gt;') && !str_contains($o->telo, 'javascript:alert')
+    && !str_contains($zmenyBezHladania, 'example.com/zle') && !str_contains($o->telo, 'V9.9.9'), 'Text releasu je escapovaný, cudzie odkazy a koncepty sa nezobrazia');
 over(str_contains($p->get('admin/index.php')->telo, 'href="zmeny.php"'), 'Zo Správy vedie odkaz na Zmeny');
 $o = (new Prehliadac($adresa))->get('admin/zmeny.php');
 over(in_array($o->kod, [301, 302, 303], true), 'Zmeny bez prihlásenia presmerujú na prihlásenie', $o->popis());
