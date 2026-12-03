@@ -3128,21 +3128,33 @@ a.sprava-filter.is-active:hover { color: var(--app-on-accent); }
 .letaky-dlazdice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 @media (min-width: 768px) { .letaky-dlazdice { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .letak-obal { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
-.letak-dlazdica {
-    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: .15rem;
-    min-height: 112px; padding: .9rem .9rem .8rem; border: 0; border-radius: var(--app-radius); text-align: left;
-    background: var(--obchod-farba); color: var(--obchod-text); box-shadow: 0 2px 8px rgba(0,0,0,.12);
-    transition: transform var(--app-transition);
+/* Karta obchodu (3.7): biela karta v štýle appky, farba obchodu len v pásiku a v písmene */
+.letak-karta {
+    position: relative; gap: .5rem; padding: .875rem .875rem .875rem 1.125rem; overflow: hidden;
+    border: var(--app-okraj, 2px) solid var(--app-border); border-radius: 20px; background: var(--app-surface);
 }
-.letak-dlazdica:active { transform: scale(.97); }
-.letak-obchod { font-size: 1.35rem; font-weight: 800; line-height: 1.1; }
-.letak-platnost { font-size: 1rem; font-weight: 600; }
-.letak-pocet { font-size: .9rem; opacity: .9; }
-.letak-ikona { position: absolute; right: .7rem; bottom: .6rem; font-size: 1.1rem; opacity: .8; }
+.letak-karta::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--obchod-farba); }
+.letak-hlava { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.letak-logo {
+    flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    background: var(--obchod-farba); color: var(--obchod-text); font-size: 1.3rem; font-weight: 800;
+}
+.letak-mena { display: flex; flex-direction: column; min-width: 0; }
+.letak-obchod { font-size: 1.15rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.letak-platnost { font-size: .9rem; color: var(--app-muted-text, var(--app-muted)); }
+.letak-pocet { font-size: .95rem; font-weight: 600; }
+.letak-tlacidla { display: flex; flex-direction: column; gap: .4rem; margin-top: auto; }
+.letak-tlacidla .btn { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: .4rem; font-weight: 700; border-radius: 14px; }
+.letak-otvorit { background: var(--app-accent); border-color: var(--app-accent); color: #fff; }
+.letak-otvorit:hover, .letak-otvorit:focus-visible { background: var(--app-accent); color: #fff; filter: brightness(1.08); }
+.letak-akcie-tlacidlo { border: var(--app-okraj, 2px) solid var(--app-border); background: var(--app-surface); color: inherit; }
 .letak-novy {
-    position: absolute; top: -.45rem; right: -.35rem; padding: .15rem .5rem; border-radius: 999px;
+    margin-left: auto; align-self: flex-start; padding: .15rem .5rem; border-radius: 999px;
     background: #dc3545; color: #fff; font-size: .75rem; font-weight: 800; letter-spacing: .03em;
 }
+.letaky-admin summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: .25rem; }
+.letaky-admin summary small { font-weight: 400; color: var(--app-muted-text, var(--app-muted)); }
+.letaky-admin[open] summary { margin-bottom: .25rem; }
 .letak-chyba { font-size: .85rem; color: var(--bs-danger-text-emphasis, #b02a37); overflow-wrap: anywhere; }
 .letak-znova { align-self: flex-start; min-height: 40px; }
 .letak-dalsi { border: 0; background: none; padding: .2rem .1rem; text-align: left; font-size: .95rem; color: var(--bs-link-color); }
@@ -3556,3 +3568,70 @@ html[data-offline] .offline-pasik, .upozornenia-pasik {
 .app-bocna-logo-ikona img, .horna-lista-logo img { width: 100%; height: 100%; display: block; }
 .app-bocna-logo-ikona, .horna-lista-logo { background: none !important; overflow: hidden; }
 .app-logo-ikona { display: inline-block; border-radius: 18px; }
+
+/* ── AI asistentka Varečka (3.7): meno v hlavičke, pozdrav menom ── */
+.asistent-podtitul { display: block; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--app-muted-text, var(--app-muted)); margin-top: .1rem; }
+#asistentTitle { line-height: 1.15; }
+.asistent-uvod { display: flex; flex-direction: column; gap: .75rem; }
+.asistent-pozdrav { font-size: 1.15rem; font-weight: 600; margin-bottom: .25rem; }
+
+/* ── Nákup: množstvo pri pridávaní a úprava v zozname (3.7) ── */
+.shopping-pridat-mnozstvo { display: flex; align-items: center; gap: .5rem; }
+.shopping-pridat-popis { font-size: .95rem; color: var(--app-muted-text, var(--app-muted)); flex-shrink: 0; }
+.shopping-pridat-mnozstvo .form-control { width: 80px; flex: 0 0 auto; text-align: center; }
+.shopping-pridat-mnozstvo .form-select { width: auto; flex: 0 0 auto; min-width: 96px; }
+.shopping-item { flex-wrap: wrap; }
+.shopping-item-uprav { flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px;
+    color: var(--app-muted-text, var(--app-muted)); background: transparent; }
+.shopping-item-uprav:hover, .shopping-item-uprav:focus-visible { background: var(--app-jemna, rgba(0,0,0,.05)); color: var(--app-accent); }
+.shopping-item-uprav.je-prazdne { opacity: .7; }
+.shopping-uprava { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .5rem 0 .25rem 2.25rem; }
+.shopping-uprava-krok { width: 52px; height: 52px; border-radius: 14px; font-size: 1.35rem; padding: 0;
+    border: var(--app-okraj, 2px) solid var(--app-border); background: var(--app-surface); }
+.shopping-uprava-cislo { width: 72px; height: 52px; text-align: center; font-size: 1.2rem; font-weight: 700; }
+.shopping-uprava-jednotka { width: auto; min-width: 92px; height: 52px; }
+.shopping-uprava-ulozit { height: 52px; font-weight: 700; padding: 0 1.1rem; }
+.shopping-uprava-zrusit { width: 52px; height: 52px; padding: 0; color: var(--app-muted-text, var(--app-muted)); }
+
+/* ── Náhľad receptu: štítok „v akcii" pri surovine (3.7) namiesto dlhého zoznamu akcií ── */
+li[data-surovina]::after { content: ""; display: block; clear: both; }
+.surovina-akcia-stitok {
+    float: right; display: inline-flex; align-items: center; gap: .3rem; margin: -.2rem 0 0 .5rem; min-height: 32px; padding: .15rem .65rem;
+    border: 0; border-radius: 999px; background: var(--app-akcia, #1F6F43); color: var(--app-on-akcia, #fff);
+    font-size: .85rem; font-weight: 700; white-space: nowrap;
+}
+.surovina-akcia-stitok .bi { font-size: .8rem; }
+.surovina-akcia-detail { clear: both; margin-top: .35rem; padding: .25rem .75rem; border-radius: 12px; background: var(--app-jemna, rgba(0,0,0,.04)); }
+.surovina-akcia-detail .letaky-akcia:first-child { border-top: 0; }
+
+/* ── Sprievodca appkou (3.7): stmavnutie, zvýraznené tlačidlo, bublina s Varečkou ── */
+.prehliadka { position: fixed; inset: 0; z-index: 2000; }
+.prehliadka-svetlo {
+    position: fixed; border-radius: 20px; pointer-events: none;
+    box-shadow: 0 0 0 4px var(--app-accent), 0 0 0 9999px rgba(20, 14, 10, .62);
+    transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease;
+}
+.prehliadka-svetlo.je-skryte { top: 50% !important; left: 50% !important; width: 0 !important; height: 0 !important;
+    box-shadow: 0 0 0 9999px rgba(20, 14, 10, .62); }
+.prehliadka-bublina {
+    position: fixed; padding: 1rem 1rem .9rem; border-radius: 22px; background: var(--app-surface); color: var(--app-text);
+    border: var(--app-okraj, 2px) solid var(--app-border); box-shadow: 0 12px 32px rgba(0, 0, 0, .28);
+    transition: top .25s ease, left .25s ease;
+}
+.prehliadka-bublina.v-strede { top: 50% !important; left: 50% !important; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 24px)) !important; }
+.prehliadka-hlava { display: flex; align-items: center; gap: .55rem; margin-bottom: .5rem; }
+.prehliadka-avatar { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--app-accent); color: #fff; font-size: 1.2rem; }
+.prehliadka-meno { font-size: 1.1rem; }
+.prehliadka-krok { font-size: .85rem; color: var(--app-muted-text, var(--app-muted)); }
+.prehliadka-zopakuj { margin-left: auto; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--app-jemna, rgba(0,0,0,.05));
+    color: var(--app-accent); font-size: 1.25rem; }
+.prehliadka-text { font-size: 1.12rem; line-height: 1.45; margin: 0 0 .9rem; }
+.prehliadka-tlacidla { display: flex; gap: .5rem; align-items: center; }
+.prehliadka-tlacidla .btn { min-height: 50px; font-weight: 700; border-radius: 14px; }
+.prehliadka-dalej { margin-left: auto; min-width: 112px; }
+.prehliadka-spat { border: var(--app-okraj, 2px) solid var(--app-border); }
+.prehliadka-preskocit { padding-left: .25rem; padding-right: .25rem; color: var(--app-muted-text, var(--app-muted)); text-decoration: underline; }
+body.prehliadka-bezi { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .prehliadka-svetlo, .prehliadka-bublina { transition: none; } }

@@ -11,6 +11,12 @@ require_once __DIR__ . '/webpush.php';
  * Očakáva, že premenná $pdo (PDO inštancia z config.php) je už definovaná.
  */
 
+// Meno AI asistentky (3.7) — v okne asistenta, v pozdrave, v sprievodcovi aj v pokynoch pre AI
+const ASISTENT_MENO = 'Varečka';
+// Ako ju ľudia môžu osloviť (aj keď to rozpoznávanie reči napíše inak)
+const ASISTENT_OSLOVENIA = ['Varečka', 'Vareška', 'Varecha', 'Varička', 'Varečko', 'Vareško', 'Varenka', 'Barečka'];
+
+
 require_once __DIR__ . '/auth.php';
 
 /* ======================================================================
@@ -316,6 +322,42 @@ const RECEPT_KATEGORIE_ZAKLAD = [
     ['Raňajky', 'Raňajky'],
 ];
 const KATEGORIA_MAX_DLZKA = 50; // ako stĺpec recipes.category
+
+/** Sprievodca appkou (3.7): je v tabuľke users stĺpec prehliadka_at (sql/migracia-3.7.sql)? */
+function prehliadka_available(PDO $pdo): bool
+{
+    static $available = null;
+    if ($available === null) {
+        try {
+            $pdo->query('SELECT prehliadka_at FROM users LIMIT 1');
+            $available = true;
+        } catch (Throwable $e) {
+            debug_log('PREHLIADKA: chýba stĺpec users.prehliadka_at, spusti sql/migracia-3.7.sql');
+            $available = false;
+        }
+    }
+    return $available;
+}
+
+/** Má sa používateľovi pri otvorení appky ukázať sprievodca? (ešte ho neprešiel ani nepreskočil) */
+function prehliadka_ukazat(PDO $pdo, ?int $userId): bool
+{
+    if ($userId === null || !prehliadka_available($pdo)) {
+        return false;
+    }
+    $stmt = $pdo->prepare('SELECT prehliadka_at FROM users WHERE id = ?');
+    $stmt->execute([$userId]);
+    $riadok = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $riadok !== false && $riadok['prehliadka_at'] === null;
+}
+
+/** Sprievodcu prešiel alebo preskočil — viac sa sám neukáže. */
+function prehliadka_hotova(PDO $pdo, int $userId): void
+{
+    if (prehliadka_available($pdo)) {
+        $pdo->prepare('UPDATE users SET prehliadka_at = NOW() WHERE id = ?')->execute([$userId]);
+    }
+}
 
 function recipe_categories_available(PDO $pdo): bool
 {
@@ -1282,6 +1324,72 @@ function shopping_base_unit(?float $mnozstvo, ?string $jednotka): array
         case 'l':  return [$mnozstvo * 1000, 'ml'];
         default:   return [$mnozstvo, $jednotka];
     }
+}
+
+/**
+ * Množstvo z textu položky (3.7): „2 l mlieko", „mlieko 2l", „500 g múky", „pol kila masla", „3 ks citróny".
+ * Návrat: ['nazov' => zvyšok textu, 'mnozstvo' => číslo alebo null, 'jednotka' => jednotka zo SUROVINA_JEDNOTKY alebo null].
+ * Bez čísla sa text nemení.
+ */
+function shopping_rozpoznaj_mnozstvo(string $text): array
+{
+    $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+    $nic = ['nazov' => $text, 'mnozstvo' => null, 'jednotka' => null];
+    $slova = ['pol' => 0.5, 'jeden' => 1, 'jedna' => 1, 'jedno' => 1, 'dva' => 2, 'dve' => 2, 'tri' => 3, 'štyri' => 4, 'styri' => 4, 'päť' => 5, 'pat' => 5];
+    // jednotky a ich tvary (dkg sa prepočíta na g)
+    $jednotky = [
+        'kg' => 'kg|kilo|kila|kíl|kil|kilogram\w*', 'dkg' => 'dkg|deka|dekagram\w*', 'g' => 'g|gr|gram\w*',
+        'ml' => 'ml|mililit\w*', 'dl' => 'dl|deci|decilit\w*', 'l' => 'l|lit\w*',
+        'ks' => 'ks|kus|kusy|kusov', 'balenie' => 'bal|balenie|balenia|balení|balíky|balík|balíček|balíčky',
+        'PL' => 'pl|lyžic\w*|lyžica', 'ČL' => 'čl|cl|lyžičk\w*', 'plátok' => 'plát\w*', 'strúčik' => 'strúč\w*',
+    ];
+    $j = implode('|', array_map(static fn($v) => '(?:' . $v . ')', $jednotky));
+    $cislo = '(\d+(?:[.,]\d+)?|½|¼|' . implode('|', array_keys($slova)) . ')';
+    $vzory = [
+        '/^' . $cislo . '\s*(' . $j . ')?\.?\s+(.+)$/iu',     // „2 l mlieko", „pol kila masla", „3 citróny"
+        '/^(.+?)\s+' . $cislo . '\s*(' . $j . ')?\.?$/iu',    // „mlieko 2l", „citróny 3"
+    ];
+    foreach ($vzory as $i => $vzor) {
+        if (!preg_match($vzor, $text, $m)) {
+            continue;
+        }
+        [$c, $jed, $nazov] = $i === 0 ? [$m[1], $m[2] ?? '', $m[3]] : [$m[2], $m[3] ?? '', $m[1]];
+        $c = mb_strtolower($c, 'UTF-8');
+        $mnozstvo = $slova[$c] ?? ($c === '½' ? 0.5 : ($c === '¼' ? 0.25 : (float) str_replace(',', '.', $c)));
+        $jednotka = null;
+        if ($jed !== '') {
+            foreach ($jednotky as $kluc => $tvar) {
+                if (preg_match('/^(?:' . $tvar . ')$/iu', $jed)) {
+                    $jednotka = $kluc;
+                    break;
+                }
+            }
+        }
+        if ($jednotka === 'dkg') {
+            [$mnozstvo, $jednotka] = [$mnozstvo * 10, 'g'];
+        }
+        $nazov = trim($nazov);
+        if ($nazov === '' || $mnozstvo <= 0 || $mnozstvo > 100000) {
+            return $nic;
+        }
+        return ['nazov' => $nazov, 'mnozstvo' => $mnozstvo, 'jednotka' => $jednotka];
+    }
+    return $nic;
+}
+
+/** Úprava množstva položky v nákupe (3.7). $mnozstvo null = bez množstva. */
+function shopping_nastav_mnozstvo(PDO $pdo, int $itemId, ?float $mnozstvo, ?string $jednotka): bool
+{
+    if ($mnozstvo !== null && ($mnozstvo <= 0 || $mnozstvo > 100000)) {
+        return false;
+    }
+    if ($jednotka !== null && $jednotka !== '' && !in_array($jednotka, SUROVINA_JEDNOTKY, true)) {
+        return false;
+    }
+    [$mnozstvo, $jednotka] = shopping_base_unit($mnozstvo, $jednotka);
+    $stmt = $pdo->prepare('UPDATE nakupny_zoznam SET mnozstvo = ?, jednotka = ? WHERE id = ?');
+    $stmt->execute([$mnozstvo, $mnozstvo !== null ? $jednotka : null, $itemId]);
+    return $stmt->rowCount() > 0 || (bool) $pdo->query('SELECT 1 FROM nakupny_zoznam WHERE id = ' . $itemId)->fetchColumn();
 }
 
 /** Pripíše názov receptu k zdrojom položky („Lievance, Pizza"), bez opakovania. */

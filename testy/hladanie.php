@@ -174,6 +174,47 @@ if (getenv('TEST_DB_NAME')) {
         $pdo->prepare('DELETE FROM recipes WHERE id = ?')->execute([$receptId]);
     }
 
+    echo "\nNákup: množstvo (3.7)\n";
+    $vzory = ['2 l mlieko' => ['mlieko', 2, 'l'], 'mlieko 2l' => ['mlieko', 2, 'l'], '500 g múky' => ['múky', 500, 'g'],
+        'pol kila masla' => ['masla', 0.5, 'kg'], '3 citróny' => ['citróny', 3, null], '20 dkg šunky' => ['šunky', 200, 'g'],
+        'vajcia 10 ks' => ['vajcia', 10, 'ks'], 'toaletný papier' => ['toaletný papier', null, null], '7up' => ['7up', null, null]];
+    $zle = [];
+    foreach ($vzory as $text => [$nazov, $mnozstvo, $jednotka]) {
+        $r = shopping_rozpoznaj_mnozstvo($text);
+        if ($r['nazov'] !== $nazov || $r['mnozstvo'] != $mnozstvo || $r['jednotka'] !== $jednotka) {
+            $zle[$text] = $r;
+        }
+    }
+    over(!$zle, 'Množstvo z textu položky („2 l mlieko", „mlieko 2l", „pol kila masla", „20 dkg šunky")', json_encode($zle, JSON_UNESCAPED_UNICODE));
+    if (shopping_available($pdo)) {
+        shopping_add_item($pdo, $kto, null, 'Test množstva', 2, 'ks', null);
+        $id = (int) $pdo->query("SELECT id FROM nakupny_zoznam WHERE nazov = 'Test množstva' ORDER BY id DESC LIMIT 1")->fetchColumn();
+        $ok = shopping_nastav_mnozstvo($pdo, $id, 1.5, 'l');
+        $riadok = $pdo->query('SELECT mnozstvo, jednotka FROM nakupny_zoznam WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+        $bez = shopping_nastav_mnozstvo($pdo, $id, null, null);
+        $riadokBez = $pdo->query('SELECT mnozstvo, jednotka FROM nakupny_zoznam WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+        over($ok && (float) $riadok['mnozstvo'] === 1500.0 && $riadok['jednotka'] === 'ml' && $bez && $riadokBez['mnozstvo'] === null
+            && !shopping_nastav_mnozstvo($pdo, $id, 2, 'vagón') && !shopping_nastav_mnozstvo($pdo, $id, -1, 'g'),
+            'Úprava množstva v nákupe (1,5 l → 1500 ml, bez množstva; zlá jednotka alebo záporné číslo sa odmietne)', json_encode([$riadok, $riadokBez]));
+        $pdo->prepare('DELETE FROM nakupny_zoznam WHERE id = ?')->execute([$id]);
+    }
+
+    echo "\nSprievodca appkou (3.7)\n";
+    if (prehliadka_available($pdo)) {
+        $pdo->prepare('INSERT INTO users (username, full_name) VALUES (?, ?)')->execute(['test-prehliadka-' . getmypid(), 'Test Prehliadka']);
+        $novy = (int) $pdo->lastInsertId();
+        try {
+            $pred = prehliadka_ukazat($pdo, $novy);
+            prehliadka_hotova($pdo, $novy);
+            over($pred && !prehliadka_ukazat($pdo, $novy) && !prehliadka_ukazat($pdo, null),
+                'Sprievodca sa ukáže novému používateľovi, kým ho neprejde, potom už nie');
+        } finally {
+            $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$novy]);
+        }
+    } else {
+        over(!prehliadka_ukazat($pdo, $kto), 'Bez migrácie 3.7 sa sprievodca sám neukáže (appka beží ďalej)');
+    }
+
     if (letaky_available($pdo) && kucharky_available($pdo)) {
         echo "\nTip „suroviny sú v akcii\" (letáky + kuchárky, 3.6)\n";
         putenv('LETAKY_AKCIE=1');
@@ -216,9 +257,9 @@ if (getenv('TEST_DB_NAME')) {
         @unlink(letaky_uvod_subor('billa')); // tip na úvod z minulých behov
         try {
             $tipDnes = letaky_tip_na_dnes($pdo);
-            over(in_array($tipDnes['druh'] ?? '', ['recept', 'kucharka'], true) && letaky_uvod_tip_kucharky(letaky_aktualne_akcie($pdo), 'billa') === null
+            over(($tipDnes['druh'] ?? '') === 'recept' && letaky_uvod_tip_kucharky(letaky_aktualne_akcie($pdo), 'billa') === null
                 && letaky_uvod_chybaju_kucharky($pdo, letaky_aktualne_akcie($pdo)) === [],
-                'Bez AI: tip na dnešný obed bez nového tipu z kuchárok, nič sa nepripravuje', json_encode($tipDnes, JSON_UNESCAPED_UNICODE));
+                'Bez AI: tip na recept z appky, tipy z kuchárok sa nepripravujú', json_encode($tipDnes, JSON_UNESCAPED_UNICODE));
             $odoslane = letaky_upozorni($pdo, 'billa', false);
             $tipy = letaky_tipy_aktualne($pdo, $kto);
             $tip = array_values(array_filter($tipy, static fn($t) => $t['obchod'] === 'billa'))[0] ?? null;
@@ -273,31 +314,37 @@ if (getenv('TEST_DB_NAME')) {
             over(($r['pridane'] ?? 0) === 4 && isset($polozky['Cesnak']) && ($polozky['Cesnak']['zdroj'] ?? '') === 'Ratatouille',
                 'Tip z kuchárky pridá do nákupu 4 suroviny (zdroj = názov jedla)', json_encode([$r, $polozky], JSON_UNESCAPED_UNICODE));
 
-            // Tip na dnešný obed na úvode (3.7): z appky aj z kuchárok, striedajú sa po dňoch
+            // Tip na recept na úvode (3.7): zásoba z appky aj z kuchárok, pri každom otvorení iný
             $akcieBilla = letaky_aktualne_akcie($pdo);
-            $zKucharky = letaky_uvod_tip_kucharky($akcieBilla, 'billa');
-            over(($zKucharky['nazov'] ?? '') === 'Ratatouille' && !in_array('billa', letaky_uvod_chybaju_kucharky($pdo, $akcieBilla), true),
-                'Tip z kuchárky z týždenného upozornenia sa uloží aj pre úvod', json_encode($zKucharky, JSON_UNESCAPED_UNICODE));
-            $druhy = [];
-            foreach (['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'] as $den) {
-                $t = letaky_tip_na_dnes($pdo, $akcieBilla, $den);
-                $druhy[] = ($t['druh'] ?? '-') . ':' . ($t['nazov'] ?? '');
-            }
-            $kuch = letaky_tip_na_dnes($pdo, $akcieBilla, str_contains($druhy[0], 'kucharka') ? '2026-12-01' : '2026-12-02');
-            over(count(array_filter($druhy, static fn($d) => $d === 'kucharka:Ratatouille')) === 2
-                && count(array_filter($druhy, static fn($d) => str_starts_with($d, 'recept:'))) === 2 && $druhy[0] !== $druhy[1]
+            $zKucharky = letaky_uvod_tipy_kucharky($akcieBilla, 'billa');
+            over(array_column($zKucharky, 'nazov') === ['Ratatouille'] && !in_array('billa', letaky_uvod_chybaju_kucharky($pdo, $akcieBilla), true),
+                'Tipy z kuchárok z týždenného upozornenia sa uložia aj pre úvod (recept s 2 surovinami v akcii sa zahodí)', json_encode($zKucharky, JSON_UNESCAPED_UNICODE));
+            $zasoba = array_column(letaky_uvod_zasoba($pdo, $akcieBilla), null, 'nazov');
+            $kuch = $zasoba['Ratatouille'] ?? [];
+            over(($zasoba['Zeleninové rizoto (test tipu)']['druh'] ?? '') === 'recept' && ($kuch['druh'] ?? '') === 'kucharka'
                 && ($kuch['kucharka'] ?? '') === 'Testovacia zeleninová kuchárka' && ($kuch['strana'] ?? 0) === 7 && count($kuch['suroviny'] ?? []) === 4
                 && ($kuch['suroviny'][0]['cena'] ?? null) !== null,
-                'Tip na dnešný obed: deň z appky, deň z kuchárky (kniha, strana, suroviny s cenou)', json_encode([$druhy, $kuch], JSON_UNESCAPED_UNICODE));
+                'Zásoba tipov: recept z appky aj z kuchárky (kniha, strana, suroviny s cenou)', json_encode($zasoba, JSON_UNESCAPED_UNICODE));
+            $opakovane = 0;
+            $videne = [];
+            $minule = null;
+            for ($i = 0; $i < 30; $i++) {
+                $t = letaky_tip_na_dnes($pdo, $akcieBilla, $minule);
+                $opakovane += ($t['kluc'] ?? '') === $minule ? 1 : 0;
+                $videne[$t['druh'] ?? '-'] = true;
+                $minule = $t['kluc'] ?? null;
+            }
+            over($opakovane === 0 && isset($videne['recept'], $videne['kucharka']),
+                'Tip pri každom otvorení iný (nikdy dvakrát ten istý za sebou), chodia z appky aj z kuchárok', json_encode([$opakovane, array_keys($videne)]));
             @unlink(letaky_uvod_subor('billa'));
             over(in_array('billa', letaky_uvod_chybaju_kucharky($pdo, $akcieBilla), true) && letaky_uvod_priprav($pdo) >= 1
                 && (letaky_uvod_tip_kucharky($akcieBilla, 'billa')['nazov'] ?? '') === 'Ratatouille'
                 && !in_array('billa', letaky_uvod_chybaju_kucharky($pdo, $akcieBilla), true),
-                'Chýbajúci tip z kuchárok sa pripraví na pozadí (AI) a druhýkrát sa už nepýta');
+                'Chýbajúce tipy z kuchárok sa pripravia na pozadí (AI) a druhýkrát sa už nepýta');
             over(letaky_uvod_tip_kucharky(array_slice($akcieBilla, 1), 'billa') === null,
-                'Po zmene akcií (nový leták) starý tip z kuchárky neplatí');
+                'Po zmene akcií (nový leták) staré tipy z kuchárok neplatia');
             $pdo->prepare('DELETE FROM nakupny_zoznam WHERE pridal = ?')->execute([$kto]);
-            $r = letaky_kucharka_do_nakupu($pdo, $kto, 'Majki', 'billa');
+            $r = letaky_kucharka_do_nakupu($pdo, $kto, 'Majki', 'billa', 'Ratatouille');
             $vNakupe->execute([$kto]);
             $polozky = array_column($vNakupe->fetchAll(PDO::FETCH_ASSOC), null, 'nazov');
             over(($r['success'] ?? false) && ($r['pridane'] ?? 0) === 4 && ($polozky['Rajčiny']['zdroj'] ?? '') === 'Ratatouille'

@@ -653,7 +653,11 @@ const shopping = (function initShopping() {
     const listEl = document.getElementById('shoppingList');
     const countEl = document.getElementById('shoppingCount');
     const input = document.getElementById('shoppingAddInput');
+    const pridatMnozstvo = document.getElementById('shoppingAddMnozstvo');
+    const pridatJednotka = document.getElementById('shoppingAddJednotka');
+    const JEDNOTKY_NAKUP = ['ks', 'g', 'kg', 'ml', 'dl', 'l', 'balenie', 'PL', 'ČL', 'plátok', 'strúčik'];
     let items = [];
+    let upravuje = null; // id položky, pri ktorej je otvorená úprava množstva (3.7)
 
     // Obnovovanie zoznamu, aby bolo vidno aj zmeny z iných zariadení (napr. dvaja
     // nakupujú naraz). Kým je okno Nákup otvorené a appka na obrazovke, zoznam sa
@@ -834,6 +838,19 @@ const shopping = (function initShopping() {
         }
         label.append(checkbox, text);
 
+        // Úprava množstva (3.7): ťuknutie na tlačidlo s množstvom otvorí v riadku veľké − / + a jednotku
+        const qtyBtn = document.createElement('button');
+        qtyBtn.type = 'button';
+        qtyBtn.className = 'btn shopping-item-uprav' + (davka ? '' : ' je-prazdne');
+        qtyBtn.setAttribute('aria-label', 'Upraviť množstvo: ' + item.nazov + (davka ? ', teraz ' + davka : ''));
+        qtyBtn.innerHTML = davka ? '<i class="bi bi-pencil" aria-hidden="true"></i>' : '<i class="bi bi-plus-slash-minus" aria-hidden="true"></i>';
+        qtyBtn.hidden = !!item.kupene;
+        qtyBtn.addEventListener('click', () => {
+            upravuje = item.id;
+            render();
+            listEl.querySelector('[data-item-id="' + item.id + '"] .shopping-uprava-cislo')?.focus();
+        });
+
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'btn btn-sm surovina-row-remove';
@@ -842,8 +859,46 @@ const shopping = (function initShopping() {
         remove.innerHTML = '<i class="bi bi-x-lg"></i>';
         remove.addEventListener('click', () => call('shopping_delete', { item_id: item.id }));
 
-        row.append(label, remove);
+        row.append(label, qtyBtn, remove);
+        if (upravuje === item.id && !item.kupene) row.append(upravaMnozstva(item));
         return row;
+    }
+
+    /** Riadok úpravy množstva: [−] [číslo] [+] [jednotka] [Uložiť] [Zrušiť]. Prázdne číslo = bez množstva. */
+    function upravaMnozstva(item) {
+        const pekne = S.prevedDavku(item.mnozstvo, item.jednotka, { nakup: true });
+        const el = document.createElement('div');
+        el.className = 'shopping-uprava';
+        el.innerHTML = '<button type="button" class="btn shopping-uprava-krok" data-krok="-1" aria-label="Menej"><i class="bi bi-dash-lg"></i></button>'
+            + '<input type="text" inputmode="decimal" class="form-control shopping-uprava-cislo" maxlength="8" aria-label="Množstvo">'
+            + '<button type="button" class="btn shopping-uprava-krok" data-krok="1" aria-label="Viac"><i class="bi bi-plus-lg"></i></button>'
+            + '<select class="form-select shopping-uprava-jednotka" aria-label="Jednotka"></select>'
+            + '<button type="button" class="btn btn-primary shopping-uprava-ulozit">Uložiť</button>'
+            + '<button type="button" class="btn shopping-uprava-zrusit" aria-label="Zrušiť"><i class="bi bi-x-lg"></i></button>';
+        const cislo = el.querySelector('.shopping-uprava-cislo');
+        const jednotka = el.querySelector('.shopping-uprava-jednotka');
+        JEDNOTKY_NAKUP.forEach((j) => jednotka.add(new Option(j, j)));
+        cislo.value = pekne.mnozstvo ? String(pekne.mnozstvo).replace('.', ',') : '';
+        jednotka.value = JEDNOTKY_NAKUP.includes(pekne.jednotka) ? pekne.jednotka : 'ks';
+        const hodnota = () => Number(String(cislo.value).replace(',', '.')) || 0;
+        const krok = () => ({ g: 100, ml: 100, kg: 0.5, l: 0.5, dl: 1 }[jednotka.value] || 1);
+        el.querySelectorAll('.shopping-uprava-krok').forEach((btn) => btn.addEventListener('click', () => {
+            const nove = Math.max(0, Math.round((hodnota() + Number(btn.dataset.krok) * krok()) * 100) / 100);
+            cislo.value = nove ? String(nove).replace('.', ',') : '';
+        }));
+        const zavri = () => { upravuje = null; render(); };
+        el.querySelector('.shopping-uprava-zrusit').addEventListener('click', zavri);
+        const uloz = () => {
+            const m = hodnota();
+            upravuje = null;
+            call('shopping_set_qty', { item_id: item.id, mnozstvo: m > 0 ? m : '', jednotka: m > 0 ? jednotka.value : '' });
+        };
+        el.querySelector('.shopping-uprava-ulozit').addEventListener('click', uloz);
+        cislo.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); uloz(); }
+            if (e.key === 'Escape') { e.preventDefault(); zavri(); }
+        });
+        return el;
     }
 
     function groupHeading(text) {
@@ -917,9 +972,15 @@ const shopping = (function initShopping() {
         items: window.APP_SUROVINY || [],
         newLabel: (nazov) => 'Pridať „' + nazov + '“ na zoznam',
         onPick: (item) => {
+            const text = input.value;
+            const mnozstvo = (pridatMnozstvo?.value || '').trim().replace(',', '.');
             input.value = '';
+            if (pridatMnozstvo) pridatMnozstvo.value = '';
             input.focus();
-            call('shopping_add_item', { surovina_id: item.id || '', nazov: item.nazov });
+            // 3.7: množstvo z polí, inak ho server rozpozná z napísaného textu („2 l mlieko")
+            call('shopping_add_item', { surovina_id: item.id || '', nazov: item.nazov, text,
+                mnozstvo: Number(mnozstvo) > 0 ? mnozstvo : '', jednotka: Number(mnozstvo) > 0 ? (pridatJednotka?.value || 'ks') : '' });
+            if (pridatJednotka) pridatJednotka.value = 'ks';
         },
     });
 
@@ -2282,6 +2343,7 @@ function renderViewSuroviny(data, targetServings) {
             li.appendChild(qty);
         }
         li.appendChild(document.createTextNode(row.nazov));
+        li.dataset.surovina = row.nazov; // 3.7: štítok „v akcii" (letakyApi.stitkyAkcii)
         if (row.poznamka) {
             const note = document.createElement('span');
             note.className = 'suroviny-view-note';
@@ -2290,6 +2352,7 @@ function renderViewSuroviny(data, targetServings) {
         }
         return li;
     }));
+    window.letakyApi?.stitkyAkcii(list); // po prepočte porcií znova
 
     // „Do nákupu" pridá suroviny pre práve zobrazený počet porcií (pätička na telefóne, tlačidlo pod hodnotením na PC).
     ['viewRecipeShoppingBtn', 'viewPcNakup'].forEach((id) => {
@@ -3778,7 +3841,6 @@ const asistent = (function initAsistent() {
     const stavEl = $('asistentStav');
     const mikrofon = $('asistentMikrofon');
     const textEl = $('asistentText');
-    const nahlas = $('asistentNahlas');
     // AI hlas (3.5): zvuk zo servera cez <audio> — znie prirodzenejšie a iPhone ho prehrá aj v tichom režime
     // (hlas telefónu speechSynthesis tichý režim stlmí). Keď nejde, číta hlas telefónu.
     const aiHlas = modalEl.dataset.hlas === '1';
@@ -3803,16 +3865,9 @@ const asistent = (function initAsistent() {
     let zmeny = false;      // asistent niečo zapísal → po zatvorení obnoviť stránku
     let odomknute = false;  // iOS: prvé čítanie nahlas musí začať priamo po ťuknutí
 
-    // Čítať nahlas: zapamätané v tomto zariadení
-    if (!vieCitat) {
-        $('asistentNahlasWrap').classList.add('d-none');
-    } else {
-        try { nahlas.checked = localStorage.getItem('asistentNahlas') !== '0'; } catch (err) { /* súkromný režim */ }
-        nahlas.addEventListener('change', () => {
-            try { localStorage.setItem('asistentNahlas', nahlas.checked ? '1' : '0'); } catch (err) { /* nič */ }
-            if (!nahlas.checked) prestanHovorit();
-        });
-    }
+    // Čítanie nahlas (3.7, bez prepínača): otázka hlasom → odpoveď aj nahlas, napísaná otázka → len text.
+    // Pri každej odpovedi je 🔊 na vypočutie.
+    let citatNahlas = false;
 
     // Ktorý hlas (3.5): AI hlas alebo hlas telefónu — zapamätané v tomto zariadení. Prepínač len keď sú oba.
     let volbaHlasu = aiHlas ? 'ai' : 'telefon';
@@ -3932,7 +3987,8 @@ const asistent = (function initAsistent() {
 
     /** $podrobnosti (3.3): celý recept, postup, zoznam — len na obrazovke, nahlas sa číta krátka časť. */
     function bublina(rola, text, chyba = false, podrobnosti = null) {
-        $('asistentUvod')?.classList.add('d-none');
+        $('asistentUvod')?.querySelector('.asistent-navrhy')?.classList.add('d-none'); // pozdrav ostane, návrhy zmiznú
+        $('asistentUvod')?.querySelector('.asistent-pozn')?.classList.add('d-none');
         const el = document.createElement('div');
         el.className = 'asistent-bublina je-' + rola + (chyba ? ' je-chyba' : '');
         const obsah = document.createElement('span');
@@ -4012,7 +4068,7 @@ const asistent = (function initAsistent() {
 
     /** $rucne = ťuknutie na „prečítať" (číta sa aj pri vypnutom čítaní nahlas). */
     function hovor(text, rucne = false) {
-        if (!vieCitat || (!nahlas.checked && !rucne)) return;
+        if (!vieCitat || (!citatNahlas && !rucne)) return;
         const cisty = naCitanie(text);
         if (aiHlas && volbaHlasu === 'ai' && cisty.length <= 2000) {
             hovorAi(cisty, text, rucne);
@@ -4070,7 +4126,7 @@ const asistent = (function initAsistent() {
 
     /** Hlas telefónu (speechSynthesis). */
     function hovorTelefonom(text, rucne = false) {
-        if (!mozeHovorit || (!nahlas.checked && !rucne)) return;
+        if (!mozeHovorit || (!citatNahlas && !rucne)) return;
         const casti = poVetach(naCitanie(text));
         if (!casti.length) return;
         nastavStav('hovori');
@@ -4375,7 +4431,7 @@ const asistent = (function initAsistent() {
             if (chyba === 'nejde') {
                 rozpoznavanieNefunguje('Mikrofón tu appka použiť nemôže. Ťukni do poľa nižšie a nadiktuj to mikrofónom na klávesnici.');
             } else if (text) {
-                posli(text);
+                posli(text, true);
             } else if (stav === 'pocuva') {
                 nastavStav('caka', chyba || undefined);
             }
@@ -4404,10 +4460,12 @@ const asistent = (function initAsistent() {
     });
 
     /* ---------- Rozhovor so serverom ---------- */
-    async function posli(text) {
+    /** $hlasom: otázka z mikrofónu — odpoveď sa prečíta aj nahlas. */
+    async function posli(text, hlasom = false) {
         text = String(text || '').trim();
         if (!text || stav === 'premysla') return;
         prestanHovorit();
+        citatNahlas = hlasom;
         bublina('pouzivatel', text);
         nastavStav('premysla');
         const formData = new FormData();
@@ -4418,6 +4476,7 @@ const asistent = (function initAsistent() {
     /** Nahrávka (iPhone): otázka sa ukáže, až keď ju server prepíše. */
     async function posliZvuk(blob) {
         prestanHovorit();
+        citatNahlas = true; // nahrávka = otázka hlasom
         bublina('pouzivatel', '…');
         const bublinaOtazky = rozhovorEl.lastElementChild;
         nastavStav('premysla', 'Chvíľku, počúvam nahrávku…');
@@ -4516,8 +4575,15 @@ const asistent = (function initAsistent() {
 
     return {
         /** $bezTuknutia: otvorené skratkou z ikony appky — hlas sa odomkne až prvým ťuknutím na mikrofón. */
-        otvor(bezTuknutia = false) {
+        otvor(bezTuknutia = false, pozdrav = true) {
             if (!bezTuknutia) odomkniHlas(); // ťuknutie na otvorenie: iPhone potom dovolí čítať odpovede aj samé
+            // Pozdrav menom nahlas (3.7) — len na začiatku rozhovoru a po ťuknutí (bez neho iPhone zvuk nepustí)
+            if (pozdrav && !bezTuknutia && !historia.length && vieCitat) {
+                modalEl.addEventListener('shown.bs.modal', () => {
+                    const text = $('asistentPozdrav')?.textContent || '';
+                    if (text && stav === 'caka') hovor(text, true);
+                }, { once: true });
+            }
             const otvorene = document.querySelector('.modal.show');
             const ukaz = () => bootstrap.Modal.getOrCreateInstance(modalEl).show();
             if (otvorene && otvorene !== modalEl) {
@@ -4527,6 +4593,14 @@ const asistent = (function initAsistent() {
                 ukaz();
             }
         },
+        /** Sprievodca appkou (3.7): povie text AI hlasom (inak hlasom telefónu), aj keď okno asistenta nie je otvorené. */
+        povedz(text) {
+            odomkniHlas();
+            hovor(text, true);
+        },
+        prestan() {
+            prestanHovorit();
+        },
         /** Otvorí asistenta a rovno sa ho opýta (tip z kuchárky na úvode: „Ukáž mi recept…"). */
         opytaj(text) {
             if (modalEl.classList.contains('show')) {
@@ -4535,7 +4609,7 @@ const asistent = (function initAsistent() {
             }
             // až po otvorení okna (pri otvorení sa stav nastaví na „čaká" a prepísal by „premýšľa")
             modalEl.addEventListener('shown.bs.modal', () => posli(text), { once: true });
-            this.otvor();
+            this.otvor(false, false); // otázka ide hneď, bez pozdravu nahlas
         },
     };
 })();
@@ -4642,39 +4716,57 @@ const letaky = (function initLetaky() {
     }
 
     /* ---------- Okno Letáky ---------- */
+    /**
+     * Karta obchodu (3.7): biela karta v štýle appky — farebný pásik a písmeno obchodu, platnosť, počet akcií,
+     * tlačidlá Otvoriť leták a Akcie (rozbalí akcie toho obchodu nižšie na stránke).
+     */
     function dlazdica(o, nove) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'letak-dlazdica';
-        btn.style.setProperty('--obchod-farba', o.farba);
-        btn.style.setProperty('--obchod-text', o.text);
+        const wrap = document.createElement('div');
+        wrap.className = 'letak-obal letak-karta';
+        wrap.style.setProperty('--obchod-farba', o.farba);
+        wrap.style.setProperty('--obchod-text', o.text);
         const l = o.letak;
         const novy = l && nove.includes(l.id);
         const platnost = l && l.platne_do
-            ? (l.platne_od && l.platne_od > dnes() ? 'od ' + den(l.platne_od) : 'platí do ' + den(l.platne_do)) : 'aktuálny leták';
+            ? (l.platne_od && l.platne_od > dnes() ? 'od ' + den(l.platne_od) : 'do ' + den(l.platne_do)) : 'aktuálny leták';
         // Akcie (len so zapnutým čítaním cez AI, LETAKY_AKCIE=1); inak či sa otvorí PDF
-        const akcie = !l ? '' : !data.ai ? (l.pdf ? 'leták v PDF' : 'leták na webe obchodu')
-            : l.pocet_akcii ? l.pocet_akcii + ' potravín v akcii' : l.stav === 'chyba' ? 'akcie sa nenačítali' : 'akcie sa čítajú…';
-        btn.innerHTML = '<span class="letak-obchod"></span><span class="letak-platnost"></span><span class="letak-pocet"></span>'
-            + '<i class="bi ' + (l && l.pdf ? 'bi-file-earmark-pdf' : 'bi-box-arrow-up-right') + ' letak-ikona" aria-hidden="true"></i>';
-        btn.querySelector('.letak-obchod').textContent = o.nazov;
-        btn.querySelector('.letak-platnost').textContent = platnost;
-        btn.querySelector('.letak-pocet').textContent = akcie;
+        const akcie = !l ? 'leták na webe obchodu' : !data.ai ? (l.pdf ? 'leták v PDF' : 'leták na webe obchodu')
+            : l.pocet_akcii ? l.pocet_akcii + ' ' + (l.pocet_akcii === 1 ? 'potravina' : l.pocet_akcii <= 4 ? 'potraviny' : 'potravín') + ' v akcii'
+            : l.stav === 'chyba' ? 'akcie sa nenačítali' : 'akcie sa čítajú…';
+        wrap.innerHTML = '<div class="letak-hlava"><span class="letak-logo" aria-hidden="true"></span>'
+            + '<span class="letak-mena"><span class="letak-obchod"></span><span class="letak-platnost"></span></span></div>'
+            + '<span class="letak-pocet"></span><div class="letak-tlacidla"></div>';
+        wrap.querySelector('.letak-logo').textContent = o.nazov.charAt(0);
+        wrap.querySelector('.letak-obchod').textContent = o.nazov;
+        wrap.querySelector('.letak-platnost').textContent = platnost;
+        wrap.querySelector('.letak-pocet').textContent = akcie;
         if (novy) {
             const znacka = document.createElement('span');
             znacka.className = 'letak-novy';
             znacka.textContent = 'NOVÝ';
-            btn.prepend(znacka);
+            wrap.querySelector('.letak-hlava').append(znacka);
         }
-        btn.setAttribute('aria-label', o.nazov + ' leták, ' + platnost + (novy ? ', nový' : ''));
+        const tlacidla = wrap.querySelector('.letak-tlacidla');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn letak-otvorit';
+        btn.innerHTML = '<i class="bi ' + (l && l.pdf ? 'bi-file-earmark-pdf' : 'bi-box-arrow-up-right') + '" aria-hidden="true"></i><span>Leták</span>';
+        btn.setAttribute('aria-label', 'Otvoriť leták ' + o.nazov + ', ' + platnost + (novy ? ', nový' : ''));
         btn.addEventListener('click', () => {
             if (l) oznacVidene([l.id]);
             otvorWeb(l ? l.adresa : o.stranka);
-            btn.querySelector('.letak-novy')?.remove();
+            wrap.querySelector('.letak-novy')?.remove();
         });
-        const wrap = document.createElement('div');
-        wrap.className = 'letak-obal';
-        wrap.append(btn);
+        tlacidla.append(btn);
+        if (l && l.pocet_akcii && data.akcie.some((a) => a.obchod === o.kluc)) {
+            const vAkcii = document.createElement('button');
+            vAkcii.type = 'button';
+            vAkcii.className = 'btn letak-akcie-tlacidlo';
+            vAkcii.innerHTML = '<i class="bi bi-tag" aria-hidden="true"></i><span>Akcie</span>';
+            vAkcii.setAttribute('aria-label', 'Čo je v akcii ' + o.v);
+            vAkcii.addEventListener('click', () => ukazAkcieObchodu(o.kluc));
+            tlacidla.append(vAkcii);
+        }
         // PDF je veľké (Lidl aj 100 MB) — leták sa dá pozrieť aj v prehliadači obchodu
         if (l && l.pdf && l.web && l.web !== l.adresa) {
             const web = document.createElement('button');
@@ -4874,6 +4966,7 @@ const letaky = (function initLetaky() {
             if (!akcie.length) return;
             const skupina = document.createElement('details');
             skupina.className = 'letaky-skupina';
+            skupina.dataset.obchod = o.kluc;
             skupina.open = !!hladane;
             const nadpis = document.createElement('summary');
             nadpis.textContent = o.nazov + ' (' + akcie.length + ')';
@@ -4929,6 +5022,18 @@ const letaky = (function initLetaky() {
     }
 
     $('letakyHladaj')?.addEventListener('input', () => data && renderAkcie());
+
+    /** Tlačidlo Akcie na karte obchodu: rozbalí akcie toho obchodu a posunie stránku k nim. */
+    function ukazAkcieObchodu(kluc) {
+        if ($('letakyHladaj').value) {
+            $('letakyHladaj').value = '';
+            renderAkcie();
+        }
+        const skupina = document.querySelector('#letakyAkcieZoznam .letaky-skupina[data-obchod="' + kluc + '"]');
+        if (!skupina) return;
+        skupina.open = true;
+        skupina.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 
     // Admin: nahratie letáka (PDF alebo fotka), AI ho prečíta po odpovedi.
     $('letakyNahratForm')?.addEventListener('submit', async (e) => {
@@ -5005,46 +5110,62 @@ const letaky = (function initLetaky() {
     }
     if (location.hash === '#letaky' && objednavky) prisiel(); // príchod rovno na index.php#letaky (obnovenie stránky)
 
-    /** Náhľad receptu: ktoré jeho suroviny sú teraz v akcii, po obchodoch. */
+    /**
+     * Náhľad receptu (3.7): pri surovine v akcii malý štítok s najlacnejším obchodom a cenou („Lidl 0,89 €",
+     * „+1" keď je v akcii aj inde). Ťuknutie ukáže všetky obchody. Dlhý zoznam akcií pod surovinami už nie je.
+     */
     function receptAkcie(recept) {
-        const sekcia = $('viewRecipeAkcie');
-        if (!sekcia) return;
-        sekcia.classList.add('d-none');
-        sekcia.dataset.receptId = recept.id;
-        const vykresli = () => {
-            if (!data || String(sekcia.dataset.receptId) !== String(recept.id)) return;
-            const poObchodoch = {};
-            (recept.suroviny || []).forEach((s) => {
-                const videneObchody = new Set();
-                akcieSuroviny(s.nazov).forEach((a) => {
-                    if (videneObchody.has(a.obchod)) return; // v každom obchode len najlacnejšia
-                    videneObchody.add(a.obchod);
-                    (poObchodoch[a.obchod] ||= []).push(a);
-                });
-            });
-            const obchody = Object.entries(poObchodoch).sort((a, b) => b[1].length - a[1].length);
-            if (!obchody.length) return;
-            sekcia.replaceChildren();
-            const nadpis = document.createElement('div');
-            nadpis.className = 'form-label small text-secondary mb-1';
-            nadpis.innerHTML = '<i class="bi bi-tag-fill me-1" aria-hidden="true"></i>Suroviny v akcii';
-            sekcia.append(nadpis);
-            obchody.forEach(([kluc, akcie]) => {
-                const skupina = document.createElement('div');
-                skupina.className = 'recipe-akcie-obchod';
-                const meno = document.createElement('div');
-                meno.className = 'recipe-akcie-nazov';
-                meno.textContent = obchod(kluc).nazov;
-                skupina.append(meno, ...akcie.map((a) => riadokAkcie(a)));
-                sekcia.append(skupina);
-            });
-            sekcia.classList.remove('d-none');
-        };
-        if (data) vykresli();
-        nacitaj().then(vykresli);
+        $('viewRecipeAkcie')?.classList.add('d-none');
+        const zoznam = $('viewRecipeSuroviny');
+        if (!zoznam) return;
+        zoznam.dataset.receptId = recept.id;
+        if (data) stitkyAkcii(zoznam);
+        nacitaj().then(() => {
+            if (String(zoznam.dataset.receptId) === String(recept.id)) stitkyAkcii(zoznam);
+        });
     }
 
-    return { open, nacitaj, najlacnejsia, receptAkcie, doNakupu };
+    /** Štítky akcií pri surovinách zoznamu (li[data-surovina]); volá ich aj prepočet porcií. */
+    function stitkyAkcii(zoznam) {
+        if (!data || !zoznam) return;
+        zoznam.querySelectorAll('li[data-surovina]').forEach((li) => {
+            li.querySelectorAll('.surovina-akcia-stitok, .surovina-akcia-detail').forEach((el) => el.remove());
+            const poObchodoch = [];
+            const videne = new Set();
+            akcieSuroviny(li.dataset.surovina).forEach((a) => { // najlacnejšia prvá, v každom obchode len jedna
+                if (videne.has(a.obchod)) return;
+                videne.add(a.obchod);
+                poObchodoch.push(a);
+            });
+            if (!poObchodoch.length) return;
+            const prva = poObchodoch[0];
+            const stitok = document.createElement('button');
+            stitok.type = 'button';
+            stitok.className = 'surovina-akcia-stitok';
+            stitok.setAttribute('aria-expanded', 'false');
+            stitok.setAttribute('aria-label', li.dataset.surovina + ' je v akcii ' + obchod(prva.obchod).v + ' za ' + cena(prva.cena)
+                + (poObchodoch.length > 1 ? ' a aj v ďalších obchodoch' : ''));
+            stitok.innerHTML = '<i class="bi bi-tag-fill" aria-hidden="true"></i><span></span>';
+            stitok.querySelector('span').textContent = obchod(prva.obchod).nazov + ' ' + cena(prva.cena)
+                + (poObchodoch.length > 1 ? ' +' + (poObchodoch.length - 1) : '');
+            stitok.addEventListener('click', () => {
+                const otvoreny = li.querySelector('.surovina-akcia-detail');
+                if (otvoreny) {
+                    otvoreny.remove();
+                    stitok.setAttribute('aria-expanded', 'false');
+                    return;
+                }
+                const detail = document.createElement('div');
+                detail.className = 'surovina-akcia-detail';
+                poObchodoch.forEach((a) => detail.append(riadokAkcie(a, true)));
+                li.append(detail);
+                stitok.setAttribute('aria-expanded', 'true');
+            });
+            li.append(stitok);
+        });
+    }
+
+    return { open, nacitaj, najlacnejsia, receptAkcie, stitkyAkcii, doNakupu };
 })();
 window.letakyApi = letaky;
 
@@ -5093,7 +5214,7 @@ function openObjednane() {
                 if (asistent) asistent.opytaj(btn.dataset.otazka);
                 break;
             case 'kucharka-nakup':
-                if (letaky?.doNakupu) letaky.doNakupu('letak_kucharka_do_nakupu', { obchod: btn.dataset.obchod }, btn);
+                if (letaky?.doNakupu) letaky.doNakupu('letak_kucharka_do_nakupu', { obchod: btn.dataset.obchod, nazov: btn.dataset.nazov || '' }, btn);
                 break;
             case 'kategoria':
                 document.querySelector('.kategoria-cip[data-kategoria="' + CSS.escape(btn.dataset.kategoria) + '"]')?.click();
@@ -5101,6 +5222,9 @@ function openObjednane() {
                 break;
             case 'objednane':
                 openObjednane();
+                break;
+            case 'letaky':
+                openLetaky();
                 break;
         }
     });
@@ -5123,3 +5247,214 @@ function openObjednane() {
         fetch('index.php', { method: 'POST', body: formData }).catch(() => { /* skúsi sa pri ďalšom otvorení */ });
     }
 })();
+
+
+/* ========================================================================
+   Sprievodca appkou (3.7): pri prvom otvorení Varečka ukáže, čo kde v appke je.
+   Zvyšok obrazovky stmavne, zvýrazní sa jedno tlačidlo a pri ňom bublina s textom,
+   ktorý Varečka povie AI hlasom (inak hlasom telefónu). Ďalej / Späť / Preskočiť.
+   Raz pre každého používateľa (users.prehliadka_at, akcia prehliadka_hotova),
+   znova sa dá pustiť z okna Viac alebo z bočnej ponuky (Prehliadka appky).
+   ======================================================================== */
+const prehliadka = (function initPrehliadka() {
+    const nastavenia = window.APP_PREHLIADKA || {};
+    const meno = nastavenia.asistentka || 'Varečka';
+    const telefon = () => window.matchMedia('(max-width: 767.98px)').matches;
+    const viditelny = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+
+    // Kroky: ciel = selektor pre telefón / PC; bez cieľa bublina v strede obrazovky
+    const KROKY = [
+        { text: () => 'Ahoj' + (nastavenia.meno ? ' ' + nastavenia.meno : '') + '! Som ' + meno + ', tvoja pomocníčka v kuchyni. '
+            + 'Za minútku ti ukážem, čo kde v appke nájdeš.', uvod: true },
+        { ciel: ['#recipeSearch', '#recipeSearch'], text: () => 'Tu hľadáš recepty. Stačí napísať názov alebo surovinu, napríklad kuracie.' },
+        { ciel: ['.uvod-tip', '.uvod-tip'], text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky iný.' },
+        { ciel: ['.horna-lista-pridat', '.app-bocna-pridat'], text: () => 'Tu pridáš nový recept. Môžeš ho aj odfotiť z kuchárky a AI ho prepíše za teba.' },
+        { ciel: ['#spodnaLista [data-lista="nakup"]', '.app-bocna-polozka[onclick="openShoppingModal()"]'],
+            text: () => 'Toto je nákupný zoznam. Suroviny z receptu sem pridáš jedným ťuknutím a v obchode si ich odškrtáš.' },
+        { ciel: ['#spodnaLista [data-lista="hlas"]', '.app-bocna-asistent'], ai: true,
+            text: () => 'A tu som ja, ' + meno + '. Ťukni na mňa a povedz, čo potrebuješ. Nájdem recept, pridám suroviny do nákupu alebo zapíšem, že ste varili.' },
+        { ciel: ['#spodnaLista [data-lista="viac"]', '.app-bocna-polozka[data-stranka="letaky"]'],
+            text: () => telefon()
+                ? 'V ponuke Viac sú letáky obchodov, objednané jedlo a nastavenia. Aj táto prehliadka, keby si ju chcel vidieť znova.'
+                : 'Vľavo nájdeš aj letáky obchodov a objednané jedlo. Prehliadku si môžeš pustiť znova dole v nastaveniach.' },
+        { text: () => 'To je všetko. Dobrú chuť a keď niečo nebudeš vedieť, opýtaj sa ma!', koniec: true },
+    ];
+
+    let kroky = [];
+    let index = 0;
+    let vrstva = null;
+    let svetlo = null;
+    let bublina = null;
+    let aktivny = null;
+    let hlasZapnuty = false; // po ťuknutí na Začať (iPhone pustí zvuk až po ťuknutí)
+
+    function povedz(text) {
+        if (!hlasZapnuty) return;
+        if (asistent) {
+            asistent.povedz(text);
+        } else if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function') {
+            speechSynthesis.cancel();
+            const rec = new SpeechSynthesisUtterance(text);
+            rec.lang = 'sk-SK';
+            speechSynthesis.speak(rec);
+        }
+    }
+    function stichni() {
+        if (asistent) asistent.prestan();
+        else if ('speechSynthesis' in window) speechSynthesis.cancel();
+    }
+
+    function cielKroku(krok) {
+        if (!krok.ciel) return null;
+        const el = document.querySelector(krok.ciel[telefon() ? 0 : 1]);
+        return viditelny(el) ? el : null;
+    }
+
+    function vytvor() {
+        vrstva = document.createElement('div');
+        vrstva.className = 'prehliadka';
+        vrstva.setAttribute('role', 'dialog');
+        vrstva.setAttribute('aria-modal', 'true');
+        vrstva.setAttribute('aria-label', 'Prehliadka appky');
+        svetlo = document.createElement('div');
+        svetlo.className = 'prehliadka-svetlo';
+        bublina = document.createElement('div');
+        bublina.className = 'prehliadka-bublina';
+        bublina.innerHTML = '<div class="prehliadka-hlava"><span class="prehliadka-avatar" aria-hidden="true"><i class="bi bi-stars"></i></span>'
+            + '<strong class="prehliadka-meno"></strong><span class="prehliadka-krok"></span>'
+            + '<button type="button" class="prehliadka-zopakuj" aria-label="Povedať znova"><i class="bi bi-volume-up-fill" aria-hidden="true"></i></button></div>'
+            + '<p class="prehliadka-text" aria-live="polite"></p>'
+            + '<div class="prehliadka-tlacidla"><button type="button" class="btn prehliadka-preskocit"></button>'
+            + '<button type="button" class="btn prehliadka-spat">Späť</button>'
+            + '<button type="button" class="btn btn-primary prehliadka-dalej"></button></div>';
+        bublina.querySelector('.prehliadka-meno').textContent = meno;
+        bublina.querySelector('.prehliadka-zopakuj').addEventListener('click', () => {
+            hlasZapnuty = true;
+            povedz(kroky[index].text());
+        });
+        bublina.querySelector('.prehliadka-preskocit').addEventListener('click', () => skonci());
+        bublina.querySelector('.prehliadka-spat').addEventListener('click', () => ukaz(index - 1));
+        bublina.querySelector('.prehliadka-dalej').addEventListener('click', () => {
+            if (kroky[index].uvod) hlasZapnuty = true; // Začať = ťuknutie, od teraz môže hovoriť
+            if (index >= kroky.length - 1) skonci();
+            else ukaz(index + 1);
+        });
+        // ťuknutie mimo bubliny nič nespraví (aby sa omylom nepreskočilo)
+        vrstva.addEventListener('click', (e) => e.stopPropagation());
+        vrstva.append(svetlo, bublina);
+        document.body.append(vrstva);
+        document.body.classList.add('prehliadka-bezi');
+        window.addEventListener('resize', poloz);
+        window.addEventListener('scroll', poloz, true);
+        document.addEventListener('keydown', klavesy);
+    }
+
+    function klavesy(e) {
+        if (e.key === 'Escape') skonci();
+        else if (e.key === 'ArrowRight') bublina.querySelector('.prehliadka-dalej').click();
+        else if (e.key === 'ArrowLeft' && index > 0) ukaz(index - 1);
+    }
+
+    /** Svetlo nad cieľom a bublina pod ním alebo nad ním (podľa toho, kde je viac miesta). */
+    function poloz() {
+        if (!vrstva) return;
+        const okraj = 8;
+        if (!aktivny) {
+            svetlo.classList.add('je-skryte');
+            bublina.classList.add('v-strede');
+            bublina.style.top = bublina.style.left = '';
+            return;
+        }
+        const r = aktivny.getBoundingClientRect();
+        svetlo.classList.remove('je-skryte');
+        bublina.classList.remove('v-strede');
+        Object.assign(svetlo.style, { top: (r.top - okraj) + 'px', left: (r.left - okraj) + 'px',
+            width: (r.width + 2 * okraj) + 'px', height: (r.height + 2 * okraj) + 'px' });
+        const sirka = Math.min(380, window.innerWidth - 24);
+        const vyska = bublina.offsetHeight;
+        const left = Math.max(12, Math.min(window.innerWidth - sirka - 12, r.left + r.width / 2 - sirka / 2));
+        const dole = window.innerHeight - r.bottom;
+        const top = dole >= vyska + 24 || dole > r.top ? r.bottom + okraj + 12 : r.top - okraj - 12 - vyska;
+        Object.assign(bublina.style, { width: sirka + 'px', left: left + 'px', top: Math.max(12, Math.min(window.innerHeight - vyska - 12, top)) + 'px' });
+    }
+
+    function ukaz(novy) {
+        index = Math.max(0, Math.min(kroky.length - 1, novy));
+        const krok = kroky[index];
+        aktivny = cielKroku(krok);
+        if (aktivny && !aktivny.closest('.spodna-lista, .horna-lista, .app-bocna')) {
+            aktivny.scrollIntoView({ block: 'center', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
+        }
+        const text = krok.text();
+        bublina.querySelector('.prehliadka-text').textContent = text;
+        bublina.querySelector('.prehliadka-krok').textContent = krok.uvod ? '' : index + ' / ' + (kroky.length - 2 > 0 ? kroky.length - 2 : 1);
+        bublina.querySelector('.prehliadka-krok').hidden = krok.uvod || krok.koniec;
+        bublina.querySelector('.prehliadka-dalej').textContent = krok.uvod ? 'Začať' : krok.koniec ? 'Hotovo' : 'Ďalej';
+        bublina.querySelector('.prehliadka-spat').hidden = krok.uvod || index === 1;
+        bublina.querySelector('.prehliadka-preskocit').textContent = krok.uvod ? 'Teraz nie' : 'Preskočiť';
+        bublina.querySelector('.prehliadka-preskocit').hidden = !!krok.koniec;
+        requestAnimationFrame(() => {
+            poloz();
+            bublina.querySelector('.prehliadka-dalej').focus({ preventScroll: true });
+        });
+        stichni();
+        povedz(text);
+    }
+
+    function skonci() {
+        stichni();
+        if (vrstva) {
+            vrstva.remove();
+            vrstva = null;
+        }
+        document.body.classList.remove('prehliadka-bezi');
+        window.removeEventListener('resize', poloz);
+        window.removeEventListener('scroll', poloz, true);
+        document.removeEventListener('keydown', klavesy);
+        // zapamätať v účte (aj na inom telefóne sa už sám neukáže) aj v zariadení (offline kópia stránky)
+        try { localStorage.setItem('prehliadkaHotova', String(nastavenia.pouzivatel || 1)); } catch (err) { /* súkromný režim */ }
+        if (nastavenia.ukazat) {
+            nastavenia.ukazat = false;
+            const formData = new FormData();
+            formData.append('action', 'prehliadka_hotova');
+            formData.append('csrf_token', csrfToken());
+            fetch('index.php', { method: 'POST', body: formData }).catch(() => { /* skúsi sa pri ďalšom otvorení */ });
+        }
+    }
+
+    function spusti() {
+        if (vrstva) return;
+        // Prehliadka je na stránke receptov — zavrieť otvorené okno a prepnúť na Recepty
+        const otvorene = document.querySelector('.modal.show');
+        if (otvorene) {
+            otvorene.addEventListener('hidden.bs.modal', () => setTimeout(spusti, 150), { once: true });
+            bootstrap.Modal.getInstance(otvorene)?.hide();
+            return;
+        }
+        if (objednavky && objednavky.aktualna && objednavky.aktualna() !== 'recepty') {
+            objednavky.prejdi('recepty');
+        }
+        window.scrollTo(0, 0);
+        kroky = KROKY.filter((k) => (!k.ai || nastavenia.ai) && (!k.ciel || cielKroku(k)));
+        hlasZapnuty = false;
+        vytvor();
+        ukaz(0);
+    }
+
+    // Prvé otvorenie appky: po načítaní úvodu (nie offline a nie pri príchode z upozornenia na konkrétnu vec)
+    let hotovo = false;
+    try { hotovo = localStorage.getItem('prehliadkaHotova') === String(nastavenia.pouzivatel || 1); } catch (err) { /* nič */ }
+    if (nastavenia.ukazat && !hotovo && !Number(window.APP_OPEN_RECIPE) && !Number(window.APP_OPEN_TIP)
+            && !Number(window.APP_OPEN_OBJEDNAVKA) && !new URLSearchParams(location.search).has('otvor')) {
+        window.addEventListener('load', () => setTimeout(() => {
+            if (!document.querySelector('.modal.show') && !(typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny())) spusti();
+        }, 900));
+    }
+
+    return { spusti };
+})();
+
+/** Viac → Prehliadka appky, bočná ponuka (PC). */
+function spustiPrehliadku() {
+    prehliadka.spusti();
+}

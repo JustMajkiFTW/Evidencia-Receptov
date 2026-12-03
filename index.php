@@ -40,7 +40,7 @@ $action = $_POST['action'] ?? $_GET['action'] ?? null;
 /* AJAX akcie nad receptami — všetky vyžadujú platný CSRF token         */
 /* ------------------------------------------------------------------ */
 if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recipe', 'delete_photo', 'get_logs', 'rate_recipe', 'save_push_subscription',
-        'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear',
+        'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'prehliadka_hotova',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
         'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
         'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav'], true)
@@ -244,7 +244,8 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
                 $result = ['success' => false, 'error' => 'Letáky alebo nákupný zoznam ešte nie sú v databáze pripravené.'];
                 break;
             }
-            $result = letaky_kucharka_do_nakupu($pdo, $userId, $user['full_name'] ?? $user['username'] ?? 'Niekto', (string) ($_POST['obchod'] ?? ''));
+            $result = letaky_kucharka_do_nakupu($pdo, $userId, $user['full_name'] ?? $user['username'] ?? 'Niekto', (string) ($_POST['obchod'] ?? ''),
+                isset($_POST['nazov']) && $_POST['nazov'] !== '' ? (string) $_POST['nazov'] : null);
             break;
 
         case 'letak_tip_do_nakupu':
@@ -349,6 +350,10 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         case 'ai_pripojenie_zrus':
             if (!ai_pripojenia_available($pdo)) {
                 $result = ['success' => false, 'error' => 'Pripojenie k AI asistentovi ešte nie je v databáze pripravené.'];
+            } elseif ($action === 'ai_pripojenie_vytvor' && !is_admin()) {
+                // 3.7: nové pripojenie k Claude vytvára len admin (appka má vlastnú AI asistentku)
+                http_response_code(403);
+                $result = ['success' => false, 'error' => 'Pripojenie k Claude môže vytvoriť len admin.'];
             } elseif ($action === 'ai_pripojenie_vytvor') {
                 $result = ai_pripojenie_vytvor($pdo, $userId, (string) ($_POST['nazov'] ?? ''));
             } elseif ($action === 'ai_pripojenie_zrus') {
@@ -358,6 +363,12 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             }
             break;
 
+        /* ---------------- Sprievodca appkou (3.7) ---------------- */
+        case 'prehliadka_hotova':
+            prehliadka_hotova($pdo, (int) $userId);
+            $result = ['success' => true];
+            break;
+
         /* ---------------- Nákupný zoznam ---------------- */
         case 'shopping_get':
         case 'shopping_add_recipe':
@@ -365,6 +376,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         case 'shopping_toggle':
         case 'shopping_delete':
         case 'shopping_clear':
+        case 'shopping_set_qty':
             if (!shopping_available($pdo)) {
                 $result = ['success' => false, 'error' => 'Nákupný zoznam ešte nie je v databáze pripravený.'];
                 break;
@@ -384,6 +396,18 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             } elseif ($action === 'shopping_add_item') {
                 $surovinaId = (int) ($_POST['surovina_id'] ?? 0);
                 $nazov = surovina_display_name((string) ($_POST['nazov'] ?? ''));
+                // Množstvo (3.7): z polí pri pridávaní, inak z textu („2 l mlieko", „mlieko 2l")
+                $mnozstvo = is_numeric($_POST['mnozstvo'] ?? null) && (float) $_POST['mnozstvo'] > 0 ? min((float) $_POST['mnozstvo'], 100000.0) : null;
+                $jednotka = in_array($_POST['jednotka'] ?? '', SUROVINA_JEDNOTKY, true) ? (string) $_POST['jednotka'] : null;
+                if ($mnozstvo === null) {
+                    $rozpoznane = shopping_rozpoznaj_mnozstvo((string) ($_POST['text'] ?? $_POST['nazov'] ?? ''));
+                    if ($rozpoznane['mnozstvo'] !== null) {
+                        [$mnozstvo, $jednotka] = [$rozpoznane['mnozstvo'], $rozpoznane['jednotka']];
+                        if ($surovinaId <= 0) {
+                            $nazov = surovina_display_name($rozpoznane['nazov']);
+                        }
+                    }
+                }
                 if ($surovinaId > 0) {
                     $find = $pdo->prepare('SELECT id, nazov FROM suroviny WHERE id = ?');
                     $find->execute([$surovinaId]);
@@ -394,11 +418,20 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
                     $find = $pdo->prepare('SELECT id, nazov FROM suroviny WHERE kluc = ?');
                     $find->execute([surovina_key($nazov)]);
                     $surovina = $find->fetch();
+                    if (!$surovina && $mnozstvo !== null && function_exists('ai_podobna_surovina')) {
+                        // „500 g múky" → Múka (iný pád ako v číselníku)
+                        $katalog = [];
+                        foreach (get_all_suroviny($pdo) as $s) {
+                            $katalog[surovina_key($s['nazov'])] = ['id' => (int) $s['id'], 'nazov' => $s['nazov']];
+                        }
+                        $navrh = ai_podobna_surovina(surovina_key($nazov), $katalog);
+                        $surovina = $navrh && $navrh['druh'] === 'preklep' ? ['id' => $navrh['id'], 'nazov' => $navrh['nazov']] : false;
+                    }
                 }
                 if ($surovina) {
-                    shopping_add_item($pdo, $userId, (int) $surovina['id'], $surovina['nazov'], null, null, null);
+                    shopping_add_item($pdo, $userId, (int) $surovina['id'], $surovina['nazov'], $mnozstvo, $jednotka, null);
                 } elseif ($nazov !== '') {
-                    shopping_add_item($pdo, $userId, null, $nazov, null, null, null);
+                    shopping_add_item($pdo, $userId, null, $nazov, $mnozstvo, $jednotka, null);
                 } else {
                     $result = ['success' => false, 'error' => 'Napíš, čo treba kúpiť.'];
                 }
@@ -410,6 +443,13 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             } elseif ($action === 'shopping_toggle') {
                 $pdo->prepare('UPDATE nakupny_zoznam SET kupene = ? WHERE id = ?')
                     ->execute([!empty($_POST['kupene']) ? 1 : 0, $itemId]);
+            } elseif ($action === 'shopping_set_qty') {
+                // Úprava množstva ťuknutím v zozname (3.7); prázdne = bez množstva
+                $mnozstvo = is_numeric($_POST['mnozstvo'] ?? null) && (float) $_POST['mnozstvo'] > 0 ? (float) $_POST['mnozstvo'] : null;
+                $jednotka = (string) ($_POST['jednotka'] ?? '');
+                if (!shopping_nastav_mnozstvo($pdo, $itemId, $mnozstvo, $jednotka !== '' ? $jednotka : null)) {
+                    $result = ['success' => false, 'error' => 'Množstvo sa nepodarilo uložiť.'];
+                }
             } elseif ($action === 'shopping_delete') {
                 $pdo->prepare('DELETE FROM nakupny_zoznam WHERE id = ?')->execute([$itemId]);
             } elseif ($action === 'shopping_clear') {
@@ -512,7 +552,7 @@ $objednavkyHodnotenia = objednavky_maju_hodnotenia($pdo); // verzia 2.5, bez mig
 $aiEnabled = ai_dostupne() && $currentUserId !== null;
 $aiZostava = $aiEnabled ? ai_zostava($pdo, $currentUserId) : null;
 // AI asistent (Claude…) cez MCP, verzia 2.6: bez sql/migracia-2.6.sql sa v nastaveniach neukáže.
-$aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null;
+$aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null && is_admin(); // 3.7: len admin (appka má vlastnú AI)
 // AI asistent v appke (verzia 2.7): zapnutý s rovnakým kľúčom k AI ako recept z fotky, databázu netreba.
 $asistentEnabled = $aiEnabled;
 // Letáky obchodov (verzia 3.6): bez sql/migracia-3.6.sql sa v ponuke neukážu.
@@ -569,14 +609,16 @@ if ($uvodNevareny) {
 }
 
 // Tip na dnešný obed: recept z appky alebo z rodinnej kuchárky, ktorého aspoň 3 suroviny sú v akcii
-// v jednom obchode — striedajú sa po dňoch. Tip z kuchárky vyberá AI na pozadí (data-priprav-tip).
+// v jednom obchode — pri každom otvorení iný zo zásoby. Tipy z kuchárok vyberá AI na pozadí (data-priprav-tip).
 $uvodTip = null;
 $uvodPripravTip = false;
 if ($letakyEnabled && letaky_akcie_zapnute()) {
     try {
         $uvodAkcie = letaky_aktualne_akcie($pdo);
         $uvodPripravTip = letaky_uvod_chybaju_kucharky($pdo, $uvodAkcie) !== [];
-        $tip = letaky_tip_na_dnes($pdo, $uvodAkcie);
+        // pri každom otvorení iný tip zo zásoby — nie ten istý ako minule
+        $tip = letaky_tip_na_dnes($pdo, $uvodAkcie, $_SESSION['uvod_tip'] ?? null);
+        $_SESSION['uvod_tip'] = $tip['kluc'] ?? null;
         $r = $tip && $tip['druh'] === 'recept' ? ($receptyPodlaId[$tip['recept_id']] ?? null) : null;
         if ($tip && ($tip['druh'] === 'kucharka' || $r)) {
             $suroviny = [];
@@ -621,7 +663,14 @@ foreach ($recipeCategories as $kategoria) {
     }
 }
 usort($uvodKategorie, static fn($a, $b) => $b['pocet'] <=> $a['pocet']);
-$uvodKategorie = array_slice($uvodKategorie, 0, $objednavkyEnabled ? 3 : 4);
+// 3.7: dlaždice Letáky a Objednané (už nie sú v spodnej lište) — spolu so 4 dlaždicami vždy 2 × 2
+$uvodKategorie = array_slice($uvodKategorie, 0, 4 - ($objednavkyEnabled ? 1 : 0) - ($letakyEnabled ? 1 : 0));
+$uvodLetakyText = 'Kaufland, Tesco, Lidl, Billa';
+if ($letakyEnabled && !empty($uvodAkcie)) {
+    $uvodObchodyAkcie = count(array_unique(array_column($uvodAkcie, 'obchod')));
+    $uvodLetakyText = count($uvodAkcie) . ' ' . uvod_tvar(count($uvodAkcie), 'akcia', 'akcie', 'akcií') . ' v '
+        . $uvodObchodyAkcie . ' ' . uvod_tvar($uvodObchodyAkcie, 'obchode', 'obchodoch', 'obchodoch');
+}
 /** Ikona dlaždice podľa názvu kategórie. */
 function uvod_ikona_kategorie(string $nazov): string
 {
@@ -680,7 +729,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=58">
+    <link rel="stylesheet" href="style.css?v=59">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -707,7 +756,7 @@ header('X-Recepty-Offline: 1');
     </button>
     <?php if ($asistentEnabled): ?>
     <button type="button" class="btn app-bocna-asistent" onclick="openAsistent()" data-vyzaduje-siet>
-        <i class="bi bi-mic-fill" aria-hidden="true"></i>AI asistent
+        <i class="bi bi-stars" aria-hidden="true"></i>AI <?= ASISTENT_MENO ?>
     </button>
     <?php endif; ?>
     <!-- Recepty a Objednané jedlo sú dve stránky v hlavnom obsahu, prepína ich script.js (data-stranka) -->
@@ -750,9 +799,12 @@ header('X-Recepty-Offline: 1');
         <button type="button" class="app-bocna-polozka app-bocna-nastavenie" onclick="setupPasskeyFromApp()" data-vyzaduje-siet>
             <i class="bi bi-fingerprint" aria-hidden="true"></i><span class="app-bocna-text">Prihlásenie odtlačkom</span>
         </button>
+        <button type="button" class="app-bocna-polozka app-bocna-nastavenie" onclick="spustiPrehliadku()">
+            <i class="bi bi-signpost-split" aria-hidden="true"></i><span class="app-bocna-text">Prehliadka appky</span>
+        </button>
         <?php if ($aiAsistentEnabled): ?>
         <button type="button" class="app-bocna-polozka app-bocna-nastavenie" onclick="openAiAsistent()" data-vyzaduje-siet>
-            <i class="bi bi-stars" aria-hidden="true"></i><span class="app-bocna-text">Pripojiť k Claude</span>
+            <i class="bi bi-plug" aria-hidden="true"></i><span class="app-bocna-text">Pripojiť k Claude</span>
         </button>
         <?php endif; ?>
         <div class="app-bocna-pouzivatel">
@@ -897,7 +949,7 @@ header('X-Recepty-Offline: 1');
                     <?php if ($uvodTip['kucharka'] !== null): ?>
                     <button type="button" class="btn btn-primary" data-uvod="kucharka-recept" data-otazka="<?= htmlspecialchars($uvodTip['otazka']) ?>"
                             <?= $asistentEnabled ? '' : 'hidden' ?> data-vyzaduje-siet>Ukázať recept</button>
-                    <button type="button" class="btn uvod-tlacidlo-druhe" data-uvod="kucharka-nakup"
+                    <button type="button" class="btn uvod-tlacidlo-druhe" data-uvod="kucharka-nakup" data-nazov="<?= htmlspecialchars($uvodTip['nazov']) ?>"
                             data-obchod="<?= htmlspecialchars($uvodTip['obchodKluc']) ?>" data-vyzaduje-siet>Do nákupu</button>
                     <?php else: ?>
                     <button type="button" class="btn btn-primary" data-uvod="recept" data-recept-id="<?= $uvodTip['id'] ?>">Otvoriť recept</button>
@@ -909,7 +961,7 @@ header('X-Recepty-Offline: 1');
         </article>
         <?php endif; ?>
 
-        <?php if ($uvodKategorie || $objednavkyEnabled): ?>
+        <?php if ($uvodKategorie || $objednavkyEnabled || $letakyEnabled): ?>
         <div class="uvod-dlazdice">
             <?php foreach ($uvodKategorie as $kategoria): ?>
             <button type="button" class="uvod-dlazdica" data-uvod="kategoria" data-kategoria="<?= htmlspecialchars($kategoria['kluc']) ?>">
@@ -920,6 +972,15 @@ header('X-Recepty-Offline: 1');
                 </span>
             </button>
             <?php endforeach; ?>
+            <?php if ($letakyEnabled): ?>
+            <button type="button" class="uvod-dlazdica" data-uvod="letaky" data-vyzaduje-siet>
+                <i class="bi bi-newspaper uvod-dlazdica-ikona" aria-hidden="true"></i>
+                <span class="uvod-dlazdica-text">
+                    <strong>Letáky</strong>
+                    <span class="cislo"><?= htmlspecialchars($uvodLetakyText) ?></span>
+                </span>
+            </button>
+            <?php endif; ?>
             <?php if ($objednavkyEnabled): ?>
             <button type="button" class="uvod-dlazdica" data-uvod="objednane">
                 <i class="bi bi-bag uvod-dlazdica-ikona" aria-hidden="true"></i>
@@ -1326,8 +1387,9 @@ header('X-Recepty-Offline: 1');
         </div>
     </div>
     <div class="letaky-obsah">
+        <!-- Karty obchodov (3.7): biela karta s farebným pásikom, Otvoriť leták a Akcie (script.js dlazdica) -->
         <div class="letaky-dlazdice" id="letakyDlazdice" aria-live="polite"></div>
-        <p class="letaky-pozn">Ťuknutím sa otvorí aktuálny leták v PDF. Keď vyjde nový leták, príde upozornenie.</p>
+        <p class="letaky-pozn">Keď vyjde nový leták, príde upozornenie.</p>
         <section class="letaky-sekcia" id="letakyTipy" hidden>
             <h6 class="letaky-nadpis"><i class="bi bi-lightbulb me-1" aria-hidden="true"></i>Tip na tento týždeň</h6>
             <p class="letaky-pozn">Recept z appky alebo z našich kuchárok, na ktorý sú suroviny v akcii v jednom obchode.</p>
@@ -1344,8 +1406,8 @@ header('X-Recepty-Offline: 1');
             <div id="letakyAkcieZoznam"></div>
         </section>
         <?php if (is_admin() && letaky_ai_dostupne()): ?>
-        <section class="letaky-sekcia">
-            <h6 class="letaky-nadpis"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať leták</h6>
+        <details class="letaky-sekcia letaky-admin">
+            <summary class="letaky-nadpis"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať leták <small>(admin)</small></summary>
             <p class="letaky-pozn">Keď appka akcie obchodu sama nenačíta, nahraj leták v PDF alebo fotku strany. AI z neho prečíta potraviny v akcii.</p>
             <form id="letakyNahratForm" class="letaky-nahrat">
                 <select class="form-select" name="obchod" required aria-label="Obchod">
@@ -1356,7 +1418,7 @@ header('X-Recepty-Offline: 1');
                 <input type="file" class="form-control" name="letak" accept="application/pdf,image/*" required aria-label="Leták v PDF alebo fotka">
                 <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-upload me-1" aria-hidden="true"></i>Nahrať</button>
             </form>
-        </section>
+        </details>
         <?php endif; ?>
     </div>
 </div>
@@ -1857,9 +1919,20 @@ header('X-Recepty-Offline: 1');
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body">
-                <div class="surovina-combo mb-3">
+                <div class="surovina-combo mb-2">
                     <input type="text" id="shoppingAddInput" class="form-control" autocomplete="off" maxlength="100"
-                           placeholder="Pridať položku, napr. mlieko…" aria-label="Pridať položku do nákupu">
+                           placeholder="Pridať položku, napr. 2 l mlieko…" aria-label="Pridať položku do nákupu">
+                </div>
+                <!-- Množstvo pri pridávaní (3.7, nepovinné); appka ho rozpozná aj z textu („2 l mlieko") -->
+                <div class="shopping-pridat-mnozstvo mb-3">
+                    <span class="shopping-pridat-popis">Množstvo:</span>
+                    <input type="text" id="shoppingAddMnozstvo" class="form-control" inputmode="decimal" maxlength="8"
+                           placeholder="–" aria-label="Množstvo novej položky (nepovinné)">
+                    <select id="shoppingAddJednotka" class="form-select" aria-label="Jednotka novej položky">
+                        <?php foreach (['ks', 'g', 'kg', 'ml', 'dl', 'l', 'balenie', 'PL', 'ČL', 'plátok', 'strúčik'] as $j): ?>
+                        <option value="<?= $j ?>"><?= $j ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
                 <div id="shoppingList" aria-live="polite"></div>
             </div>
@@ -1892,8 +1965,8 @@ header('X-Recepty-Offline: 1');
      Recepty a Objednané prepínajú stránky, ostatné otvárajú okná.
      Tie isté akcie ako horná lišta na PC. Nákup a Viac sa otvárajú nad receptami
      a lišta ostáva viditeľná, ostatné okná (recept, formulár) ju zakryjú. -->
-<!-- Spodná lišta (3.7): štyri rovnaké dlaždice Recepty, Nákup, Letáky, Hlas. Keď niektorá časť
-     nie je zapnutá, nahradí ju Objednané alebo Viac. Pridať je v hornej lište. -->
+<!-- Spodná lišta (3.7): štyri rovnaké dlaždice Recepty, Nákup, AI, Viac. Letáky a Objednané sú v okne Viac
+     a ako dlaždice na úvode. Bez AI je namiesto nej Objednané. Pridať je v hornej lište. -->
 <nav class="spodna-lista d-md-none" id="spodnaLista" aria-label="Hlavné menu">
     <button type="button" class="spodna-lista-polozka is-active" data-lista="recepty" aria-current="page">
         <i class="bi bi-journal-text" aria-hidden="true"></i><span>Recepty</span>
@@ -1904,24 +1977,18 @@ header('X-Recepty-Offline: 1');
             <span class="spodna-lista-pocet<?= $shoppingCount ? '' : ' d-none' ?>" id="spodnaListaPocet"><?= $shoppingCount ?></span></span><span>Nákup</span>
     </button>
     <?php endif; ?>
-    <?php if ($letakyEnabled): ?>
-    <button type="button" class="spodna-lista-polozka" data-lista="letaky" data-vyzaduje-siet>
-        <i class="bi bi-tag" aria-hidden="true"></i><span>Letáky</span>
+    <?php if ($asistentEnabled): ?>
+    <button type="button" class="spodna-lista-polozka je-hlas" data-lista="hlas" data-vyzaduje-siet aria-label="AI asistentka <?= ASISTENT_MENO ?>">
+        <i class="bi bi-stars" aria-hidden="true"></i><span>AI</span>
     </button>
     <?php elseif ($objednavkyEnabled): ?>
     <button type="button" class="spodna-lista-polozka" data-lista="objednane">
         <i class="bi bi-bag" aria-hidden="true"></i><span>Objednané</span>
     </button>
     <?php endif; ?>
-    <?php if ($asistentEnabled): ?>
-    <button type="button" class="spodna-lista-polozka je-hlas" data-lista="hlas" data-vyzaduje-siet>
-        <i class="bi bi-mic-fill" aria-hidden="true"></i><span>Hlas</span>
-    </button>
-    <?php else: ?>
     <button type="button" class="spodna-lista-polozka" data-lista="viac">
         <i class="bi bi-list" aria-hidden="true"></i><span>Viac</span>
     </button>
-    <?php endif; ?>
 </nav>
 <!-- ================= MODAL: Viac (len telefón) — motív, biometria, upozornenia, správa ================= -->
 <div class="modal fade modal-s-listou" id="viacModal" tabindex="-1" aria-hidden="true" aria-labelledby="viacModalTitle">
@@ -1973,18 +2040,23 @@ header('X-Recepty-Offline: 1');
                     <?php endif; ?>
                     <?php if ($asistentEnabled): ?>
                     <button type="button" class="viac-riadok" onclick="openAsistent()" data-vyzaduje-siet>
-                        <i class="bi bi-mic-fill viac-ikona" aria-hidden="true"></i>
-                        <span class="viac-text">AI asistent<small>Povedz, čo potrebuješ</small></span>
+                        <i class="bi bi-stars viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">AI asistentka <?= ASISTENT_MENO ?><small>Povedz, čo potrebuješ</small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
                     <?php if ($aiAsistentEnabled): ?>
                     <button type="button" class="viac-riadok" onclick="openAiAsistent()" data-vyzaduje-siet>
-                        <i class="bi bi-stars viac-ikona" aria-hidden="true"></i>
+                        <i class="bi bi-plug viac-ikona" aria-hidden="true"></i>
                         <span class="viac-text">Pripojiť k Claude<small>Recepty z appky Claude</small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
+                    <button type="button" class="viac-riadok" onclick="spustiPrehliadku()">
+                        <i class="bi bi-signpost-split viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">Prehliadka appky<small><?= ASISTENT_MENO ?> ukáže, čo kde nájdeš</small></span>
+                        <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
+                    </button>
                     <?php if (is_admin()): ?>
                     <a href="admin/index.php" class="viac-riadok" data-vyzaduje-siet>
                         <i class="bi bi-gear viac-ikona" aria-hidden="true"></i>
@@ -2010,19 +2082,21 @@ header('X-Recepty-Offline: 1');
     <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-md-down">
         <div class="modal-content asistent">
             <div class="modal-header">
-                <h5 class="modal-title" id="asistentTitle"><i class="bi bi-mic-fill me-2 text-warning" aria-hidden="true"></i>AI asistent</h5>
+                <h5 class="modal-title" id="asistentTitle"><i class="bi bi-stars me-2 text-warning" aria-hidden="true"></i><?= ASISTENT_MENO ?>
+                    <small class="asistent-podtitul">AI asistentka</small></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body asistent-rozhovor" id="asistentRozhovor" aria-live="polite">
+                <!-- Pozdrav menom (3.7): pri otvorení ho Varečka aj povie nahlas (script.js, asistent.otvor) -->
                 <div class="asistent-uvod" id="asistentUvod">
-                    <p>Ťukni na mikrofón a povedz, čo potrebuješ. Napríklad:</p>
+                    <div class="asistent-bublina je-asistent asistent-pozdrav" id="asistentPozdrav">Ahoj <?= htmlspecialchars($menoOslovenie) ?>, tu <?= ASISTENT_MENO ?>. Čo ideme dnes robiť?</div>
                     <div class="asistent-navrhy">
+                        <button type="button" class="asistent-navrh" data-text="Čo uvariť na obed?">„Čo uvariť na obed?“</button>
                         <button type="button" class="asistent-navrh" data-text="Čo treba kúpiť?">„Čo treba kúpiť?“</button>
                         <button type="button" class="asistent-navrh" data-text="Čo sme dlho nevarili?">„Čo sme dlho nevarili?“</button>
-                        <button type="button" class="asistent-navrh" data-text="Kedy sme naposledy robili guláš?">„Kedy sme naposledy robili guláš?“</button>
-                        <button type="button" class="asistent-navrh" data-text="Navrhni mi recept na bábovku.">„Navrhni mi recept na bábovku.“</button>
+                        <button type="button" class="asistent-navrh" data-text="Chcem pridať nový recept.">„Chcem pridať nový recept.“</button>
                     </div>
-                    <p class="asistent-pozn">Asistent vie recepty hľadať, uložiť nový recept, zapísať, že ste varili, a pridať suroviny do nákupu. Zapisuje sa to pod tvojím menom.</p>
+                    <p class="asistent-pozn"><?= ASISTENT_MENO ?> vie recepty hľadať, uložiť nový recept, zapísať, že ste varili, a pridať suroviny do nákupu. Zapisuje sa to pod tvojím menom. Keď sa pýtaš hlasom, odpovie aj nahlas.</p>
                 </div>
             </div>
             <div class="asistent-pata">
@@ -2035,10 +2109,6 @@ header('X-Recepty-Offline: 1');
                            autocomplete="off" enterkeyhint="send" aria-label="Otázka pre asistenta">
                     <button type="submit" class="btn btn-primary" aria-label="Poslať"><i class="bi bi-send-fill" aria-hidden="true"></i></button>
                 </form>
-                <div class="form-check form-switch asistent-nahlas" id="asistentNahlasWrap">
-                    <input class="form-check-input" type="checkbox" role="switch" id="asistentNahlas" checked>
-                    <label class="form-check-label" for="asistentNahlas">Čítať odpovede nahlas</label>
-                </div>
                 <!-- AI hlas (3.5): prirodzenejší a iPhone ho prečíta aj v tichom režime; inak hlas telefónu -->
                 <div class="asistent-hlas d-none" id="asistentHlasWrap" role="group" aria-label="Hlas">
                     <span class="asistent-hlas-popis">Hlas:</span>
@@ -2296,6 +2366,9 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_SUROVINY = <?= json_encode($allSuroviny, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
     window.APP_JEDNOTKY = <?= json_encode(SUROVINA_JEDNOTKY, JSON_UNESCAPED_UNICODE) ?>;
     window.APP_IS_ADMIN = <?= is_admin() ? 'true' : 'false' ?>;
+    // Sprievodca appkou (3.7): ukáže sa sám, kým ho používateľ neprejde alebo nepreskočí (users.prehliadka_at)
+    window.APP_PREHLIADKA = <?= json_encode(['ukazat' => prehliadka_ukazat($pdo, $currentUserId), 'pouzivatel' => (int) $currentUserId,
+        'meno' => $menoOslovenie, 'asistentka' => ASISTENT_MENO, 'ai' => $asistentEnabled], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
     window.APP_AI = <?= $aiEnabled ? 'true' : 'false' ?>; // recept z fotky (includes/ai.php)
     // Objednané jedlo (includes/objednavky.php): zoznam je priamo v stránke, takže ho vidno aj bez internetu.
     window.APP_OBJEDNAVKY = <?= json_encode($objednavky, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
@@ -2303,7 +2376,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=62"></script>
+<script src="script.js?v=63"></script>
 </body>
 </html>
 <?php

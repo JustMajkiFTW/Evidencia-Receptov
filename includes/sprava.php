@@ -93,7 +93,7 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=57">
+    <link rel="stylesheet" href="../style.css?v=59">
 </head>
 <body class="ma-spodnu-listu sprava">
 
@@ -191,23 +191,24 @@ function sprava_koniec(PDO $pdo): void
 </main>
 </div>
 
-<!-- Spodná lišta (telefón) — tie isté položky ako na stránke receptov, Správa patrí pod Viac -->
-<nav class="spodna-lista d-md-none<?= $u['objednavky'] && $u['nakup'] ? ' ma-5-poloziek' : '' ?>" aria-label="Hlavné menu">
+<!-- Spodná lišta (telefón, 3.7) — tá istá ako na stránke receptov: Recepty, Nákup, AI, Viac. Správa patrí pod Viac. -->
+<nav class="spodna-lista d-md-none" aria-label="Hlavné menu">
     <a href="../index.php" class="spodna-lista-polozka">
         <i class="bi bi-journal-text" aria-hidden="true"></i><span>Recepty</span>
-    </a>
-    <?php if ($u['objednavky']): ?>
-    <a href="../index.php?otvor=objednavky" class="spodna-lista-polozka">
-        <i class="bi bi-bag" aria-hidden="true"></i><span>Objednané</span>
-    </a>
-    <?php endif; ?>
-    <a href="../index.php?otvor=pridat" class="spodna-lista-polozka">
-        <span class="spodna-lista-pridat" aria-hidden="true"><i class="bi <?= $u['ai'] ? 'bi-camera' : 'bi-plus-lg' ?>"></i></span><span>Pridať</span>
     </a>
     <?php if ($u['nakup']): ?>
     <a href="../index.php?otvor=nakup" class="spodna-lista-polozka">
         <span class="spodna-lista-ikona" aria-hidden="true"><i class="bi bi-cart3"></i>
             <?php if ($u['nakupPocet']): ?><span class="spodna-lista-pocet"><?= $u['nakupPocet'] ?></span><?php endif; ?></span><span>Nákup</span>
+    </a>
+    <?php endif; ?>
+    <?php if ($u['ai']): ?>
+    <a href="../index.php?asistent=hlas" class="spodna-lista-polozka je-hlas" aria-label="AI asistentka <?= ASISTENT_MENO ?>">
+        <i class="bi bi-stars" aria-hidden="true"></i><span>AI</span>
+    </a>
+    <?php elseif ($u['objednavky']): ?>
+    <a href="../index.php?otvor=objednavky" class="spodna-lista-polozka">
+        <i class="bi bi-bag" aria-hidden="true"></i><span>Objednané</span>
     </a>
     <?php endif; ?>
     <a href="../index.php?otvor=viac" class="spodna-lista-polozka is-active" aria-current="page">

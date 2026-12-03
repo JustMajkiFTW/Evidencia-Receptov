@@ -222,12 +222,16 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
         if (!str_contains($uloha, 'SUROVINY V AKCII:') || !str_contains($uloha, 'strana 7')) {
             chyba(400, 'Chýbajú suroviny v akcii alebo strana kuchárky.');
         }
-        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => json_encode([
+        // od 3.7 viac receptov naraz: druhý má len 2 suroviny v akcii a appka ho zahodí
+        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => json_encode(['recepty' => [[
             'nazov' => 'Ratatouille', 'kucharka' => 'Testovacia zeleninová kuchárka', 'strana' => 7, 'suroviny' => [
                 ['surovina' => 'Cuketa', 'mnozstvo' => 2, 'jednotka' => 'ks'], ['surovina' => 'Baklažán', 'mnozstvo' => 1, 'jednotka' => 'ks'],
                 ['surovina' => 'rajčiny', 'mnozstvo' => 500, 'jednotka' => 'g'], ['surovina' => 'Cesnak', 'mnozstvo' => 3, 'jednotka' => 'strúčik'],
                 ['surovina' => 'Olivový olej', 'mnozstvo' => 4, 'jednotka' => 'PL'],
-            ]], JSON_UNESCAPED_UNICODE)]]], 'finishReason' => 'STOP']]]);
+            ]], [
+            'nazov' => 'Cuketový šalát', 'kucharka' => 'Testovacia zeleninová kuchárka', 'strana' => 7, 'suroviny' => [
+                ['surovina' => 'Cuketa', 'mnozstvo' => 1, 'jednotka' => 'ks'], ['surovina' => 'Cesnak', 'mnozstvo' => 1, 'jednotka' => 'strúčik'],
+            ]]]], JSON_UNESCAPED_UNICODE)]]], 'finishReason' => 'STOP']]]);
     }
     $casti = $telo['contents'][0]['parts'] ?? [];
     $vyziva = vyziva_odpoved((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''),
