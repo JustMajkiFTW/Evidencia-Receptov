@@ -3865,9 +3865,9 @@ const asistent = (function initAsistent() {
     let zmeny = false;      // asistent niečo zapísal → po zatvorení obnoviť stránku
     let odomknute = false;  // iOS: prvé čítanie nahlas musí začať priamo po ťuknutí
 
-    // Čítanie nahlas (3.7, bez prepínača): otázka hlasom → odpoveď aj nahlas, napísaná otázka → len text.
-    // Pri každej odpovedi je 🔊 na vypočutie.
-    let citatNahlas = false;
+    // Čítanie nahlas (3.7, bez prepínača): každú odpoveď povie nahlas — aj na napísanú otázku.
+    // Kto nechce počuť, stlmí telefón. Pri každej odpovedi je aj 🔊 na zopakovanie.
+    const citatNahlas = true;
 
     // Ktorý hlas (3.5): AI hlas alebo hlas telefónu — zapamätané v tomto zariadení. Prepínač len keď sú oba.
     let volbaHlasu = aiHlas ? 'ai' : 'telefon';
@@ -4094,7 +4094,7 @@ const asistent = (function initAsistent() {
             poslednyCancel = Date.now();
         }
         // tiché „odomknutie" z ťuknutia (data:…) nechať dohrať — po jeho prerušení by ďalší zvuk iPhone nepustil
-        if (!String(prehravac.src).startsWith('data:')) prehravac.pause();
+        if (!tichyZvuk || prehravac.src !== tichyZvuk) prehravac.pause();
         nastavStav('hovori', 'Chystám hlas…');
         const plati = () => ziadostHlasu === ziadost && !ziadost.signal.aborted && stav === 'hovori';
         try {
@@ -4195,11 +4195,27 @@ const asistent = (function initAsistent() {
 
     /** iPhone: prvé čítanie musí začať priamo pri ťuknutí, potom už ide aj samo. Tiché „odomknutie" sa neruší. */
     let prehravacOdomknuty = false;
+    let tichyZvuk = '';
+    /** 0,1 s ticha ako WAV (8 kHz, 16 bit, mono) — na odomknutie prehrávača ťuknutím. */
+    function tichoAdresa() {
+        if (tichyZvuk) return tichyZvuk;
+        const vzorky = 800;
+        const buf = new ArrayBuffer(44 + vzorky * 2);
+        const v = new DataView(buf);
+        const pis = (od, text) => { for (let i = 0; i < text.length; i++) v.setUint8(od + i, text.charCodeAt(i)); };
+        pis(0, 'RIFF'); v.setUint32(4, 36 + vzorky * 2, true); pis(8, 'WAVE'); pis(12, 'fmt ');
+        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true);
+        v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); pis(36, 'data'); v.setUint32(40, vzorky * 2, true);
+        tichyZvuk = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+        return tichyZvuk;
+    }
     function odomkniHlas() {
-        // AI hlas: iPhone dovolí prehrať zvuk neskôr (po odpovedi) len v prehrávači, ktorý raz pustilo ťuknutie.
+        // AI hlas: iPhone dovolí prehrať zvuk neskôr (po odpovedi, keď AI hlas vyrábala aj pár sekúnd) len v prehrávači,
+        // ktorý raz pustilo ťuknutie. 3.7: naozajstné ticho 0,1 s — prázdny WAV (0 vzoriek) iPhone neprehral,
+        // takže sa prehrávač neodomkol a pomalší AI hlas hral až po ťuknutí na reproduktor.
         if (prehravac && !prehravacOdomknuty) {
             prehravacOdomknuty = true;
-            prehravac.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+            prehravac.src = tichoAdresa();
             const pokus = prehravac.play();
             if (pokus && pokus.catch) pokus.catch(() => { prehravacOdomknuty = false; });
         }
@@ -4439,7 +4455,7 @@ const asistent = (function initAsistent() {
             if (chyba === 'nejde') {
                 rozpoznavanieNefunguje('Mikrofón tu appka použiť nemôže. Ťukni do poľa nižšie a nadiktuj to mikrofónom na klávesnici.');
             } else if (text) {
-                posli(text, true);
+                posli(text);
             } else if (stav === 'pocuva') {
                 nastavStav('caka', chyba || undefined);
             }
@@ -4468,12 +4484,10 @@ const asistent = (function initAsistent() {
     });
 
     /* ---------- Rozhovor so serverom ---------- */
-    /** $hlasom: otázka z mikrofónu — odpoveď sa prečíta aj nahlas. */
-    async function posli(text, hlasom = false) {
+    async function posli(text) {
         text = String(text || '').trim();
         if (!text || stav === 'premysla') return;
         prestanHovorit();
-        citatNahlas = hlasom;
         bublina('pouzivatel', text);
         nastavStav('premysla');
         const formData = new FormData();
@@ -4484,7 +4498,6 @@ const asistent = (function initAsistent() {
     /** Nahrávka (iPhone): otázka sa ukáže, až keď ju server prepíše. */
     async function posliZvuk(blob) {
         prestanHovorit();
-        citatNahlas = true; // nahrávka = otázka hlasom
         bublina('pouzivatel', '…');
         const bublinaOtazky = rozhovorEl.lastElementChild;
         nastavStav('premysla', 'Chvíľku, počúvam nahrávku…');

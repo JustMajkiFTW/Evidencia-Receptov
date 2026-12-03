@@ -2106,7 +2106,7 @@ header('X-Recepty-Offline: 1');
                         <button type="button" class="asistent-navrh" data-text="Čo sme dlho nevarili?">„Čo sme dlho nevarili?“</button>
                         <button type="button" class="asistent-navrh" data-text="Chcem pridať nový recept.">„Chcem pridať nový recept.“</button>
                     </div>
-                    <p class="asistent-pozn"><?= ASISTENT_MENO ?> vie recepty hľadať, uložiť nový recept, zapísať, že ste varili, a pridať suroviny do nákupu. Zapisuje sa to pod tvojím menom. Keď sa pýtaš hlasom, odpovie aj nahlas.</p>
+                    <p class="asistent-pozn"><?= ASISTENT_MENO ?> vie recepty hľadať, uložiť nový recept, zapísať, že ste varili, a pridať suroviny do nákupu. Zapisuje sa to pod tvojím menom. Odpovede povie aj nahlas.</p>
                 </div>
             </div>
             <div class="asistent-pata">
@@ -2386,7 +2386,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=64"></script>
+<script src="script.js?v=65"></script>
 </body>
 </html>
 <?php

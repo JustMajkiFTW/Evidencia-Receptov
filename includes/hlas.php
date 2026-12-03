@@ -72,7 +72,8 @@ function hlas_limit_minuty(string $sluzba, bool $zapisat = false): bool
 }
 
 /** Gemini TTS → ['ok' => true, 'mime' => 'audio/wav', 'data' => bajty] alebo chyba. */
-function hlas_gemini(string $text): array
+/** $maxCakanie: koľko sekúnd najviac počkať pri minútovom limite (odpoveď v appke krátko, príprava vopred dlhšie). */
+function hlas_gemini(string $text, int $maxCakanie = 4): array
 {
     $modely = ai_env('HLAS_MODEL_GEMINI');
     $modely = $modely !== '' ? (preg_split('/[\s,;]+/', $modely, -1, PREG_SPLIT_NO_EMPTY) ?: []) : HLAS_PREDVOLENE_MODELY_GEMINI;
@@ -130,7 +131,7 @@ function hlas_gemini(string $text): array
                 break;
             }
             $cakaj = preg_match('/"retryDelay"\s*:\s*"(\d+)/', $telo, $m) ? (int) $m[1] : 10;
-            if ($pokus === 1 && $cakaj <= 15) {
+            if ($pokus === 1 && $cakaj <= $maxCakanie) {
                 sleep(max(1, $cakaj));
                 continue;
             }
@@ -205,7 +206,7 @@ function hlas_vyrob(string $text, bool $trvale = false): array
             $chyby[] = $sluzba . ': dnes minutý limit';
             continue;
         }
-        $vysledok = $sluzba === 'google' ? hlas_google($text) : hlas_gemini($text);
+        $vysledok = $sluzba === 'google' ? hlas_google($text) : hlas_gemini($text, $trvale ? 15 : 4);
         if ($vysledok['ok']) {
             @file_put_contents(($trvale ? hlas_trvaly_priecinok() : $priecinok) . '/' . $kluc . '.' . ($vysledok['mime'] === 'audio/mpeg' ? 'mp3' : 'wav'), $vysledok['data']);
             hlas_uprac_cache();
