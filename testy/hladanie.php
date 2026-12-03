@@ -232,11 +232,18 @@ if (getenv('TEST_DB_NAME')) {
             }
             $suroviny[$nazov] = $id;
         }
-        $pdo->prepare('INSERT INTO recipes (name, created_by) VALUES (?, ?)')->execute(['Zeleninové rizoto (test tipu)', $kto]);
+        $pdo->prepare('INSERT INTO recipes (name, created_by, category) VALUES (?, ?, ?)')->execute(['Zeleninové rizoto (test tipu)', $kto, 'Hlavné jedlá']);
         $receptTip = (int) $pdo->lastInsertId();
+        // 3.7: dezert s tými istými surovinami v akcii — do tipu na obed nesmie ísť
+        $pdo->prepare('INSERT INTO recipes (name, created_by, category) VALUES (?, ?, ?)')->execute(['Cuketový koláč (test tipu)', $kto, 'Dezerty']);
+        $receptDezert = (int) $pdo->lastInsertId();
         foreach (['Cuketa' => 1, 'Baklažán' => 1, 'Rajčiny' => 300] as $nazov => $mnozstvo) {
             $pdo->prepare('INSERT INTO recept_suroviny (recept_id, surovina_id, mnozstvo, jednotka) VALUES (?, ?, ?, ?)')
                 ->execute([$receptTip, $suroviny[$nazov], $mnozstvo, $nazov === 'Rajčiny' ? 'g' : 'ks']);
+        }
+        foreach (['Cuketa' => 2, 'Baklažán' => 1, 'Rajčiny' => 100] as $nazov => $mnozstvo) {
+            $pdo->prepare('INSERT INTO recept_suroviny (recept_id, surovina_id, mnozstvo, jednotka) VALUES (?, ?, ?, ?)')
+                ->execute([$receptDezert, $suroviny[$nazov], $mnozstvo, $nazov === 'Rajčiny' ? 'g' : 'ks']);
         }
         $pdo->query("DELETE FROM letaky WHERE obchod = 'billa'");
         $pdo->query("DELETE FROM letaky_tipy WHERE obchod = 'billa'");
@@ -321,6 +328,9 @@ if (getenv('TEST_DB_NAME')) {
                 'Tipy z kuchárok z týždenného upozornenia sa uložia aj pre úvod (recept s 2 surovinami v akcii sa zahodí)', json_encode($zKucharky, JSON_UNESCAPED_UNICODE));
             $zasoba = array_column(letaky_uvod_zasoba($pdo, $akcieBilla), null, 'nazov');
             $kuch = $zasoba['Ratatouille'] ?? [];
+            over(!isset($zasoba['Cuketový koláč (test tipu)']) && letaky_uvod_obedova_kategoria('Hlavné jedlá') && letaky_uvod_obedova_kategoria('Fit')
+                && !letaky_uvod_obedova_kategoria('Raňajky') && !letaky_uvod_obedova_kategoria('Rýchlovky') && !letaky_uvod_obedova_kategoria(null),
+                'Tip na obed z appky len z Hlavných jedál a Fit (dezert s tými istými akciami nie)', json_encode(array_keys($zasoba), JSON_UNESCAPED_UNICODE));
             over(($zasoba['Zeleninové rizoto (test tipu)']['druh'] ?? '') === 'recept' && ($kuch['druh'] ?? '') === 'kucharka'
                 && ($kuch['kucharka'] ?? '') === 'Testovacia zeleninová kuchárka' && ($kuch['strana'] ?? 0) === 7 && count($kuch['suroviny'] ?? []) === 4
                 && ($kuch['suroviny'][0]['cena'] ?? null) !== null,
@@ -364,6 +374,7 @@ if (getenv('TEST_DB_NAME')) {
             $pdo->prepare('DELETE FROM letaky WHERE id = ?')->execute([$letakId]);
             $pdo->prepare('DELETE FROM kucharky WHERE id = ?')->execute([$kucharkaId]);
             $pdo->prepare('DELETE FROM recipes WHERE id = ?')->execute([$receptTip]);
+            $pdo->prepare('DELETE FROM recipes WHERE id = ?')->execute([$receptDezert]);
             foreach ($noveSuroviny as $id) {
                 $pdo->prepare('DELETE FROM suroviny WHERE id = ?')->execute([$id]);
             }

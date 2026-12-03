@@ -1171,7 +1171,7 @@ function letaky_kucharka_tipy(PDO $pdo, string $obchod, array $akcie, int $max =
     }
     // Rovnaké akcie a strany už AI posudzovala a nič nevybrala — nepýtať sa jej znova pri každom behu cronu
     $znacka = letaky_cache_priecinok() . '/tip-' . $obchod . '-' . md5(json_encode([array_column($vAkcii, 'id'),
-        array_map(static fn($r) => $r['kucharka_id'] . ':' . $r['strana'], $strany), $max]));
+        array_map(static fn($r) => $r['kucharka_id'] . ':' . $r['strana'], $strany), $max, 'obed']));
     if (is_file($znacka) && filemtime($znacka) > time() - 7 * 86400) {
         return [];
     }
@@ -1187,6 +1187,8 @@ function letaky_kucharka_tipy(PDO $pdo, string $obchod, array $akcie, int $max =
     $pokyny = 'Si skúsený domáci kuchár rodinnej appky na recepty (Slovensko). Dostaneš strany z rodinných kuchárok a zoznam surovín, '
         . 'ktoré sú tento týždeň v akcii v obchode ' . LETAKY_OBCHODY[$obchod]['nazov'] . '. Vyber zo strán najviac ' . $max . ' rôznych receptov, '
         . 'ktoré použijú čo najviac surovín v akcii (každý aspoň ' . LETAKY_MIN_SUROVIN . ') a hodia sa na bežné rodinné varenie, najlepší prvý. '
+        // 3.7: tip na obed — len hlavné jedlá (aj ľahké/fit), nie polievky, raňajky, dezerty, pečivo, rýchle večere a predjedlá
+        . 'Vyberaj len hlavné jedlá vhodné na obed (aj ľahké alebo fit), nie polievky, raňajky, dezerty, koláče, pečivo, nátierky ani rýchle večere. '
         . 'Vráť JSON: recepty = zoznam, v každom nazov = názov receptu po slovensky (z češtiny prelož), kucharka = názov knihy, strana = číslo strany, '
         . 'suroviny = len suroviny receptu, ktoré sú v akcii: surovina = presne názov zo zoznamu v akcii, mnozstvo = množstvo z receptu ako číslo '
         . '(inak 0), jednotka = jedna z: ' . implode(', ', $jednotky) . ' (inak prázdne). '
@@ -1428,6 +1430,14 @@ function letaky_recept_do_nakupu(PDO $pdo, int $userId, string $kto, int $recept
 
 const LETAKY_UVOD_KUCHARKY_MAX = 5;   // koľko receptov z kuchárok vyberie AI pre jeden obchod (jedna požiadavka)
 const LETAKY_UVOD_APPKA_MAX = 10;     // koľko receptov z appky v akcii ide do zásoby
+const LETAKY_UVOD_VERZIA = 2;         // zmena výberu (2 = len jedlá na obed) — staré zásoby z kuchárok sa vyberú znova
+
+/** Tip na obed (3.7): z receptov appky len kategórie Hlavné jedlá a Nízko kal. / Fit (nie raňajky, dezerty, večere…). */
+function letaky_uvod_obedova_kategoria(?string $kategoria): bool
+{
+    $k = surovina_key((string) $kategoria);
+    return $k !== '' && (str_contains($k, 'hlavn') || str_contains($k, 'fit') || str_contains($k, 'nizko kal'));
+}
 
 /** Súbor so zásobou tipov z kuchárok pre úvod — jeden na obchod (vybrané pre aktuálne akcie obchodu). */
 function letaky_uvod_subor(string $obchod): string
@@ -1440,7 +1450,7 @@ function letaky_uvod_znacka(array $akcie, string $obchod): string
 {
     $id = array_column(array_filter($akcie, static fn($a) => $a['obchod'] === $obchod), 'id');
     sort($id);
-    return md5(implode(',', $id));
+    return md5(LETAKY_UVOD_VERZIA . '|' . implode(',', $id));
 }
 
 /** Uložená zásoba tipov z kuchárok pre obchod: ['znacka', 'cas', 'tipy' => [...]], alebo null. */
@@ -1549,8 +1559,16 @@ function letaky_uvod_zasoba(PDO $pdo, ?array $akcie = null): array
     $suroviny = static fn(array $zoznam): array => array_map(static fn($s) => ['nazov' => (string) ($s['surovina'] ?? $s['nazov'] ?? ''),
         'cena' => $s['cena'] ?? null, 'povodna_cena' => $s['povodna_cena'] ?? null], $zoznam);
     $zasoba = [];
+    $kategorie = [];
+    foreach ($pdo->query('SELECT id, category FROM recipes') as $r) {
+        $kategorie[(int) $r['id']] = $r['category'];
+    }
     foreach (letaky_recepty_v_akcii($pdo, LETAKY_MIN_SUROVIN, $akcie) as $r) {
         $kluc = 'r' . $r['recept_id'];
+        // na obed len hlavné jedlá a fit — raňajky, dezerty, polievky, rýchlovky/večere nie
+        if (!letaky_uvod_obedova_kategoria($kategorie[(int) $r['recept_id']] ?? null)) {
+            continue;
+        }
         if (!isset($zasoba[$kluc]) && count($zasoba) < LETAKY_UVOD_APPKA_MAX) {
             $zasoba[$kluc] = ['druh' => 'recept', 'kluc' => $kluc, 'recept_id' => (int) $r['recept_id'], 'nazov' => $r['nazov'],
                 'obchod' => $r['obchod'], 'kucharka' => null, 'strana' => null, 'suroviny' => $suroviny($r['suroviny'])];
