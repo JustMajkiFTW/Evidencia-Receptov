@@ -506,6 +506,30 @@ foreach (preg_split('/\s+/u', trim((string) ($user['full_name'] ?: $user['userna
     }
 }
 
+// Úvodná stránka (3.7): pripomienka najdlhšie nevareného receptu (viac ako 90 dní)
+// a útrata za objednané jedlo v tomto mesiaci. Databázu netreba meniť.
+$uvodNevareny = null;
+foreach ($recipes as $r) {
+    $dni = days_since($r['last_made_date']);
+    if ($dni !== null && $dni > 90 && ($uvodNevareny === null || $dni > $uvodNevareny['dni'])) {
+        $uvodNevareny = ['id' => (int) $r['id'], 'nazov' => (string) $r['name'], 'dni' => $dni];
+    }
+}
+$uvodUtrata = 0.0;
+$uvodObjednavok = 0;
+foreach ($objednavky as $o) {
+    if (strncmp((string) $o['datum'], date('Y-m'), 7) === 0) {
+        $uvodUtrata += (float) ($o['cena'] ?? 0);
+        $uvodObjednavok++;
+    }
+}
+$uvodMesiac = ['', 'januári', 'februári', 'marci', 'apríli', 'máji', 'júni', 'júli', 'auguste', 'septembri', 'októbri', 'novembri', 'decembri'][(int) date('n')];
+/** „1 položka", „3 položky", „5 položiek" — slovenské tvary podľa počtu. */
+function uvod_tvar(int $n, string $jeden, string $dva, string $pat): string
+{
+    return $n === 1 ? $jeden : ($n >= 2 && $n <= 4 ? $dva : $pat);
+}
+
 // Značka pre sw.js: túto stránku si môže uložiť a ukázať ju bez internetu (len na čítanie).
 header('X-Recepty-Offline: 1');
 ?>
@@ -527,8 +551,8 @@ header('X-Recepty-Offline: 1');
     <title>Evidencia receptov</title>
 
     <!-- PWA -->
-    <link rel="manifest" href="manifest.json?v=4">
-    <meta name="theme-color" content="#f59e0b">
+    <link rel="manifest" href="manifest.json?v=5">
+    <meta name="theme-color" content="#1D4ED8">
     <link rel="icon" type="image/png" sizes="192x192" href="app-icons/icon-192.png?v=4">
     <link rel="apple-touch-icon" sizes="180x180" href="app-icons/apple-touch-icon.png?v=4">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -537,7 +561,10 @@ header('X-Recepty-Offline: 1');
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=54">
+    <!-- Písmo (3.7): Plus Jakarta Sans na text, JetBrains Mono na gramáže a ceny. Z toho istého CDN ako Bootstrap, sw.js ho uloží aj na offline. -->
+    <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/plus-jakarta-sans@5.3.0/index.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.0/500.css" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=55">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -711,6 +738,78 @@ header('X-Recepty-Offline: 1');
             <?php endforeach; ?>
         </select>
     </div>
+    <!-- Úvod (3.7): rýchle akcie a pripomienka dlho nevareného receptu. Pri hľadaní
+         alebo vybranej kategórii ho script.js skryje, aby boli výsledky hneď na očiach.
+         Dlaždice sú len na telefóne (na PC sú tie isté položky v bočnej ponuke). -->
+    <section class="uvod" id="uvod" aria-label="Rýchle akcie">
+        <div class="uvod-dlazdice d-md-none">
+            <button type="button" class="uvod-dlazdica" data-uvod="pridat" data-vyzaduje-siet>
+                <span class="uvod-ikona je-modra" aria-hidden="true"><i class="bi <?= $aiEnabled ? 'bi-camera' : 'bi-plus-lg' ?>"></i></span>
+                <span class="uvod-dlazdica-text">
+                    <strong><?= $aiEnabled ? 'Odfotiť recept' : 'Pridať recept' ?></strong>
+                    <span><?= $aiEnabled ? 'AI prepis alebo ručne' : 'Napísať ručne' ?></span>
+                </span>
+            </button>
+            <?php if ($shoppingEnabled): ?>
+            <button type="button" class="uvod-dlazdica" data-uvod="nakup" data-vyzaduje-siet>
+                <span class="uvod-ikona je-zelena" aria-hidden="true"><i class="bi bi-cart3"></i></span>
+                <span class="uvod-dlazdica-text">
+                    <strong>Nákupný zoznam</strong>
+                    <span id="uvodNakupPocet"><?= $shoppingCount
+                        ? '<span class="cislo">' . $shoppingCount . '</span> ' . uvod_tvar($shoppingCount, 'položka', 'položky', 'položiek') . ' · naživo'
+                        : 'Prázdny · naživo' ?></span>
+                </span>
+            </button>
+            <?php endif; ?>
+            <?php if ($letakyEnabled): ?>
+            <button type="button" class="uvod-dlazdica" data-uvod="letaky" data-vyzaduje-siet>
+                <span class="uvod-ikona je-zelena" aria-hidden="true"><i class="bi bi-tag"></i></span>
+                <span class="uvod-dlazdica-text">
+                    <strong>Letáky a akcie</strong>
+                    <span>Kaufland, Tesco, Lidl, Billa</span>
+                </span>
+            </button>
+            <?php endif; ?>
+            <?php if ($objednavkyEnabled): ?>
+            <button type="button" class="uvod-dlazdica" data-uvod="objednane">
+                <span class="uvod-ikona je-marhulova" aria-hidden="true"><i class="bi bi-bag"></i></span>
+                <span class="uvod-dlazdica-text">
+                    <strong>Objednané jedlá</strong>
+                    <span><?= $uvodObjednavok
+                        ? '<span class="cislo">' . number_format($uvodUtrata, 2, ',', ' ') . ' €</span> v ' . $uvodMesiac
+                        : 'V ' . $uvodMesiac . ' zatiaľ nič' ?></span>
+                </span>
+            </button>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($uvodNevareny || $letakyEnabled): ?>
+        <div class="uvod-zvyraznenie">
+            <?php if ($uvodNevareny): ?>
+            <div class="uvod-pripomienka">
+                <span class="uvod-dni" aria-hidden="true"><span class="cislo"><?= $uvodNevareny['dni'] ?></span><small>dní</small></span>
+                <span class="uvod-pripomienka-text">
+                    <small>Dlho ste nevarili<span class="visually-hidden"> · <?= $uvodNevareny['dni'] ?> dní</span></small>
+                    <strong><?= htmlspecialchars($uvodNevareny['nazov']) ?></strong>
+                </span>
+                <button type="button" class="btn uvod-otvorit" data-uvod="recept" data-recept-id="<?= $uvodNevareny['id'] ?>">Otvoriť</button>
+            </div>
+            <?php endif; ?>
+            <?php if ($letakyEnabled): ?>
+            <!-- Letáky ako zvýraznenie len na PC (na telefóne sú dlaždicou vyššie) -->
+            <div class="uvod-letaky d-none d-md-flex">
+                <span class="uvod-ikona je-zelena" aria-hidden="true"><i class="bi bi-tag"></i></span>
+                <span class="uvod-pripomienka-text">
+                    <small>Letáky a akcie</small>
+                    <strong>Kaufland, Tesco, Lidl, Billa</strong>
+                </span>
+                <button type="button" class="btn uvod-letaky-otvorit" data-uvod="letaky" data-vyzaduje-siet>Pozrieť akcie</button>
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
+    </section>
+
     <!-- Kategórie ako veľké tlačidlá — nastavujú ten istý filter ako skrytý výber kategórie vyššie. -->
     <div class="kategoria-cipy" role="group" aria-label="Kategória receptov">
         <button type="button" class="kategoria-cip is-active" data-kategoria="" aria-pressed="true">Všetko</button>
@@ -2055,7 +2154,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=59"></script>
+<script src="script.js?v=60"></script>
 </body>
 </html>
 <?php

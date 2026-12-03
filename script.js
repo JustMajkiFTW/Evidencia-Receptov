@@ -869,6 +869,14 @@ const shopping = (function initShopping() {
             listaPocetEl.textContent = open.length;
             listaPocetEl.classList.toggle('d-none', open.length === 0);
         }
+        // Dlaždica Nákupný zoznam na úvode (3.7).
+        const uvodPocetEl = document.getElementById('uvodNakupPocet');
+        if (uvodPocetEl) {
+            const n = open.length;
+            uvodPocetEl.innerHTML = n
+                ? '<span class="cislo">' + n + '</span> ' + (n === 1 ? 'položka' : n <= 4 ? 'položky' : 'položiek') + ' · naživo'
+                : 'Prázdny · naživo';
+        }
 
         // Pri prekreslení (aj pri obnove z iného zariadenia) zachováme posun okna
         // a fokus na políčku tej istej položky.
@@ -5013,3 +5021,46 @@ window.letakyApi = letaky;
 function openLetaky() {
     if (letaky) letaky.open();
 }
+
+/* ========================================================================
+   Úvod receptov (3.7): dlaždice rýchlych akcií a pripomienka dlho nevareného
+   receptu. Pri hľadaní alebo vybranej kategórii sa úvod skryje, aby boli
+   výsledky hneď pod poľom hľadania.
+   ======================================================================== */
+(function initUvod() {
+    const uvod = document.getElementById('uvod');
+    if (!uvod) return;
+
+    uvod.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-uvod]');
+        if (!btn || btn.disabled) return;
+        switch (btn.dataset.uvod) {
+            case 'pridat':
+                if (window.aiRecept) window.aiRecept.otvor();
+                else openRecipeModal();
+                break;
+            case 'nakup':
+                openShoppingModal();
+                break;
+            case 'letaky':
+                openLetaky();
+                break;
+            case 'objednane':
+                if (objednavky) objednavky.prejdi('objednane');
+                break;
+            case 'recept':
+                // Rovnako ako ťuknutie na kartu receptu v zozname.
+                document.querySelector('.recipe-row[data-recipe-id="' + btn.dataset.receptId + '"]')?.click();
+                break;
+        }
+    });
+
+    const hladanie = document.getElementById('recipeSearch');
+    const kategoria = document.getElementById('recipeCategoryFilter');
+    const aktualizuj = () => {
+        uvod.hidden = (hladanie && hladanie.value.trim() !== '') || (kategoria && kategoria.value !== '');
+    };
+    hladanie?.addEventListener('input', aktualizuj);
+    kategoria?.addEventListener('change', aktualizuj);
+    aktualizuj();
+})();
