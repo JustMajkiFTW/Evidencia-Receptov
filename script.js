@@ -5388,6 +5388,10 @@ const prehliadka = (function initPrehliadka() {
     ];
 
     const AUTO_PAUZA = 1300; // po dohovorení chvíľu počkať, kým ide ďalší krok
+    // iPhone/iPad (3.7): zvuk spoľahlivo pustí len ťuknutie tesne pred ním — prvý krok čaká na ▶ Pustiť,
+    // potom už ide sám. Android a PC začnú hovoriť hneď po Začať.
+    const jeIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let cakaNaPlay = false;
 
     let kroky = [];
     let index = 0;
@@ -5497,7 +5501,17 @@ const prehliadka = (function initPrehliadka() {
         bublina.querySelector('.prehliadka-preskocit').addEventListener('click', () => skonci());
         bublina.querySelector('.prehliadka-spat').addEventListener('click', () => spat());
         bublina.querySelector('.prehliadka-dalej').addEventListener('click', () => {
-            if (kroky[index].uvod) hlasZapnuty = true; // Začať = ťuknutie, od teraz môže hovoriť (aj na iPhone)
+            if (cakaNaPlay) { // iPhone: ▶ Pustiť — hovoriť začne priamo z tohto ťuknutia
+                cakaNaPlay = false;
+                hlasZapnuty = true;
+                nastavTlacidla(kroky[index]);
+                hovorKrok(token);
+                return;
+            }
+            if (kroky[index].uvod) {
+                if (jeIOS) cakaNaPlay = true; // ďalší krok počká na ▶ Pustiť
+                else hlasZapnuty = true;      // Začať = ťuknutie, od teraz môže hovoriť
+            }
             dalej();
         });
         // ťuknutie mimo bubliny: pri kroku „ťukni" na zvýraznené miesto ho stlačí, inak nič (aby sa omylom nič nestlačilo)
@@ -5789,17 +5803,8 @@ const prehliadka = (function initPrehliadka() {
         bublina.querySelector('.prehliadka-text').textContent = text;
         bublina.querySelector('.prehliadka-krok').textContent = krok.uvod || krok.koniec ? '' : 'krok ' + poradie + ' z ' + pocet;
         bublina.querySelector('.prehliadka-postup span').style.width = (krok.uvod ? 0 : krok.koniec ? 100 : Math.round(poradie / pocet * 100)) + '%';
-        bublina.querySelector('.prehliadka-zopakuj').hidden = !!krok.nehovor;
-        bublina.querySelector('.prehliadka-pauza').hidden = !!(krok.nehovor || krok.tukni || krok.koniec);
-        bublina.querySelector('.prehliadka-tukni').hidden = !krok.tukni;
+        nastavTlacidla(krok);
         const dalejBtn = bublina.querySelector('.prehliadka-dalej');
-        dalejBtn.hidden = !!krok.tukni;
-        dalejBtn.innerHTML = krok.uvod ? '<i class="bi bi-play-fill" aria-hidden="true"></i> Začať' : krok.koniec ? 'Hotovo'
-            : 'Ďalej <i class="bi bi-chevron-right" aria-hidden="true"></i>';
-        bublina.querySelector('.prehliadka-spat').hidden = !!krok.uvod || index <= 1;
-        const preskocit = bublina.querySelector('.prehliadka-preskocit');
-        preskocit.textContent = krok.uvod ? 'Teraz nie' : 'Ukončiť';
-        preskocit.hidden = !!krok.koniec;
         svetlo.classList.toggle('je-tukni', !!krok.tukni);
         requestAnimationFrame(() => {
             poloz();
@@ -5807,8 +5812,25 @@ const prehliadka = (function initPrehliadka() {
             if (!krok.tukni) dalejBtn.focus({ preventScroll: true });
         });
         stavKroku = { hovori: false, demo: !!krok.demo };
-        if (!krok.nehovor) hovorKrok(moj);
+        if (!krok.nehovor && !cakaNaPlay) hovorKrok(moj);
         if (krok.demo) demo(krok, moj);
+    }
+
+    /** Tlačidlá bubliny podľa kroku (a či iPhone ešte čaká na ▶ Pustiť). */
+    function nastavTlacidla(krok) {
+        bublina.querySelector('.prehliadka-zopakuj').hidden = !!krok.nehovor || cakaNaPlay;
+        bublina.querySelector('.prehliadka-pauza').hidden = !!(krok.nehovor || krok.tukni || krok.koniec || cakaNaPlay);
+        bublina.querySelector('.prehliadka-tukni').hidden = !krok.tukni;
+        const dalejBtn = bublina.querySelector('.prehliadka-dalej');
+        dalejBtn.hidden = !!krok.tukni;
+        dalejBtn.classList.toggle('je-play', cakaNaPlay);
+        dalejBtn.innerHTML = krok.uvod ? '<i class="bi bi-play-fill" aria-hidden="true"></i> Začať'
+            : cakaNaPlay ? '<i class="bi bi-play-fill" aria-hidden="true"></i> Pustiť'
+            : krok.koniec ? 'Hotovo' : 'Ďalej <i class="bi bi-chevron-right" aria-hidden="true"></i>';
+        bublina.querySelector('.prehliadka-spat').hidden = !!krok.uvod || index <= 1;
+        const preskocit = bublina.querySelector('.prehliadka-preskocit');
+        preskocit.textContent = krok.uvod ? 'Teraz nie' : 'Ukončiť';
+        preskocit.hidden = !!krok.koniec;
     }
 
     function skonci() {
@@ -5858,6 +5880,7 @@ const prehliadka = (function initPrehliadka() {
         window.scrollTo(0, 0);
         kroky = vyberKroky();
         hlasZapnuty = false;
+        cakaNaPlay = false;
         pauza = false;
         vytvor();
         ukaz(0);

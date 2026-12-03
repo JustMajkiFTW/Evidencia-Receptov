@@ -3712,3 +3712,7 @@ body.prehliadka-bezi { overflow: hidden; }
     .prehliadka-bublina.je-koniec .prehliadka-hotovo { animation: none; }
 }
 
+/* iPhone: ▶ Pustiť pred prvým krokom sprievodcu pulzuje, aby bolo jasné, kam ťuknúť */
+.prehliadka-dalej.je-play { animation: prehliadka-play 1.4s ease-in-out infinite; }
+@keyframes prehliadka-play { 0%, 100% { box-shadow: 0 0 0 0 rgba(185, 56, 21, .5); } 50% { box-shadow: 0 0 0 8px rgba(185, 56, 21, 0); } }
+@media (prefers-reduced-motion: reduce) { .prehliadka-dalej.je-play { animation: none; } }
