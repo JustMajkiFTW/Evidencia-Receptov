@@ -5,7 +5,8 @@
  * Release sa tu ukáže sám — netreba nič dopisovať.
  *
  * Stránka má vlastný vzhľad zo Stitch návrhu: CSS je v includes/zmeny.css (zostavuje ho
- * nastroje/zmeny-css/zostav.sh), skript v includes/zmeny.js, oboje sa vkladá priamo sem.
+ * nastroje/zmeny-css/zostav.sh), skripty v includes/zmeny.js a includes/zmeny-zdielanie.js
+ * (od 3.7.2 zdieľanie vydania alebo prehľadu ako obrázok), všetko sa vkladá priamo sem.
  * Písma a ikony sú z Google Fonts. Motív zdieľa s appkou cez theme.js (kľúč nas-theme).
  */
 require_once __DIR__ . '/../includes/config.php';
@@ -27,6 +28,7 @@ krsort($generacie);
 $najnovsie = $vydania[0] ?? null;
 $pocetMigracii = count(array_filter($vydania, fn(array $v): bool => $v['migracia']));
 $najstarsie = $vydania ? $vydania[count($vydania) - 1] : null;
+$poradie = array_flip(array_column($vydania, 'tag'));   // tag → poradie v údajoch na zdieľanie
 
 $nacitane = '';
 if ($udaje['nacitane'] > 0) {
@@ -67,9 +69,10 @@ $polozka = function (array $p) use ($tPopis, $tIkonaOk, $tPodbody): string {
         . '<div class="min-w-0"><span class="' . $tPopis . '">' . $p['text'] . '</span>' . $pod . '</div></li>';
 };
 
-/** Odkaz na release dole na karte. */
-$pataKarty = function (array $v) use ($h): string {
-    return '<span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Evidencia-Receptov</span>'
+/** Dole na karte: Zdieľať ako obrázok a odkaz na release. */
+$pataKarty = function (array $v) use ($h, $poradie): string {
+    return '<button type="button" data-zdielaj="' . (int) ($poradie[$v['tag']] ?? 0) . '" class="inline-flex items-center gap-gutter-xs min-h-10 px-gutter-md py-gutter-xs rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">'
+        . '<span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">share</span><span class="font-label text-label-lg">Zdieľať</span></button>'
         . '<a href="' . $h($v['url']) . '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-gutter-xs text-light-primary dark:text-dark-primary hover:underline shrink-0">'
         . '<span class="font-label text-label-sm">GitHub release</span><span class="material-symbols-outlined text-body-md" aria-hidden="true">open_in_new</span></a>';
 };
@@ -90,7 +93,7 @@ $pataKarty = function (array $v) use ($h): string {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;700&amp;family=Fira+Code:wght@500&amp;family=Work+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&amp;icon_names=arrow_back,check_circle,dark_mode,database,expand_more,light_mode,open_in_new,refresh,search,terminal&amp;display=block" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&amp;icon_names=arrow_back,check_circle,close,dark_mode,database,download,expand_more,light_mode,open_in_new,refresh,search,share,terminal&amp;display=block" rel="stylesheet">
   <style><?php readfile(__DIR__ . '/../includes/zmeny.css'); ?>
 .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
   </style>
@@ -134,6 +137,14 @@ $pataKarty = function (array $v) use ($h): string {
             <span class="material-symbols-outlined text-body-md" aria-hidden="true">refresh</span><span class="font-label text-label-sm">Obnoviť</span>
           </a>
         </p>
+        <?php if ($vydania): ?>
+        <div class="pt-gutter-xs">
+          <button type="button" data-zdielaj="prehlad" class="inline-flex items-center gap-gutter-sm min-h-10 px-gutter-md py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">share</span>
+            <span class="font-label text-label-lg">Zdieľať prehľad ako obrázok</span>
+          </button>
+        </div>
+        <?php endif; ?>
         <?php if ($udaje['chyba'] !== null): ?>
         <p role="alert" class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container px-gutter-md py-gutter-sm font-body text-body-md">
           <?= $vydania ? 'Nové vydania sa teraz nedajú zistiť, zobrazuje sa posledný uložený zoznam.' : 'Zoznam vydaní sa teraz nedá načítať.' ?>
@@ -283,8 +294,35 @@ $pataKarty = function (array $v) use ($h): string {
     </main>
   </div>
 
+  <!-- Okno so zdieľaním (obrázok kreslí includes/zmeny-zdielanie.js) -->
+  <div id="zdielanie" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-gutter-lg" role="dialog" aria-modal="true" aria-labelledby="zdielanie-nadpis">
+    <div class="w-full sm:max-w-lg max-h-[92vh] flex flex-col gap-gutter-md bg-light-surface dark:bg-dark-surface-container-low rounded-t-xl sm:rounded-xl p-gutter-md md:p-gutter-lg border border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <h2 id="zdielanie-nadpis" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Zdieľať</h2>
+        <button type="button" id="zdielanie-zavriet" aria-label="Zavrieť" class="inline-flex items-center justify-center w-12 h-12 rounded-full text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container">
+        <img id="zdielanie-nahlad" alt="Náhľad obrázka na zdieľanie" class="hidden w-full h-auto">
+      </div>
+      <p id="zdielanie-hlaska" role="status" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Pripravujem obrázok…</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+        <button type="button" id="zdielanie-zdielat" class="inline-flex items-center justify-center gap-gutter-sm min-h-14 px-gutter-md rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary disabled:opacity-50">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">share</span><span class="font-label text-title-md">Zdieľať</span>
+        </button>
+        <button type="button" id="zdielanie-stiahnut" class="inline-flex items-center justify-center gap-gutter-sm min-h-14 px-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface disabled:opacity-50">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">download</span><span class="font-label text-title-md">Stiahnuť</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="application/json" id="zmeny-data"><?= json_encode(['vydania' => zmeny_pre_zdielanie($vydania), 'migracie' => $pocetMigracii],
+      JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
   <script>
 <?php readfile(__DIR__ . '/../includes/zmeny.js'); ?>
+<?php readfile(__DIR__ . '/../includes/zmeny-zdielanie.js'); ?>
   </script>
 </body>
 </html>

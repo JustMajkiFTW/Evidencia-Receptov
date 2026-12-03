@@ -2,7 +2,7 @@
 module.exports = {
   darkMode: 'class',
   // Triedy sa hľadajú v šablóne stránky Zmeny, v spracovaní releasov a v jej skripte.
-  content: ['../../admin/zmeny.php', '../../includes/zmeny.php', '../../includes/zmeny.js'],
+  content: ['../../admin/zmeny.php', '../../includes/zmeny.php', '../../includes/zmeny.js', '../../includes/zmeny-zdielanie.js'],
   theme: {
     extend: {
       colors: {

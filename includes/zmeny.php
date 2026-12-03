@@ -430,6 +430,58 @@ function zmeny_md_inline(string $text): string
         . htmlspecialchars($kody[(int) $m[1]] ?? '', ENT_QUOTES, 'UTF-8') . '</code>', $html) ?? $html;
 }
 
+/**
+ * HTML položky → úseky textu pre obrázok na zdieľanie: [[text, tučné], …].
+ * Obrázok kreslí prehliadač (includes/zmeny-zdielanie.js), HTML tam nejde.
+ */
+function zmeny_html_na_behy(string $html): array
+{
+    $behy = [];
+    $tucne = false;
+    foreach (preg_split('~(<strong\b[^>]*>|</strong>)~u', $html, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [] as $cast) {
+        if (preg_match('~^<strong\b~u', $cast)) {
+            $tucne = true;
+            continue;
+        }
+        if ($cast === '</strong>') {
+            $tucne = false;
+            continue;
+        }
+        $text = html_entity_decode(strip_tags($cast), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = (string) preg_replace('~\s+~u', ' ', $text);
+        if ($text !== '') {
+            $behy[] = [$text, $tucne];
+        }
+    }
+    return $behy;
+}
+
+/** Údaje pre obrázky na zdieľanie (bez technických poznámok — tie rodinu nezaujímajú). */
+function zmeny_pre_zdielanie(array $vydania): array
+{
+    $vystup = [];
+    foreach ($vydania as $v) {
+        $sekcie = [];
+        foreach ($v['sekcie'] as $s) {
+            $sekcie[] = [
+                'n' => $s['nadpis'] === null ? null : html_entity_decode(strip_tags($s['nadpis']), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                'p' => array_map(fn(array $p): array => [
+                    'b' => zmeny_html_na_behy($p['text']),
+                    'p' => array_map('zmeny_html_na_behy', $p['pod']),
+                ], $s['polozky']),
+            ];
+        }
+        $vystup[] = [
+            'tag'      => $v['tag'],
+            'nazov'    => $v['nazov'],
+            'datum'    => $v['datum'],
+            'migracia' => $v['migracia'],
+            'sekcie'   => $sekcie,
+        ];
+    }
+    return $vystup;
+}
+
 /** „1 vydanie", „3 vydania", „7 vydaní" */
 function zmeny_pocet_vydani(int $pocet): string
 {

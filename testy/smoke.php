@@ -1146,7 +1146,8 @@ over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Prehľad všetk
 over(str_contains($o->telo, 'href="index.php"') && str_contains($o->telo, '../theme.js'), 'Zmeny majú cestu späť do Správy a spoločný motív');
 // Vydania sú z testy/zmeny-vydania.json (ZMENY_ZDROJ), nie z GitHubu.
 // Text na hľadanie (data-search) obsahuje celý release, preto ho pri kontrole zobrazenia vynecháme.
-$zmenyBezHladania = (string) preg_replace('~ data-search="[^"]*"~', '', $o->telo);
+// Vynecháme aj skripty (komentáre /** … */ a údaje na obrázky).
+$zmenyBezHladania = (string) preg_replace(['~ data-search="[^"]*"~', '~<script\b.*?</script>~s'], '', $o->telo);
 over(str_contains($o->telo, 'Generácia 3.x') && str_contains($o->telo, 'Generácia 1.x') && str_contains($o->telo, 'data-tab="v3"'), 'Zmeny delia vydania podľa generácií');
 over(str_contains($o->telo, '>V3.7.0<') && str_contains($o->telo, 'Najnovšie') && str_contains($o->telo, 'Technické poznámky'), 'Najnovšie vydanie je zvýraznené aj s technickými poznámkami');
 over(str_contains($o->telo, 'sql/migracia-3.6.sql') && str_contains($o->telo, 'Migrácia SQL') && str_contains($o->telo, 'Bez migrácie'), 'Zmeny ukazujú migrácie zo zápisu releasu');
@@ -1154,6 +1155,12 @@ over(!str_contains($zmenyBezHladania, '**') && !str_contains($zmenyBezHladania, 
 over(!str_contains($o->telo, '<script>alert') && str_contains($zmenyBezHladania, '&lt;script&gt;') && !str_contains($o->telo, 'javascript:alert')
     && !str_contains($zmenyBezHladania, 'example.com/zle') && !str_contains($o->telo, 'V9.9.9'), 'Text releasu je escapovaný, cudzie odkazy a koncepty sa nezobrazia');
 over(str_contains($p->get('admin/index.php')->telo, 'href="zmeny.php"'), 'Zo Správy vedie odkaz na Zmeny');
+// Zdieľanie ako obrázok (3.7.2): údaje pre obrázky v <script type="application/json">, bez neescapovaného HTML.
+$zdielanieJson = preg_match('~<script type="application/json" id="zmeny-data">(.*?)</script>~s', $o->telo, $m) ? json_decode($m[1], true) : null;
+over(is_array($zdielanieJson) && count($zdielanieJson['vydania'] ?? []) === 7 && ($zdielanieJson['vydania'][0]['tag'] ?? '') === 'V3.7.0'
+    && isset($zdielanieJson['vydania'][0]['sekcie'][0]['p'][0]['b']), 'Zmeny majú údaje na obrázok pre každé vydanie');
+over(str_contains($o->telo, 'data-zdielaj="prehlad"') && str_contains($o->telo, 'data-zdielaj="0"') && str_contains($o->telo, 'id="zdielanie-stiahnut"')
+    && !str_contains($m[1] ?? '', '<script'), 'Zmeny majú tlačidlá Zdieľať a údaje na obrázok sú escapované');
 $o = (new Prehliadac($adresa))->get('admin/zmeny.php');
 over(in_array($o->kod, [301, 302, 303], true), 'Zmeny bez prihlásenia presmerujú na prihlásenie', $o->popis());
 
