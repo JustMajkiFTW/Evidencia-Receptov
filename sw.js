@@ -15,7 +15,7 @@
 // obsahuje CSRF token a dáta viazané na session. Ostatné PHP stránky (login,
 // admin, webauthn) idú vždy len na sieť. Bump CACHE_NAME pri každej zmene
 // statických súborov.
-const CACHE_NAME = 'recepty-static-v62';
+const CACHE_NAME = 'recepty-static-v63';
 const STRANKA_CACHE = 'recepty-stranka';   // posledná kópia index.php (prežije aktualizáciu appky)
 const FOTKY_CACHE = 'recepty-fotky';       // fotky receptov (prežijú aktualizáciu appky)
 const MAX_FOTIEK = 250;                    // ~200 kB na fotku → najviac okolo 50 MB
@@ -44,12 +44,18 @@ const CDN_ASSETS = [
     'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css',
     'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/fonts/bootstrap-icons.woff2?dd67030699838ea613ee6dbda90effa6',
     // Písmo od verzie 3.7 (štýly a súbory pre latinku vrátane slovenských znakov).
-    'https://cdn.jsdelivr.net/npm/@fontsource-variable/plus-jakarta-sans@5.3.0/index.css',
-    'https://cdn.jsdelivr.net/npm/@fontsource-variable/plus-jakarta-sans@5.3.0/files/plus-jakarta-sans-latin-wght-normal.woff2',
-    'https://cdn.jsdelivr.net/npm/@fontsource-variable/plus-jakarta-sans@5.3.0/files/plus-jakarta-sans-latin-ext-wght-normal.woff2',
-    'https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.0/500.css',
-    'https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.0/files/jetbrains-mono-latin-500-normal.woff2',
-    'https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.3.0/files/jetbrains-mono-latin-ext-500-normal.woff2',
+    'https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/400.css',
+    'https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css',
+    'https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/files/atkinson-hyperlegible-latin-400-normal.woff2',
+    'https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/files/atkinson-hyperlegible-latin-ext-400-normal.woff2',
+    'https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/files/atkinson-hyperlegible-latin-700-normal.woff2',
+    'https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/files/atkinson-hyperlegible-latin-ext-700-normal.woff2',
+    'https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css',
+    'https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/files/newsreader-latin-wght-normal.woff2',
+    'https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/files/newsreader-latin-ext-wght-normal.woff2',
+    'https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css',
+    'https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/files/ibm-plex-mono-latin-500-normal.woff2',
+    'https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/files/ibm-plex-mono-latin-ext-500-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {

@@ -869,14 +869,6 @@ const shopping = (function initShopping() {
             listaPocetEl.textContent = open.length;
             listaPocetEl.classList.toggle('d-none', open.length === 0);
         }
-        // Dlaždica Nákupný zoznam na úvode (3.7).
-        const uvodPocetEl = document.getElementById('uvodNakupPocet');
-        if (uvodPocetEl) {
-            const n = open.length;
-            uvodPocetEl.innerHTML = n
-                ? '<span class="cislo">' + n + '</span> ' + (n === 1 ? 'položka' : n <= 4 ? 'položky' : 'položiek') + ' · naživo'
-                : 'Prázdny · naživo';
-        }
 
         // Pri prekreslení (aj pri obnove z iného zariadenia) zachováme posun okna
         // a fokus na políčku tej istej položky.
@@ -3445,7 +3437,7 @@ window.aiRecept = (function initAiRecept() {
         document.body.classList.toggle('lista-skryta', otvorene.some((el) => !el.classList.contains('modal-s-listou')));
         const zalozka = otvorene.find((el) => el.classList.contains('modal-s-listou'));
         oznacPolozku(zalozka === shoppingEl ? 'nakup' : zalozka === viacEl ? 'viac'
-            : (objednavky ? ({ letaky: 'viac' }[objednavky.aktualna()] || objednavky.aktualna()) : 'recepty'));
+            : (objednavky ? objednavky.aktualna() : 'recepty'));
     }
     document.addEventListener('show.bs.modal', (e) => {
         e.target.classList.add('je-otvarane');
@@ -3463,11 +3455,19 @@ window.aiRecept = (function initAiRecept() {
     lista.addEventListener('click', (e) => {
         const btn = e.target.closest('.spodna-lista-polozka');
         if (!btn) return;
-        switch (btn.dataset.lista) {
+        akciaListy(btn.dataset.lista);
+    });
+
+    /** Akcia položky lišty; volá ju aj horná lišta na telefóne (Pridať, Viac). */
+    function akciaListy(nazov) {
+        switch (nazov) {
+            case 'letaky':
+                openLetaky(); // sám zavrie otvorené okno a prepne stránku
+                break;
             case 'recepty':
             case 'objednane': {
                 // Otvorené okno (Nákup, Viac) najprv zavrieme, potom stránka (alebo posun hore, ak už na nej si).
-                const stranka = btn.dataset.lista;
+                const stranka = nazov;
                 if (document.querySelector('.modal.show')) {
                     poZatvoreniOkien(() => { if (objednavky && objednavky.aktualna() !== stranka) objednavky.prejdi(stranka); });
                 } else if (objednavky) {
@@ -3488,8 +3488,29 @@ window.aiRecept = (function initAiRecept() {
                     poZatvoreniOkien(() => bootstrap.Modal.getOrCreateInstance(viacEl).show());
                 }
                 break;
+            case 'hlas':
+                poZatvoreniOkien(() => openAsistent());
+                break;
         }
-    });
+    }
+
+    // ── Horná lišta na telefóne (3.7): meno otvorí Viac, Pridať ako v lište, prepínač motívu ──
+    document.querySelectorAll('.horna-lista [data-otvor]').forEach((btn) => btn.addEventListener('click', () => {
+        if (!btn.disabled) akciaListy(btn.dataset.otvor);
+    }));
+    const temaHore = document.getElementById('horna-lista-tema');
+    if (temaHore) {
+        const ikona = () => {
+            const tmavy = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+            temaHore.querySelector('.bi').className = 'bi ' + (tmavy ? 'bi-sun' : 'bi-moon-stars');
+            temaHore.setAttribute('aria-label', tmavy ? 'Prepnúť na svetlý režim' : 'Prepnúť na tmavý režim');
+        };
+        ikona();
+        temaHore.addEventListener('click', () => {
+            document.getElementById('themeToggle')?.click(); // to isté tlačidlo ako v bočnej ponuke (theme.js)
+            setTimeout(ikona);
+        });
+    }
 
     // ── Okno Viac: prepínač motívu ovláda to isté tlačidlo ako bočná ponuka na PC (theme.js) ──
     const temaPrepinac = document.getElementById('viacTemaPrepinac');
@@ -5013,7 +5034,7 @@ const letaky = (function initLetaky() {
         nacitaj().then(vykresli);
     }
 
-    return { open, nacitaj, najlacnejsia, receptAkcie };
+    return { open, nacitaj, najlacnejsia, receptAkcie, doNakupu };
 })();
 window.letakyApi = letaky;
 
@@ -5022,10 +5043,23 @@ function openLetaky() {
     if (letaky) letaky.open();
 }
 
+/** Objednané jedlo (okno Viac na telefóne): zavrie Viac a prepne stránku. */
+function openObjednane() {
+    if (!objednavky) return;
+    const otvorene = document.querySelector('.modal.show');
+    if (otvorene) {
+        otvorene.addEventListener('hidden.bs.modal', () => objednavky.prejdi('objednane'), { once: true });
+        bootstrap.Modal.getInstance(otvorene)?.hide();
+    } else {
+        objednavky.prejdi('objednane');
+    }
+}
+
 /* ========================================================================
-   Úvod receptov (3.7): dlaždice rýchlych akcií a pripomienka dlho nevareného
-   receptu. Pri hľadaní alebo vybranej kategórii sa úvod skryje, aby boli
-   výsledky hneď pod poľom hľadania.
+   Úvod receptov (3.7, „Kuchynská tabuľa"): tip na dnešný obed z letákov,
+   dlaždice kategórií a Objednané jedlá, pripomienka dlho nevareného receptu.
+   Pri hľadaní alebo vybranej kategórii sa úvod skryje, aby boli výsledky
+   hneď pod poľom hľadania.
    ======================================================================== */
 (function initUvod() {
     const uvod = document.getElementById('uvod');
@@ -5035,22 +5069,20 @@ function openLetaky() {
         const btn = e.target.closest('[data-uvod]');
         if (!btn || btn.disabled) return;
         switch (btn.dataset.uvod) {
-            case 'pridat':
-                if (window.aiRecept) window.aiRecept.otvor();
-                else openRecipeModal();
-                break;
-            case 'nakup':
-                openShoppingModal();
-                break;
-            case 'letaky':
-                openLetaky();
-                break;
-            case 'objednane':
-                if (objednavky) objednavky.prejdi('objednane');
-                break;
             case 'recept':
                 // Rovnako ako ťuknutie na kartu receptu v zozname.
                 document.querySelector('.recipe-row[data-recipe-id="' + btn.dataset.receptId + '"]')?.click();
+                break;
+            case 'tip-nakup':
+                // Suroviny receptu v akcii do nákupu, rovnako ako na stránke Letáky.
+                if (letaky?.doNakupu) letaky.doNakupu('letak_recept_do_nakupu', { recipe_id: btn.dataset.receptId, obchod: btn.dataset.obchod }, btn);
+                break;
+            case 'kategoria':
+                document.querySelector('.kategoria-cip[data-kategoria="' + CSS.escape(btn.dataset.kategoria) + '"]')?.click();
+                document.getElementById('recipesTable')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                break;
+            case 'objednane':
+                openObjednane();
                 break;
         }
     });

@@ -686,8 +686,12 @@ if ($objednavkyVDb) {
     over(str_contains($stranka, 'id="strankaObjednane"') && str_contains($stranka, 'id="objednavkaForm"')
         && str_contains($stranka, 'data-stranka="objednane"'),
         'Objednané jedlo je samostatná stránka s formulárom a je v bočnej ponuke');
-    over((bool) preg_match('~<nav class="spodna-lista[^"]*ma-5-poloziek[^>]*>.*?data-lista="recepty".*?data-lista="objednane".*?data-lista="pridat".*?data-lista="nakup".*?data-lista="viac"~s', $stranka),
-        'Spodná lišta: Recepty, Objednané, Pridať, Nákup, Viac');
+    // 3.7: štyri dlaždice Recepty, Nákup, Letáky (inak Objednané), Hlas (bez AI Viac); Pridať a Viac sú v hornej lište.
+    over((bool) preg_match('~<nav class="spodna-lista[^>]*>.*?data-lista="recepty".*?data-lista="nakup".*?data-lista="(letaky|objednane)".*?data-lista="(hlas|viac)".*?</nav>~s', $stranka),
+        'Spodná lišta: Recepty, Nákup, Letáky/Objednané, Hlas/Viac');
+    over(str_contains($stranka, 'class="horna-lista') && str_contains($stranka, 'data-otvor="pridat"') && str_contains($stranka, 'data-otvor="viac"'),
+        'Horná lišta na telefóne: Pridať a účet (Viac)');
+    over(str_contains($stranka, 'onclick="openObjednane()"'), 'Objednané jedlo je dostupné aj z okna Viac');
     over(uspech($o) && is_array($o->json()['polozky'] ?? null), 'Objednávky sa načítajú', $o->popis());
 
     $o = akcia($p, $csrf, 'objednavka_ulozit', ['sluzba' => 'wolt', 'restauracia' => "  KFC $znacka  ", 'jedlo' => "Bucket\nhranolky",
