@@ -56,10 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     <script src="theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Prihlásenie — Evidencia receptov</title>
-    <link rel="manifest" href="manifest.json?v=5">
+    <link rel="manifest" href="manifest.json?v=6">
     <meta name="theme-color" content="#B93815">
-    <link rel="icon" type="image/png" sizes="192x192" href="app-icons/icon-192.png?v=4">
-    <link rel="apple-touch-icon" sizes="180x180" href="app-icons/apple-touch-icon.png?v=4">
+    <link rel="icon" type="image/png" sizes="192x192" href="app-icons/icon-192.png?v=5">
+    <link rel="apple-touch-icon" sizes="180x180" href="app-icons/apple-touch-icon.png?v=5">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Recepty">
@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=56">
+    <link rel="stylesheet" href="style.css?v=57">
 </head>
 <body class="d-flex align-items-center justify-content-center" style="min-height:100vh;">
 <button id="themeToggle" type="button" class="btn btn-outline-secondary btn-sm theme-toggle-floating"
@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
 <div class="card app-card shadow-sm mx-3" style="max-width:380px; width:100%;">
     <div class="card-body p-4">
         <div class="text-center mb-3">
-            <i class="bi bi-egg-fried fs-1 text-warning"></i>
+            <img src="app-icons/icon-192.png?v=5" alt="" width="64" height="64" class="app-logo-ikona">
             <h1 class="h4 mt-2 mb-0">Evidencia receptov</h1>
         </div>
 

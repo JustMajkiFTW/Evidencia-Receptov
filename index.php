@@ -634,10 +634,10 @@ header('X-Recepty-Offline: 1');
     <title>Evidencia receptov</title>
 
     <!-- PWA -->
-    <link rel="manifest" href="manifest.json?v=5">
+    <link rel="manifest" href="manifest.json?v=6">
     <meta name="theme-color" content="#B93815">
-    <link rel="icon" type="image/png" sizes="192x192" href="app-icons/icon-192.png?v=4">
-    <link rel="apple-touch-icon" sizes="180x180" href="app-icons/apple-touch-icon.png?v=4">
+    <link rel="icon" type="image/png" sizes="192x192" href="app-icons/icon-192.png?v=5">
+    <link rel="apple-touch-icon" sizes="180x180" href="app-icons/apple-touch-icon.png?v=5">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Recepty">
@@ -649,7 +649,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=56">
+    <link rel="stylesheet" href="style.css?v=57">
 </head>
 <body class="ma-spodnu-listu">
 
@@ -668,7 +668,7 @@ header('X-Recepty-Offline: 1');
 <div class="app-rozlozenie">
 <nav class="app-bocna d-none d-md-flex" aria-label="Hlavná ponuka">
     <div class="app-bocna-logo">
-        <span class="app-bocna-logo-ikona" aria-hidden="true"><i class="bi bi-egg-fried"></i></span>
+        <span class="app-bocna-logo-ikona" aria-hidden="true"><img src="app-icons/icon-192.png?v=5" alt=""></span>
         <span class="app-bocna-logo-text">Evidencia<br>receptov</span>
     </div>
     <button type="button" class="btn app-bocna-pridat app-nav-add" onclick="openRecipeModal()" data-vyzaduje-siet>
@@ -740,7 +740,7 @@ header('X-Recepty-Offline: 1');
 <main class="app-obsah">
 <!-- Horná lišta na telefóne (3.7): logo, meno (otvorí Viac s nastaveniami), motív a Pridať. -->
 <header class="horna-lista d-md-none">
-    <span class="horna-lista-logo" aria-hidden="true"><i class="bi bi-egg-fried"></i></span>
+    <span class="horna-lista-logo" aria-hidden="true"><img src="app-icons/icon-192.png?v=5" alt=""></span>
     <button type="button" class="horna-lista-ucet" data-otvor="viac" aria-label="Účet a nastavenia">
         <span class="horna-lista-nazov">Evidencia receptov</span>
         <span class="horna-lista-meno"><?= htmlspecialchars($menoOslovenie) ?> · nastavenia <i class="bi bi-chevron-down" aria-hidden="true"></i></span>

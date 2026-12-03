@@ -83,17 +83,17 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
     <script src="../theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title><?= $h($nadpis) ?> — Správa — Evidencia receptov</title>
-    <link rel="manifest" href="../manifest.json?v=5">
+    <link rel="manifest" href="../manifest.json?v=6">
     <meta name="theme-color" content="#B93815">
-    <link rel="icon" type="image/png" sizes="192x192" href="../app-icons/icon-192.png?v=4">
-    <link rel="apple-touch-icon" sizes="180x180" href="../app-icons/apple-touch-icon.png?v=4">
+    <link rel="icon" type="image/png" sizes="192x192" href="../app-icons/icon-192.png?v=5">
+    <link rel="apple-touch-icon" sizes="180x180" href="../app-icons/apple-touch-icon.png?v=5">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/400.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=56">
+    <link rel="stylesheet" href="../style.css?v=57">
 </head>
 <body class="ma-spodnu-listu sprava">
 
@@ -101,7 +101,7 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
 <!-- Bočná ponuka (PC a tablet) — tá istá ako na stránke receptov, pod Správou sú jej časti -->
 <nav class="app-bocna d-none d-md-flex" aria-label="Hlavná ponuka">
     <div class="app-bocna-logo">
-        <span class="app-bocna-logo-ikona" aria-hidden="true"><i class="bi bi-egg-fried"></i></span>
+        <span class="app-bocna-logo-ikona" aria-hidden="true"><img src="../app-icons/icon-192.png?v=5" alt=""></span>
         <span class="app-bocna-logo-text">Evidencia<br>receptov</span>
     </div>
     <a href="../index.php?otvor=pridat" class="btn app-bocna-pridat">

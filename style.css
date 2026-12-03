@@ -3539,7 +3539,7 @@ html[data-offline] .offline-pasik, .upozornenia-pasik {
 [data-bs-theme="light"] { --bs-secondary-bg-subtle: #EDE6DA; --bs-secondary-text-emphasis: #44403C; --bs-secondary-border-subtle: #D6CEC2; }
 [data-bs-theme="dark"]  { --bs-secondary-bg-subtle: #3F3731; --bs-secondary-text-emphasis: #E7E0D6; --bs-secondary-border-subtle: #57504A; }
 [data-bs-theme="dark"] .form-select, [data-bs-theme="dark"] .form-select option { background-color: #241F1C !important; color: #F5F0E8 !important; }
-@media (max-width: 767.98px) { .horna-lista-nazov { font-size: 1.05rem; } }
+@media (max-width: 767.98px) { .horna-lista-nazov { font-size: 1rem; } }
 .uvod-tip-tlacidla .btn { white-space: nowrap; padding-left: .75rem; padding-right: .75rem; }
 [data-bs-theme="light"] {
     --bs-body-bg-rgb: 247, 243, 236;  --bs-secondary-bg-rgb: 237, 230, 218;  --bs-tertiary-bg-rgb: 237, 230, 218;
@@ -3549,3 +3549,8 @@ html[data-offline] .offline-pasik, .upozornenia-pasik {
     --bs-body-bg-rgb: 24, 20, 18;  --bs-secondary-bg-rgb: 63, 55, 49;  --bs-tertiary-bg-rgb: 36, 31, 28;
     --bs-secondary: #C7BDB1;  --bs-secondary-rgb: 199, 189, 177;
 }
+
+/* Logo appky (ikona z 3.7) v hornej lište, bočnej ponuke a na prihlásení */
+.app-bocna-logo-ikona img, .horna-lista-logo img { width: 100%; height: 100%; display: block; }
+.app-bocna-logo-ikona, .horna-lista-logo { background: none !important; overflow: hidden; }
+.app-logo-ikona { display: inline-block; border-radius: 18px; }
