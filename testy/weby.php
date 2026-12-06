@@ -135,6 +135,30 @@ over(letaky_tip_zo_zasoby($zasoba, 'w1')['kluc'] === 'w2' && letaky_tip_zo_zasob
 over(letaky_tip_zo_zasoby(array_slice($zasoba, 0, 2), 'k1')['kluc'] === 'k1' && letaky_tip_zo_zasoby([$zasoba[0]])['kluc'] === 'r1'
     && letaky_tip_zo_zasoby([]) === null, 'Bez webov kuchárky (aj keď je jediná), bez kuchárok recepty z appky');
 
+echo "Priame hľadanie na webe (3.10.2)\n";
+$uvodHtml = '<html><head><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","url":"https://dobruchut.aktuality.sk/",'
+    . '"potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://dobruchut.aktuality.sk/hladat/?q={search_term_string}"},'
+    . '"query-input":"required name=search_term_string"}}</script></head><body></body></html>';
+over(weby_sablona_z_html($uvodHtml, 'https://dobruchut.aktuality.sk/') === 'https://dobruchut.aktuality.sk/hladat/?q={q}', 'Vyhľadávanie webu zo schema.org SearchAction',
+    (string) weby_sablona_z_html($uvodHtml, 'https://dobruchut.aktuality.sk/'));
+$formHtml = '<form method="post" action="/prihlasenie"><input type="text" name="meno"></form>'
+    . '<form class="search-form" action="/vyhladavanie/"><input type="hidden" name="typ" value="recept"><input type="search" name="hladaj" placeholder="Hľadať recept"></form>';
+over(weby_sablona_z_html($formHtml, 'https://www.recepty.sk/') === 'https://www.recepty.sk/vyhladavanie/?hladaj={q}', 'Vyhľadávanie webu z formulára (GET, pole search)',
+    (string) weby_sablona_z_html($formHtml, 'https://www.recepty.sk/'));
+over(weby_sablona_z_html('<form action="/x"><input name="a" type="email"></form>', 'https://web.sk/') === null, 'Bez vyhľadávania na stránke → null');
+over(weby_absolutna('/recept/1', 'https://web.sk/hladat/?q=a') === 'https://web.sk/recept/1' && weby_absolutna('//cdn.web.sk/x', 'https://web.sk/') === 'https://cdn.web.sk/x'
+    && weby_absolutna('recept/2', 'https://web.sk/hladat/') === 'https://web.sk/hladat/recept/2' && weby_absolutna('javascript:void(0)', 'https://web.sk/') === null,
+    'Odkazy na stránke → celé adresy');
+$vysledkyHtml = '<a href="/recepty/chody/polievky/">Polievky</a><a href="/recept/12345/kuracie-prsia-na-smotane/">Kuracie prsia</a>'
+    . '<a href="https://dobruchut.aktuality.sk/recept/12345/kuracie-prsia-na-smotane/#komentare">znova</a><a href="https://iny-web.sk/recept/1">iný web</a>'
+    . '<a href="/clanok/555/ako-varit/">článok</a><a href="/recept/678/gulas/">Guláš</a><a href="/autor/recept-majster/">autor</a>';
+over(weby_odkazy_receptov($vysledkyHtml, 'https://dobruchut.aktuality.sk/hladat/?q=kuracie', 'dobruchut', 5)
+    === ['https://dobruchut.aktuality.sk/recept/12345/kuracie-prsia-na-smotane/', 'https://dobruchut.aktuality.sk/recept/678/gulas/'],
+    'Z výsledkov hľadania len recepty z toho istého webu, bez kategórií, článkov a duplicít',
+    json_encode(weby_odkazy_receptov($vysledkyHtml, 'https://dobruchut.aktuality.sk/hladat/?q=kuracie', 'dobruchut', 5)));
+over(weby_dotazy_z_akcii(['Banány' => [], 'Avokádo' => [], 'Bravčová krkovička' => [], 'Kuracie prsia' => []]) === ['Bravčová krkovička', 'Kuracie prsia']
+    && weby_dotazy_z_akcii(['Banány' => [], 'Avokádo' => []], 1) === ['Banány'], 'Na priame hľadanie tipov najprv mäso a ryby');
+
 // Hľadanie podľa priority s falošnou AI: na každý web sa pýta zvlášť, appka nechá len adresy z toho webu
 $falosna = getenv('FALOSNA_AI') ?: '';
 if ($falosna !== '') {

@@ -1564,7 +1564,7 @@ function mcp_hladaj_na_webe(array $a): array
     $limit = mcp_cele_cislo($a['limit'] ?? null);
     $limit = $limit !== null && $limit >= 1 ? min($limit, 5) : 3;
     $uloha = 'Nájdi recept „' . $dotaz . '“. Ak je na webe recept s presne takým alebo veľmi podobným názvom, daj ho prvý, potom podobné recepty.';
-    $najdene = weby_hladaj($uloha, $limit, $len);
+    $najdene = weby_hladaj($uloha, $limit, $len, $dotaz); // 3.10.2: s dotazom aj priamo vo vyhľadávaní webu
     $kde = $len !== null ? weby_nazov($len) : $weby;
     if (!$najdene) {
         return ['text' => 'Na ' . $kde . ' som na „' . $dotaz . '" teraz nič nenašiel. Skús iné slová, iný web, alebo nech pošle odkaz na recept '
