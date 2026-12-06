@@ -25,6 +25,8 @@ if (!function_exists('debug_log')) { // záznam chýb je v config.php, test bež
     }
 }
 
+putenv('RECEPTY_WEBY_PRIAMO=0'); // 3.12: test nesmie hľadať na skutočných weboch (na GitHube je internet)
+
 $zlyhania = 0;
 function over(bool $podmienka, string $popis, string $detail = ''): void
 {

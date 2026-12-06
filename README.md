@@ -174,7 +174,7 @@ Vzor je v `includes/.env.example`. Súbor obsahuje heslá, preto nepatrí na Git
 | `ZMENY_REPO`, `ZMENY_GITHUB_TOKEN` | Stránka Správa → Zmeny: iný repozitár s releasmi (predvolene `JustMajkiFTW/Evidencia-Receptov`) a nepovinný token len na čítanie, ak by nestačil limit GitHubu bez tokenu (60 požiadaviek za hodinu; appka sa pýta najviac raz za 10 minút). |
 | `AI_MODEL_GEMINI`, `…_CLAUDE`, `…_OPENAI`, `…_MISTRAL`, `…_GROQ` | Iné modely než predvolené, viac oddelených čiarkou (skúšajú sa po rade). Pri bezplatných verziách daj na prvé miesto model s najvyšším denným limitom. |
 
-Premenné `AI_ADRESA_…` slúžia len na testy, v prevádzke ich nevypĺňaj.
+Premenné `AI_ADRESA_…` a `RECEPTY_WEBY_PRIAMO=0` (vypne priame hľadanie na kuchárskych weboch, aby testy nechodili na internet) slúžia len na testy, v prevádzke ich nevypĺňaj.
 
 ### AI zadarmo (Gemini + Groq)
 

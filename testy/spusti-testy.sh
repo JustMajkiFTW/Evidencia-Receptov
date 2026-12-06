@@ -31,6 +31,8 @@ cd "$KOREN" || exit 1
 source testy/spolocne.sh
 
 PHP="${PHP_BIN:-php}"
+# 3.12: appka ani testy nesmú hľadať na skutočných kuchárskych weboch (na GitHube je internet) — priame hľadanie vypnuté
+export RECEPTY_WEBY_PRIAMO=0
 export TEST_DB_HOST="${TEST_DB_HOST:-127.0.0.1}"
 export TEST_DB_PORT="${TEST_DB_PORT:-3306}"
 ROOT_USER="${TEST_DB_ROOT_USER:-root}"

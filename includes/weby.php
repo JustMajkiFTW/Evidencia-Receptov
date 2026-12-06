@@ -1020,6 +1020,10 @@ function weby_hladaj_priamo_podrobne(string $dotaz, string $kluc, int $max = 4, 
         $d['chyba'] = 'web nie je zapnutý';
         return $d;
     }
+    if (ai_env('RECEPTY_WEBY_PRIAMO') === '0') {
+        $d['chyba'] = 'priame hľadanie na webe je vypnuté (RECEPTY_WEBY_PRIAMO=0)'; // testy nesmú chodiť na skutočné weby
+        return $d;
+    }
     $d['sablona'] = weby_hladanie_sablona($kluc);
     if ($d['sablona'] === null) {
         $d['chyba'] = 'vyhľadávanie na webe nepoznám — zadaj ho v Správe → Kuchárske weby (Adresa hľadania)';

@@ -218,6 +218,7 @@ if (getenv('TEST_DB_NAME')) {
     if (letaky_available($pdo) && kucharky_available($pdo)) {
         echo "\nTip „suroviny sú v akcii\" (letáky + kuchárky, 3.6)\n";
         putenv('LETAKY_AKCIE=1');
+        putenv('RECEPTY_WEBY_PRIAMO=0'); // 3.12: tipy z webov len z falošnej AI, nie zo skutočných webov
         putenv('GEMINI_API_KEY'); // najprv bez AI: len recepty z appky
         $suroviny = [];
         $noveSuroviny = [];
