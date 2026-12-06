@@ -145,6 +145,14 @@ if ($falosna !== '') {
     over(str_contains(mcp_hladaj_na_webe(['dotaz' => 'perkelt', 'web' => 'Toprecepty'])['chyba'] ?? '', 'Varecha.sk'), 'Varečka: neznámy web povie, na ktorých weboch vie hľadať');
     $o = mcp_hladaj_na_webe(['dotaz' => 'perkelt ' . getmypid(), 'web' => 'Dobrej chuti']);
     over(str_contains($o['text'] ?? '', 'Na Dobrú chuť') && ($o['data']['recepty'] ?? null) === [], 'Varečka: hľadanie len na Dobrej chuti', $o['text'] ?? '');
+    // Claude (3.10.1): web search bez polohy SK (skutočné API ju odmietne chybou 400)
+    putenv('ANTHROPIC_API_KEY=test');
+    putenv('AI_ADRESA_CLAUDE=' . $falosna . '/claude');
+    putenv('AI_PORADIE=claude');
+    $GLOBALS['weby_chyba'] = null;
+    over(weby_hladaj_na_webe('Nájdi recept „Guláš test ' . getmypid() . '“.', 'varecha', 3) === [] && ($GLOBALS['weby_chyba'] ?? null) === null,
+        'Claude hľadá na webe bez chyby (bez polohy SK, len na jednom webe)', (string) ($GLOBALS['weby_chyba'] ?? ''));
+    putenv('ANTHROPIC_API_KEY=');
     putenv('GEMINI_API_KEY=');
     putenv('AI_PORADIE');
 }

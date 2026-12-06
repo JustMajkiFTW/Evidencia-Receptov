@@ -354,6 +354,10 @@ if ($cesta === '/claude/messages') {
     // Recepty z webov (3.9): nástroj web_search obmedzený na tri kuchárske weby
     if (($weby = weby_odpoved(is_string($telo['system'] ?? null) ? $telo['system'] : '')) !== null) {
         $hladanie = $telo['tools'][0] ?? [];
+        // 3.10.1: ako skutočné API — krajinu SK v user_location web search nepodporuje
+        if (($hladanie['user_location']['country'] ?? '') === 'SK') {
+            chyba(400, 'tools.0.web_search_20250305: Country code SK is not supported.');
+        }
         if (($hladanie['type'] ?? '') !== 'web_search_20250305' || ($hladanie['allowed_domains'] ?? []) !== [$weby[1]]) {
             chyba(400, 'Hľadanie na webe bez web_search obmedzeného na jeden kuchársky web.');
         }

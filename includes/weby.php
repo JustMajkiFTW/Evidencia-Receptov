@@ -665,8 +665,8 @@ function weby_hladaj_claude(string $pokyny, string $uloha, string $domena): arra
                 ['x-api-key: ' . ai_env('ANTHROPIC_API_KEY'), 'anthropic-version: 2023-06-01'], [
                     'model' => $model, 'max_tokens' => 4000, 'system' => $pokyny, 'messages' => $spravy,
                     'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => 3,
-                        'allowed_domains' => [$domena],
-                        'user_location' => ['type' => 'approximate', 'country' => 'SK', 'timezone' => 'Europe/Bratislava']]],
+                        // bez user_location: krajinu SK web search nepodporuje (chyba 400 „Country code SK is not supported", 3.10.1)
+                        'allowed_domains' => [$domena]]],
                 ], 120);
             if ($kod !== 200) {
                 $chyby[] = $model . ' — ' . ai_popis_chyby($kod, $telo, $chybaCurl);
