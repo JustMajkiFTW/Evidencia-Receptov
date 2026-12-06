@@ -53,13 +53,15 @@ function hlas_cache_priecinok(): string
 }
 
 /** Hlas Google, ktorý vybral admin v Správe (3.7), inak HLAS_GOOGLE z .env, inak predvolený. */
+/** 3.8: kto má appku po česky, počuje ten istý hlas po česky (cs-CZ-Chirp3-HD-…). */
 function hlas_google_meno(): string
 {
     $volba = hlas_volba();
-    if ($volba !== null) {
-        return 'sk-SK-Chirp3-HD-' . $volba;
+    $meno = $volba !== null ? 'sk-SK-Chirp3-HD-' . $volba : (ai_env('HLAS_GOOGLE') ?: HLAS_PREDVOLENY_HLAS_GOOGLE);
+    if (function_exists('aktualny_jazyk') && aktualny_jazyk() === 'cs') {
+        $meno = preg_replace('/^sk-SK-/', 'cs-CZ-', $meno) ?? $meno;
     }
-    return ai_env('HLAS_GOOGLE') ?: HLAS_PREDVOLENY_HLAS_GOOGLE;
+    return $meno;
 }
 
 /** Krátky názov hlasu vybraného v Správe (napr. „Sulafat"), alebo null. */
@@ -146,7 +148,7 @@ function hlas_gemini(string $text, int $maxCakanie = 4): array
             ['x-goog-api-key: ' . ai_env('GEMINI_API_KEY')],
             [
                 // 3.7: model TTS niekedy na otázku („Čo ideme dnes robiť?") odpovie textom namiesto zvuku — preto jasný pokyn
-                'contents' => [['role' => 'user', 'parts' => [['text' => 'Prečítaj nahlas po slovensky presne tento text, nič k nemu nepridávaj '
+                'contents' => [['role' => 'user', 'parts' => [['text' => 'Prečítaj nahlas po ' . (function_exists('aktualny_jazyk') && aktualny_jazyk() === 'cs' ? 'česky' : 'slovensky') . ' presne tento text, nič k nemu nepridávaj '
                     . 'a neodpovedaj naň. Hovor prirodzene, priateľsky a pokojne:' . "\n\n" . $text]]]],
                 'generationConfig' => [
                     'responseModalities' => ['AUDIO'],
@@ -214,7 +216,7 @@ function hlas_google(string $text, ?string $hlas = null): array
         ['x-goog-api-key: ' . ai_env('HLAS_GOOGLE_API_KEY')],
         [
             'input' => ['text' => $text],
-            'voice' => ['languageCode' => 'sk-SK', 'name' => $hlas],
+            'voice' => ['languageCode' => preg_match('/^[a-z]{2}-[A-Z]{2}/', $hlas, $kod) ? $kod[0] : 'sk-SK', 'name' => $hlas],
             'audioConfig' => $zvuk,
         ],
         HLAS_TIMEOUT
@@ -250,7 +252,8 @@ function hlas_vyrob(string $text, bool $trvale = false): array
         @mkdir($priecinok, 0775, true);
     }
     // Rovnaký text tým istým hlasom sa druhýkrát nevyrába.
-    $kluc = sha1($text . '|' . implode(',', $poradie) . '|' . ai_env('HLAS_GEMINI') . '|' . (in_array('google', $poradie, true) ? hlas_google_meno() : ''));
+    $kluc = sha1($text . '|' . implode(',', $poradie) . '|' . ai_env('HLAS_GEMINI') . '|' . (in_array('google', $poradie, true) ? hlas_google_meno() : '')
+        . (function_exists('aktualny_jazyk') && aktualny_jazyk() !== 'sk' ? '|' . aktualny_jazyk() : '')); // 3.8: česky iný zvuk
     foreach ([hlas_trvaly_priecinok(), $priecinok] as $kde) {
         foreach (['wav' => 'audio/wav', 'mp3' => 'audio/mpeg'] as $pripona => $mime) {
             $subor = $kde . '/' . $kluc . '.' . $pripona;

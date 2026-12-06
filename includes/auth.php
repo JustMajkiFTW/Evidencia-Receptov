@@ -40,6 +40,57 @@ function is_admin(): bool
     return $u !== null && $u['role'] === 'admin';
 }
 
+/* ======================================================================
+   Roly (3.8): admin (aj Správa), user (bežný člen rodiny), viewer = pozerateľ,
+   ktorý appku a recepty len pozerá — nepridáva, neupravuje, nehodnotí,
+   nezapisuje varenie, nákup ani objednávky a nepoužíva AI asistentku.
+   ====================================================================== */
+const ROLY = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ', 'admin' => 'Admin'];
+/** Popis roly vo výbere v Správe. */
+const ROLY_POPIS = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ (len pozerá)', 'admin' => 'Admin (aj Správa)'];
+
+/** Akcie appky (index.php), ktoré smie aj pozerateľ — len čítanie a jeho vlastné nastavenia. */
+const POZERATEL_AKCIE = ['get_logs', 'save_push_subscription', 'shopping_get', 'objednavky_get', 'letaky_get', 'letaky_kontrola',
+    'letaky_uvod_priprav', 'prehliadka_hotova', 'hlas_priprav', 'asistent_hlas', 'jazyk_nastav'];
+
+/** Názov roly na obrazovke („Admin", „Používateľ", „Pozerateľ"). */
+function rola_nazov(?string $rola): string
+{
+    return ROLY[$rola ?? 'user'] ?? ROLY['user'];
+}
+
+/** Prihlásený používateľ je pozerateľ (len pozerá). */
+function je_pozeratel(): bool
+{
+    $u = current_user();
+    return $u !== null && $u['role'] === 'viewer';
+}
+
+/**
+ * Rola sa číta z databázy pri každej požiadavke (3.8). Inak by zmena roly v Správe
+ * platila až po odhlásení — a „Zostať prihlásený" drží prihlásenie aj 90 dní.
+ */
+function auth_obnov_rolu(PDO $pdo): void
+{
+    if (empty($_SESSION['auth_user_id'])) {
+        return;
+    }
+    try {
+        $stmt = $pdo->prepare('SELECT * FROM users WHERE id = ?'); // * — stĺpec jazyk je až po migrácii 3.8
+        $stmt->execute([(int) $_SESSION['auth_user_id']]);
+        $riadok = $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return; // databáza na chvíľu nejde — ostane rola zo session
+    }
+    if ($riadok) {
+        $_SESSION['auth_role'] = $riadok['role'] ?: 'user';
+        $_SESSION['auth_full_name'] = $riadok['full_name'] ?: $riadok['username'];
+        if (function_exists('jazyk_z_uctu')) {
+            jazyk_z_uctu($riadok); // jazyk z účtu (3.8) — platí na každom zariadení
+        }
+    }
+}
+
 /**
  * Cesta k login.php z práve bežiacej stránky: 'login.php' z koreňa appky,
  * '../login.php' z podpriečinka (admin/, webauthn/). Bez toho by presmerovanie
@@ -70,6 +121,9 @@ function require_login(string $query = ''): void
     if (!is_logged_in()) {
         header('Location: ' . login_page_url() . ($query !== '' ? '?' . $query : ''));
         exit;
+    }
+    if (isset($GLOBALS['pdo'])) {
+        auth_obnov_rolu($GLOBALS['pdo']);
     }
 }
 

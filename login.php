@@ -12,6 +12,12 @@ $openTipId = (isset($_REQUEST['tip']) && ctype_digit((string) $_REQUEST['tip']))
 $afterLoginUrl = 'index.php' . ($openRecipeId > 0 ? '?recept=' . $openRecipeId
     : ($openObjednavkaId > 0 ? '?objednavka=' . $openObjednavkaId : ($openTipId > 0 ? '?tip=' . $openTipId : '')));
 
+// Jazyk prihlasovacej stránky (3.8): odkaz Slovenčina / Čeština dole — zapamätá sa v cookie.
+if (isset($_GET['jazyk']) && isset(JAZYKY[$_GET['jazyk']])) {
+    $_SESSION['jazyk'] = (string) $_GET['jazyk'];
+    jazyk_cookie((string) $_GET['jazyk']);
+}
+
 // Zariadenie so „Zostať prihlásený" sem nemá prečo chodiť — rovno ho pustíme do appky.
 remember_restore($pdo);
 
@@ -50,10 +56,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
 }
 ?>
 <!DOCTYPE html>
-<html lang="sk">
+<html <?= preklad_html_atributy() ?>>
 <head>
     <meta charset="UTF-8">
     <script src="theme.js"></script>
+    <?= preklad_hlavicka() ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Prihlásenie — Evidencia receptov</title>
     <link rel="manifest" href="manifest.json?v=6">
@@ -69,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="style.css?v=66">
 </head>
 <body class="d-flex align-items-center justify-content-center" style="min-height:100vh;">
 <button id="themeToggle" type="button" class="btn btn-outline-secondary btn-sm theme-toggle-floating"
@@ -121,6 +128,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
         <button type="button" id="passkeyBtn" class="btn btn-outline-primary w-100 fw-semibold">
             <i class="bi bi-fingerprint me-1"></i>Prihlásiť sa odtlačkom / Face ID
         </button>
+
+        <!-- Jazyk (3.8): po prihlásení sa dá zmeniť v Nastaveniach -->
+        <nav class="login-jazyk" aria-label="Jazyk" translate="no">
+            <?php foreach (JAZYKY as $kod => $nazov): ?>
+            <a href="?jazyk=<?= $kod ?>"<?= aktualny_jazyk() === $kod ? ' class="is-active" aria-current="true"' : '' ?>><?= $nazov ?></a>
+            <?php endforeach; ?>
+        </nav>
     </div>
 </div>
 

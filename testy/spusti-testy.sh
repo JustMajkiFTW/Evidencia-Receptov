@@ -10,6 +10,7 @@
 #      a AI asistenta s falošnou AI (testy/falosna-ai.php) pre Gemini, Claude, OpenAI, Mistral aj Groq,
 #      hľadanie so skloňovaním a text upozornenia na nákup (testy/hladanie.php),
 #      výživové hodnoty — prepočet, ukladanie, text pre asistenta (testy/vyziva.php),
+#      slovník češtiny a akcie pozerateľa (testy/preklad.php, 3.8),
 #   5. databázu z predchádzajúcej verzie BEZ migrácie — appka na nej musí bežať,
 #   6. migrácie na tej istej databáze (aj dvakrát po sebe), znova priechod appkou
 #      a či sa štruktúra po migrácii zhoduje s novou inštaláciou.
@@ -96,6 +97,12 @@ ok "Skontrolovaných PHP súborov: $POCET_PHP"
 
 # ---------------------------------------------------------------------------------------
 bash testy/kontrola-pravidiel.sh || ZLYHANIA=$((ZLYHANIA + 1))
+
+# ---------------------------------------------------------------------------------------
+nadpis "Čeština a pozerateľ (testy/preklad.php)"
+if ! "$PHP" testy/preklad.php; then
+    zlyhanie "Slovník češtiny alebo rola pozerateľa majú zlyhané kontroly (výpis vyššie)."
+fi
 
 # ---------------------------------------------------------------------------------------
 # Kópia appky do dočasného priečinka: test tak nezmení tvoj includes/.env, záznam chýb ani fotky.

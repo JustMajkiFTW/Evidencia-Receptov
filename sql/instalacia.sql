@@ -22,11 +22,12 @@ CREATE TABLE IF NOT EXISTS `users` (
   `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
   `username` varchar(64) NOT NULL,
   `password_hash` varchar(255) DEFAULT NULL,
-  `role` varchar(32) NOT NULL DEFAULT 'user',
+  `role` varchar(32) NOT NULL DEFAULT 'user',    -- admin | user | viewer (pozerateľ, 3.8: len pozerá)
   `full_name` varchar(128) DEFAULT NULL,
   `active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `prehliadka_at` datetime DEFAULT NULL,         -- sprievodca appkou (3.7): kedy ho prešiel alebo preskočil, NULL = ukázať
+  `jazyk` varchar(5) NOT NULL DEFAULT 'sk',       -- jazyk appky (3.8): sk = slovenčina, cs = čeština
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

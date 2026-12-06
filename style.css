@@ -3722,3 +3722,66 @@ body.prehliadka-bezi { overflow: hidden; }
 .shopping-item.je-ukazka.je-nova { animation: ukazka-nova 1.2s ease-out; }
 @keyframes ukazka-nova { from { background: rgba(var(--app-accent-rgb), .55); transform: scale(1.03); } to { background: rgba(var(--app-accent-rgb), .12); transform: none; } }
 @media (prefers-reduced-motion: reduce) { .shopping-item.je-ukazka.je-nova { animation: none; } }
+
+/* ==========================================================================
+   Pozerateľ (3.8): appku a recepty len pozerá. Tlačidlá na pridávanie, úpravy,
+   hodnotenie, „Uvarené", nákup a AI asistentku sa mu neukážu. Server zápisy
+   aj tak odmietne (index.php, POZERATEL_AKCIE) — toto je len, aby ich nevidel.
+   ========================================================================== */
+body.je-pozeratel .app-bocna-pridat,
+body.je-pozeratel .horna-lista-pridat,
+body.je-pozeratel .btn-mark-made,
+body.je-pozeratel .btn-add-shopping,
+body.je-pozeratel .btn-upravit,
+body.je-pozeratel .btn-delete-recipe,
+body.je-pozeratel #viewPcUpravit,
+body.je-pozeratel #viewPcZmazat,
+body.je-pozeratel #viewPcUvarene,
+body.je-pozeratel #viewPcNakup,
+body.je-pozeratel #viewMobilUpravit,
+body.je-pozeratel #viewMobilZmazat,
+body.je-pozeratel #recipeViewModal .view-paticka,
+body.je-pozeratel [data-uvod="kucharka-recept"],
+body.je-pozeratel [data-uvod="kucharka-nakup"],
+body.je-pozeratel [data-uvod="tip-nakup"],
+body.je-pozeratel [data-objednavka-pridat],
+body.je-pozeratel #nahladUpravit,
+body.je-pozeratel #nahladZmazat,
+body.je-pozeratel .letaky-do-nakupu,
+body.je-pozeratel #shoppingModal .surovina-combo,
+body.je-pozeratel #shoppingModal .shopping-pridat-mnozstvo,
+body.je-pozeratel #shoppingModal .dropup,
+body.je-pozeratel .shopping-item-uprav,
+body.je-pozeratel .shopping-item .surovina-row-remove { display: none !important; }
+/* hodnotenie vidno, ale hviezdičky sa nedajú stlačiť */
+body.je-pozeratel .recipe-rating .rating-star,
+body.je-pozeratel #nahladHodnotenie .rating-star { pointer-events: none; cursor: default; }
+body.je-pozeratel #shoppingModal .modal-footer { justify-content: flex-end !important; }
+.sprava-odznak.je-pozeratel { background: var(--app-border); color: var(--app-text); }
+
+/* ==========================================================================
+   Jazyk (3.8): výber Slovenčina / Čeština v Nastaveniach (Viac na telefóne,
+   bočná ponuka na PC). Dve veľké tlačidlá vedľa seba, vybrané je plné.
+   ========================================================================== */
+.jazyk-volba { display: inline-flex; flex: none; gap: .25rem; padding: .25rem; border-radius: 999px; background: var(--app-border); }
+.jazyk-volba-tlacidlo {
+    min-height: 44px; min-width: 44px; padding: 0 .9rem; border: 0; border-radius: 999px;
+    background: transparent; color: var(--app-text); font-size: 1rem; font-weight: 700; cursor: pointer;
+}
+.jazyk-volba-tlacidlo.is-active { background: var(--app-accent); color: #fff; }
+.jazyk-volba-tlacidlo:focus-visible { outline: 3px solid var(--app-accent); outline-offset: 2px; }
+.jazyk-volba-skratka { display: none; }
+.viac-jazyk { cursor: default; }
+.viac-jazyk:hover { background: none; }
+/* PC: v úzkej bočnej ponuke len SK / CZ */
+.app-bocna-jazyk { cursor: default; }
+.app-bocna-jazyk .app-bocna-text { flex: 1; }
+.app-bocna-jazyk .jazyk-volba-tlacidlo { min-height: 34px; min-width: 40px; padding: 0 .6rem; font-size: .9rem; }
+.app-bocna-jazyk .jazyk-volba-skratka { display: inline; }
+.app-bocna-jazyk .jazyk-volba-nazov { display: none; }
+@media (max-width: 380px) {
+    .viac-jazyk .jazyk-volba-tlacidlo { padding: 0 .6rem; }
+}
+.login-jazyk { display: flex; justify-content: center; gap: 1.25rem; margin-top: 1.25rem; font-size: 1rem; }
+.login-jazyk a { color: var(--app-muted-text); text-decoration: none; padding: .4rem .2rem; }
+.login-jazyk a.is-active { color: var(--app-text); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }

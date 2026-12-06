@@ -18,6 +18,7 @@ const ASISTENT_OSLOVENIA = ['Varečka', 'Vareška', 'Varecha', 'Varička', 'Vare
 
 
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/preklad.php'; // jazyk appky (3.8): slovenčina / čeština
 
 /* ======================================================================
    CSRF ochrana
@@ -1991,14 +1992,26 @@ function send_push_notification(PDO $pdo, ?int $userId, string $title, string $b
             return;
         }
 
-        $payload = json_encode(array_filter([
-            'title' => $title,
-            'body' => $body,
-            'url' => $url,
-            'tag' => $tag, // rovnaká značka = nové upozornenie nahradí predošlé (nákup, 2.9)
-        ], static fn($v) => $v !== null), JSON_UNESCAPED_UNICODE);
+        // 3.8: každému v jeho jazyku (users.jazyk) — kto má appku po česky, dostane upozornenie po česky
+        $jazyky = [];
+        if (users_maju_jazyk($pdo)) {
+            $idcka = array_values(array_unique(array_map(static fn($s) => (int) $s['user_id'], $subs)));
+            $stmtJazyk = $pdo->prepare('SELECT id, jazyk FROM users WHERE id IN (' . implode(',', array_fill(0, count($idcka), '?')) . ')');
+            $stmtJazyk->execute($idcka);
+            foreach ($stmtJazyk->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $jazyky[(int) $r['id']] = (string) $r['jazyk'];
+            }
+        }
+        $payloady = [];
 
         foreach ($subs as $sub) {
+            $jazyk = isset(JAZYKY[$jazyky[(int) $sub['user_id']] ?? '']) ? $jazyky[(int) $sub['user_id']] : 'sk';
+            $payload = $payloady[$jazyk] ??= json_encode(array_filter([
+                'title' => preloz($title, $jazyk),
+                'body' => preloz($body, $jazyk),
+                'url' => $url,
+                'tag' => $tag, // rovnaká značka = nové upozornenie nahradí predošlé (nákup, 2.9)
+            ], static fn($v) => $v !== null), JSON_UNESCAPED_UNICODE);
             $result = webpush_send(
                 $sub['endpoint'],
                 $sub['p256dh'],

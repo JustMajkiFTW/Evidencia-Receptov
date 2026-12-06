@@ -1453,6 +1453,64 @@ $o = $p->get('cron.php?key=' . urlencode($cronKey));
 over($o->kod === 200 && bez_chyby($o), 'cron.php so správnym kľúčom prebehne', $o->popis());
 
 /* ---------------------------------------------------------------------- */
+/* 9a. Pozerateľ a čeština (3.8)                                           */
+/* ---------------------------------------------------------------------- */
+echo "\nPozerateľ a čeština\n";
+$menoPozeratela = 'pozerac' . $znacka;
+$o = $p->get('admin/index.php');
+$csrfSprava = (string) csrf_zo_stranky($o->telo);
+over($o->kod === 200 && str_contains($o->telo, 'value="viewer"'), 'Správa ponúka rolu Pozerateľ', $o->popis());
+$o = $p->post('admin/index.php', ['action' => 'create_user', 'csrf_token' => $csrfSprava, 'username' => $menoPozeratela,
+    'full_name' => 'Babka Test', 'role' => 'viewer', 'password' => 'pozeram-' . $znacka]);
+over($o->kod === 200 && str_contains($o->telo, $menoPozeratela), 'Admin vytvorí účet pozerateľa', $o->popis());
+$idPozeratela = preg_match('/name="user_id" value="(\d+)">\s*<label class="form-label" for="rola-\d+">Rola pre Babka Test/u', $o->telo, $m) ? (int) $m[1] : 0;
+
+$babka = new Prehliadac($adresa);
+$csrfLogin = (string) csrf_zo_stranky($babka->get('login.php')->telo);
+$babka->post('login.php', ['action' => 'password_login', 'csrf_token' => $csrfLogin, 'username' => $menoPozeratela, 'password' => 'pozeram-' . $znacka]);
+$o = $babka->get('index.php');
+$csrfBabka = (string) csrf_zo_stranky($o->telo);
+over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'je-pozeratel') && str_contains($o->telo, 'window.APP_POZERATEL = true'),
+    'Pozerateľ sa prihlási a appka ho pozná (len pozerá)', $o->popis());
+over(!str_contains($o->telo, 'data-lista="hlas"'), 'Pozerateľ nemá v spodnej lište AI asistentku');
+$o = akcia($babka, $csrfBabka, 'rate_recipe', ['recipe_id' => (string) $receptId, 'rating' => '5']);
+over($o->kod === 403 && ($o->json()['success'] ?? null) === false, 'Pozerateľ nemôže hodnotiť (server odmietne)', $o->popis());
+$o = akcia($babka, $csrfBabka, 'add_recipe', ['name' => 'Od pozerateľa ' . $znacka]);
+over($o->kod === 403, 'Pozerateľ nemôže pridať recept', $o->popis());
+$o = akcia($babka, $csrfBabka, 'shopping_add_item', ['nazov' => 'Chlieb']);
+over($o->kod === 403, 'Pozerateľ nemôže meniť nákupný zoznam', $o->popis());
+$o = akcia($babka, $csrfBabka, 'mark_made', ['recipe_id' => (string) $receptId]);
+over($o->kod === 403, 'Pozerateľ nemôže zapísať Uvarené', $o->popis());
+$o = akcia($babka, $csrfBabka, 'get_logs', ['recipe_id' => (string) $receptId]);
+over(uspech($o), 'Pozerateľ si môže pozrieť históriu receptu', $o->popis());
+
+// Čeština: jazyk z Nastavení, potom stránka po česky (slovník + preklad.js), upozornenia podľa účtu
+$o = akcia($babka, $csrfBabka, 'jazyk_nastav', ['jazyk' => 'cs']);
+over(uspech($o), 'Jazyk sa dá prepnúť na češtinu', $o->popis());
+$o = $babka->get('index.php');
+over(str_contains($o->telo, 'data-jazyk="cs"') && str_contains($o->telo, 'lang/cs.js?v=') && str_contains($o->telo, 'preklad.js?v='),
+    'Stránka sa načíta po česky (slovník a prekladač)', $o->popis());
+$o = $babka->get('lang/cs.js');
+over($o->kod === 200 && str_contains($o->telo, '"Přidat recept"'), 'Slovník lang/cs.js sa dá stiahnuť', $o->popis());
+$o = $babka->get('preklad.js');
+over($o->kod === 200 && str_contains($o->telo, 'MutationObserver'), 'Prekladač preklad.js sa dá stiahnuť', $o->popis());
+over(($babka->cookies['recepty_jazyk'] ?? '') === 'cs', 'Jazyk si zapamätá aj prihlasovacia stránka (cookie)');
+$o = akcia($babka, $csrfBabka, 'jazyk_nastav', ['jazyk' => 'xx']);
+over(($o->json()['success'] ?? null) === false, 'Neznámy jazyk sa odmietne', $o->popis());
+
+// Zmena roly v Správe platí hneď (bez odhlásenia)
+if ($idPozeratela > 0) {
+    $o = $p->post('admin/index.php', ['action' => 'zmen_rolu', 'csrf_token' => $csrfSprava, 'user_id' => (string) $idPozeratela, 'role' => 'user']);
+    over($o->kod === 200 && str_contains($o->telo, 'Rola zmenená'), 'Admin zmení rolu pozerateľa na Používateľa', $o->popis());
+    $o = akcia($babka, $csrfBabka, 'rate_recipe', ['recipe_id' => (string) $receptId, 'rating' => '4']);
+    over(uspech($o), 'Nová rola platí hneď — teraz už môže hodnotiť', $o->popis());
+    $o = $p->post('admin/index.php', ['action' => 'delete_user', 'csrf_token' => $csrfSprava, 'user_id' => (string) $idPozeratela]);
+    over($o->kod === 200 && str_contains($o->telo, 'Používateľ zmazaný'), 'Testovací účet sa zmaže', $o->popis());
+} else {
+    over(false, 'Účet pozerateľa sa našiel v Správe');
+}
+
+/* ---------------------------------------------------------------------- */
 /* 10. Zostať prihlásený a odhlásenie                                      */
 /* ---------------------------------------------------------------------- */
 echo "\nZostať prihlásený a odhlásenie\n";

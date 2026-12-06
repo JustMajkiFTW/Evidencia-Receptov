@@ -78,10 +78,11 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
     $h = fn(string $text): string => htmlspecialchars($text, ENT_QUOTES);
     ?>
 <!DOCTYPE html>
-<html lang="sk">
+<html <?= preklad_html_atributy() ?>>
 <head>
     <meta charset="UTF-8">
     <script src="../theme.js"></script>
+    <?= preklad_hlavicka('../') ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title><?= $h($nadpis) ?> — Správa — Evidencia receptov</title>
     <link rel="manifest" href="../manifest.json?v=6">
@@ -94,7 +95,7 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=65">
+    <link rel="stylesheet" href="../style.css?v=66">
 </head>
 <body class="ma-spodnu-listu sprava">
 

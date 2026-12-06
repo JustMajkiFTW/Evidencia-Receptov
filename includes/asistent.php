@@ -77,6 +77,23 @@ function asistent_zapis_pouzitie(PDO $pdo, int $userId, ?string $sluzba, bool $u
 /** Pokyny pre AI: tie isté ako pre asistenta cez MCP + pravidlá pre odpoveď čítanú nahlas. */
 function asistent_pokyny(PDO $pdo, array $pripojenie): string
 {
+    $pokyny = asistent_pokyny_sk($pdo, $pripojenie);
+    if (aktualny_jazyk() !== 'cs') {
+        return $pokyny;
+    }
+    // 3.8: používateľ má appku po česky — Varečka mu odpovedá po česky, údaje v appke ostávajú po slovensky
+    return str_replace('Prvá časť sa prečíta nahlas slovenským hlasom — krátko, jedna až tri vety, celými vetami po slovensky,',
+            'Prvá časť sa prečíta nahlas českým hlasom — krátko, jedna až tri vety, celými vetami po česky,', $pokyny)
+        . "\n\nJAZYK: Tento človek má appku nastavenú po česky. Odpovedaj mu vždy po česky — časť na čítanie nahlas aj podrobnosti pod "
+        . ASISTENT_ODDELOVAC . ' (recept, suroviny, postup vypíš po česky). Rozumieš mu, aj keď hovorí po česky alebo po slovensky. '
+        . 'Údaje v appke (názvy receptov, suroviny, postupy, nákupný zoznam) sú po slovensky a tak ich aj ukladaj: pri hľadaní a pri nástrojoch '
+        . 'pridaj_recept, uprav_recept a pridaj_do_nakupu píš názvy, suroviny a postup po slovensky ako doteraz (brambory → Zemiaky, mouka → Múka). '
+        . 'V odpovedi človeku ich však povedz po česky.';
+}
+
+/** Pokyny po slovensky (pôvodné, do 3.7 jediné). */
+function asistent_pokyny_sk(PDO $pdo, array $pripojenie): string
+{
     $dni = ['nedeľa', 'pondelok', 'utorok', 'streda', 'štvrtok', 'piatok', 'sobota'];
     $dnes = new DateTime(app_today());
     $o = ASISTENT_ODDELOVAC;
@@ -564,7 +581,7 @@ function asistent_prepis(array $subor, ?PDO $pdo = null): array
             $vysledok = null;
             foreach (asistent_prepis_modely($sluzba) as $model) {
                 $zaciatok = microtime(true);
-                $polia = ['model' => $model, 'language' => 'sk', 'file' => new CURLFile($subor['tmp_name'], $mime, 'nahravka.' . $pripona)];
+                $polia = ['model' => $model, 'language' => aktualny_jazyk(), 'file' => new CURLFile($subor['tmp_name'], $mime, 'nahravka.' . $pripona)];
                 // Slovník názvov receptov: OpenAI a Groq ho berú ako prompt (Whisper najviac ~224 tokenov), Mistral ako context_bias.
                 $polia += match ($sluzba) {
                     'mistral' => ['context_bias' => $slovnik],

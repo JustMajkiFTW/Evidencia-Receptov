@@ -43,7 +43,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'prehliadka_hotova',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
         'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'hlas_priprav', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
-        'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav'], true)
+        'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav', 'jazyk_nastav'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -61,6 +61,13 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
     if ($userId === null) {
         http_response_code(403);
         echo json_encode(['success' => false, 'error' => 'Tvoj účet sa nepodarilo nájsť v databáze.']);
+        exit;
+    }
+
+    // Pozerateľ (3.8) appku len pozerá — zápis server odmietne, aj keby ho niekto poslal mimo tlačidiel appky.
+    if (je_pozeratel() && !in_array($action, POZERATEL_AKCIE, true)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Si pozerateľ — v appke si môžeš všetko pozrieť, ale nič nemeníš.']);
         exit;
     }
 
@@ -373,6 +380,11 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             }
             break;
 
+        /* ---------------- Jazyk appky (3.8, includes/preklad.php) ---------------- */
+        case 'jazyk_nastav':
+            $result = jazyk_nastav($pdo, (int) $userId, (string) ($_POST['jazyk'] ?? ''));
+            break;
+
         /* ---------------- Sprievodca appkou (3.7) ---------------- */
         case 'prehliadka_hotova':
             prehliadka_hotova($pdo, (int) $userId);
@@ -565,6 +577,10 @@ $aiZostava = $aiEnabled ? ai_zostava($pdo, $currentUserId) : null;
 $aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null && is_admin(); // 3.7: len admin (appka má vlastnú AI)
 // AI asistent v appke (verzia 2.7): zapnutý s rovnakým kľúčom k AI ako recept z fotky, databázu netreba.
 $asistentEnabled = $aiEnabled;
+// Pozerateľ (3.8): appku len pozerá. Okno asistentky ostane v stránke kvôli AI hlasu sprievodcu,
+// ale tlačidlá AI, Pridať, Uvarené, Do nákupu, hodnotenie a úpravy sa mu neukážu (style.css body.je-pozeratel).
+$pozeratel = je_pozeratel();
+$asistentVidno = $asistentEnabled && !$pozeratel;
 // Letáky obchodov (verzia 3.6): bez sql/migracia-3.6.sql sa v ponuke neukážu.
 $letakyEnabled = letaky_available($pdo);
 // Oslovenie v mobilnej hlavičke: krstné meno (prvé slovo celého mena), inak prihlasovacie meno.
@@ -707,10 +723,11 @@ foreach ($objednavky as $o) {
 header('X-Recepty-Offline: 1');
 ?>
 <!DOCTYPE html>
-<html lang="sk">
+<html <?= preklad_html_atributy() ?>>
 <head>
     <meta charset="UTF-8">
     <script src="theme.js"></script>
+    <?= preklad_hlavicka() ?>
     <script>
         // Offline režim: fotky, ktoré sa nenačítali skôr, než sa načíta script.js
         // (ten ich potom nahradí obrázkom „Fotka nie je uložená v zariadení").
@@ -739,9 +756,9 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=65">
+    <link rel="stylesheet" href="style.css?v=66">
 </head>
-<body class="ma-spodnu-listu">
+<body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
 <!-- Toast kontajner pre notifikácie -->
 <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index:1080;">
@@ -764,7 +781,7 @@ header('X-Recepty-Offline: 1');
     <button type="button" class="btn app-bocna-pridat app-nav-add" onclick="openRecipeModal()" data-vyzaduje-siet>
         <i class="bi bi-plus-lg" aria-hidden="true"></i>Pridať recept
     </button>
-    <?php if ($asistentEnabled): ?>
+    <?php if ($asistentVidno): ?>
     <button type="button" class="btn app-bocna-asistent" onclick="openAsistent()" data-vyzaduje-siet>
         <i class="bi bi-stars" aria-hidden="true"></i>AI <?= ASISTENT_MENO ?>
     </button>
@@ -803,6 +820,10 @@ header('X-Recepty-Offline: 1');
             <i class="bi bi-moon-stars" aria-hidden="true"></i><span class="app-bocna-text">Tmavý motív</span>
             <span class="app-bocna-prepinac" aria-hidden="true"></span>
         </button>
+        <div class="app-bocna-polozka app-bocna-nastavenie app-bocna-jazyk">
+            <i class="bi bi-translate" aria-hidden="true"></i><span class="app-bocna-text">Jazyk</span>
+            <?= jazyk_volba_html() ?>
+        </div>
         <button type="button" class="app-bocna-polozka app-bocna-nastavenie" onclick="enablePushNotifications()" data-vyzaduje-siet>
             <i class="bi bi-bell" aria-hidden="true"></i><span class="app-bocna-text">Upozornenia</span>
         </button>
@@ -821,7 +842,7 @@ header('X-Recepty-Offline: 1');
             <span class="app-bocna-inicialy" aria-hidden="true"><?= htmlspecialchars($menoInicialy) ?></span>
             <span class="app-bocna-meno">
                 <span><?= htmlspecialchars($user['full_name'] ?: $user['username']) ?></span>
-                <small><?= $user['role'] === 'admin' ? 'Admin' : 'Používateľ' ?></small>
+                <small><?= htmlspecialchars(rola_nazov($user['role'])) ?></small>
             </span>
             <a href="logout.php" class="app-bocna-odhlasit" aria-label="Odhlásiť" title="Odhlásiť" data-vyzaduje-siet>
                 <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
@@ -911,9 +932,9 @@ header('X-Recepty-Offline: 1');
             <span class="input-group-text bg-body-tertiary border-secondary-subtle rounded-start-pill ps-3">
                 <i class="bi bi-search"></i>
             </span>
-            <input type="text" id="recipeSearch" class="form-control border-secondary-subtle py-2 <?= $asistentEnabled ? '' : 'rounded-end-pill ' ?>pe-3"
+            <input type="text" id="recipeSearch" class="form-control border-secondary-subtle py-2 <?= $asistentVidno ? '' : 'rounded-end-pill ' ?>pe-3"
                    placeholder="Hľadaj podľa názvu alebo surovín..." aria-label="Hľadať recept" enterkeyhint="search">
-            <?php if ($asistentEnabled): ?>
+            <?php if ($asistentVidno): ?>
             <!-- Mikrofón v hľadaní otvorí AI asistenta (verzia 2.7) -->
             <button type="button" class="btn recepty-mikrofon rounded-end-pill" onclick="openAsistent()"
                     aria-label="AI asistent" title="AI asistent" data-vyzaduje-siet>
@@ -958,7 +979,7 @@ header('X-Recepty-Offline: 1');
                 <div class="uvod-tip-tlacidla">
                     <?php if ($uvodTip['kucharka'] !== null): ?>
                     <button type="button" class="btn btn-primary" data-uvod="kucharka-recept" data-otazka="<?= htmlspecialchars($uvodTip['otazka']) ?>"
-                            <?= $asistentEnabled ? '' : 'hidden' ?> data-vyzaduje-siet>Ukázať recept</button>
+                            <?= $asistentVidno ? '' : 'hidden' ?> data-vyzaduje-siet>Ukázať recept</button>
                     <button type="button" class="btn uvod-tlacidlo-druhe" data-uvod="kucharka-nakup" data-nazov="<?= htmlspecialchars($uvodTip['nazov']) ?>"
                             data-obchod="<?= htmlspecialchars($uvodTip['obchodKluc']) ?>" data-vyzaduje-siet>Do nákupu</button>
                     <?php else: ?>
@@ -1830,7 +1851,7 @@ header('X-Recepty-Offline: 1');
                     <div class="recipe-gallery-thumbs" id="viewRecipeThumbs" role="group" aria-label="Fotky receptu"></div>
                 </div>
 
-                <h2 class="view-mobil-nazov" id="viewRecipeNameMobil"></h2>
+                <h2 class="view-mobil-nazov" id="viewRecipeNameMobil" translate="no"></h2>
 
                 <div class="d-flex flex-wrap gap-2 mb-3" id="viewRecipeUdaje">
                     <span id="viewRecipeCategory"
@@ -1899,7 +1920,7 @@ header('X-Recepty-Offline: 1');
 
                 <div id="viewRecipeIngredientsWrap" class="mb-2 d-none">
                     <label class="form-label small text-secondary d-block" id="viewRecipeIngredientsLabel">Suroviny / Poznámky</label>
-                    <div id="viewRecipeIngredients" class="small" style="white-space: pre-wrap;"></div>
+                    <div id="viewRecipeIngredients" class="small" style="white-space: pre-wrap;" translate="no"></div>
                 </div>
 
                 <div class="text-secondary small" id="viewRecipeCreatedBy"></div>
@@ -1987,7 +2008,7 @@ header('X-Recepty-Offline: 1');
             <span class="spodna-lista-pocet<?= $shoppingCount ? '' : ' d-none' ?>" id="spodnaListaPocet"><?= $shoppingCount ?></span></span><span>Nákup</span>
     </button>
     <?php endif; ?>
-    <?php if ($asistentEnabled): ?>
+    <?php if ($asistentVidno): ?>
     <button type="button" class="spodna-lista-polozka je-hlas" data-lista="hlas" data-vyzaduje-siet aria-label="AI asistentka <?= ASISTENT_MENO ?>">
         <i class="bi bi-stars" aria-hidden="true"></i><span>AI</span>
     </button>
@@ -2013,7 +2034,7 @@ header('X-Recepty-Offline: 1');
                     <div class="viac-inicialy" aria-hidden="true"><?= htmlspecialchars($menoInicialy) ?></div>
                     <div class="min-w-0">
                         <div class="viac-meno text-truncate"><?= htmlspecialchars($user['full_name'] ?: $user['username']) ?></div>
-                        <span class="badge <?= $user['role'] === 'admin' ? 'text-bg-warning' : 'text-bg-primary' ?>"><?= htmlspecialchars($user['role']) ?></span>
+                        <span class="badge <?= $user['role'] === 'admin' ? 'text-bg-warning' : 'text-bg-primary' ?>"><?= htmlspecialchars(rola_nazov($user['role'])) ?></span>
                     </div>
                 </div>
                 <div class="viac-zoznam">
@@ -2024,6 +2045,12 @@ header('X-Recepty-Offline: 1');
                             <input class="form-check-input viac-prepinac" type="checkbox" role="switch" id="viacTemaPrepinac">
                         </span>
                     </label>
+                    <!-- Jazyk (3.8): každý si vyberie sám, platí pre jeho účet na všetkých zariadeniach -->
+                    <div class="viac-riadok viac-jazyk">
+                        <i class="bi bi-translate viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">Jazyk</span>
+                        <?= jazyk_volba_html() ?>
+                    </div>
                     <button type="button" class="viac-riadok" onclick="setupPasskeyFromApp()" data-vyzaduje-siet>
                         <i class="bi bi-fingerprint viac-ikona" aria-hidden="true"></i>
                         <span class="viac-text">Prihlásenie odtlačkom / Face ID</span>
@@ -2048,7 +2075,7 @@ header('X-Recepty-Offline: 1');
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
-                    <?php if ($asistentEnabled): ?>
+                    <?php if ($asistentVidno): ?>
                     <button type="button" class="viac-riadok" onclick="openAsistent()" data-vyzaduje-siet>
                         <i class="bi bi-stars viac-ikona" aria-hidden="true"></i>
                         <span class="viac-text">AI asistentka <?= ASISTENT_MENO ?><small>Povedz, čo potrebuješ</small></span>
@@ -2378,7 +2405,8 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_IS_ADMIN = <?= is_admin() ? 'true' : 'false' ?>;
     // Sprievodca appkou (3.7): ukáže sa sám, kým ho používateľ neprejde alebo nepreskočí (users.prehliadka_at)
     window.APP_PREHLIADKA = <?= json_encode(['ukazat' => prehliadka_ukazat($pdo, $currentUserId), 'pouzivatel' => (int) $currentUserId,
-        'meno' => $menoOslovenie, 'asistentka' => ASISTENT_MENO, 'ai' => $asistentEnabled], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+        'meno' => $menoOslovenie, 'asistentka' => ASISTENT_MENO, 'ai' => $asistentVidno, 'pozeratel' => $pozeratel], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+    window.APP_POZERATEL = <?= $pozeratel ? 'true' : 'false' ?>; // 3.8: len pozerá — tlačidlá na úpravy sa neukážu
     window.APP_AI = <?= $aiEnabled ? 'true' : 'false' ?>; // recept z fotky (includes/ai.php)
     // Objednané jedlo (includes/objednavky.php): zoznam je priamo v stránke, takže ho vidno aj bez internetu.
     window.APP_OBJEDNAVKY = <?= json_encode($objednavky, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
@@ -2386,7 +2414,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=31"></script>
-<script src="script.js?v=73"></script>
+<script src="script.js?v=74"></script>
 </body>
 </html>
 <?php

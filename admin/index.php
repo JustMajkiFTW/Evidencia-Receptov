@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'create_user') {
             $username = trim($_POST['username'] ?? '');
             $fullName = trim($_POST['full_name'] ?? '') ?: $username;
-            $role = ($_POST['role'] ?? 'user') === 'admin' ? 'admin' : 'user';
+            $role = isset(ROLY[$_POST['role'] ?? '']) ? (string) $_POST['role'] : 'user';
             $password = trim($_POST['password'] ?? '') ?: generate_temp_password();
 
             if ($username === '') {
@@ -61,6 +61,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt->execute([$username, password_hash($password, PASSWORD_DEFAULT), $role, $fullName]);
                     $message = "Používateľ „{$username}“ vytvorený. Heslo: {$password} (pošli mu ho, appka ho už nikde nezobrazí).";
                 }
+            }
+        } elseif ($action === 'zmen_rolu') {
+            // Rola existujúceho účtu (3.8): Používateľ / Pozerateľ / Admin. Platí hneď, aj bez odhlásenia.
+            $userId = (int) ($_POST['user_id'] ?? 0);
+            $novaRola = (string) ($_POST['role'] ?? '');
+            $roleStmt = $pdo->prepare('SELECT role FROM users WHERE id = ?');
+            $roleStmt->execute([$userId]);
+            $staraRola = $roleStmt->fetchColumn();
+            $adminCount = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+            if (!isset(ROLY[$novaRola]) || $staraRola === false) {
+                $error = 'Vyber jednu z rolí.';
+            } elseif ($userId === $currentUser['id']) {
+                $error = 'Vlastnú rolu si zmeniť nemôžeš (aby si si nezobral Správu).';
+            } elseif ($staraRola === 'admin' && $novaRola !== 'admin' && $adminCount <= 1) {
+                $error = 'Posledný administrátor musí ostať administrátorom.';
+            } else {
+                $pdo->prepare('UPDATE users SET role = ? WHERE id = ?')->execute([$novaRola, $userId]);
+                $message = 'Rola zmenená na ' . rola_nazov($novaRola) . '.';
             }
         } elseif ($action === 'reset_password') {
             $userId = (int) ($_POST['user_id'] ?? 0);
@@ -158,7 +176,7 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                             <div class="sprava-pouzivatel-info">
                                 <div class="sprava-pouzivatel-meno">
                                     <?= htmlspecialchars($meno) ?>
-                                    <span class="sprava-odznak<?= $u['role'] === 'admin' ? ' je-admin' : '' ?>"><?= $u['role'] === 'admin' ? 'Admin' : 'Používateľ' ?></span>
+                                    <span class="sprava-odznak<?= $u['role'] === 'admin' ? ' je-admin' : ($u['role'] === 'viewer' ? ' je-pozeratel' : '') ?>"><?= htmlspecialchars(rola_nazov($u['role'])) ?></span>
                                     <?php if ($jaSam): ?><span class="sprava-odznak je-ty">Ty</span><?php endif; ?>
                                 </div>
                                 <div class="sprava-pouzivatel-detail">
@@ -184,6 +202,22 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                                 </form>
                             </details>
                             <?php if (!$jaSam): ?>
+                            <details class="sprava-rozbal">
+                                <summary class="btn sprava-tlacidlo sprava-vedlajsie"><i class="bi bi-person-gear" aria-hidden="true"></i>Rola</summary>
+                                <form method="post" class="sprava-rozbal-form">
+                                    <input type="hidden" name="action" value="zmen_rolu">
+                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                    <input type="hidden" name="user_id" value="<?= (int) $u['id'] ?>">
+                                    <label class="form-label" for="rola-<?= (int) $u['id'] ?>">Rola pre <?= htmlspecialchars($meno) ?></label>
+                                    <select name="role" id="rola-<?= (int) $u['id'] ?>" class="form-select">
+                                        <?php foreach (ROLY as $kluc => $nazov): ?>
+                                        <option value="<?= $kluc ?>"<?= $u['role'] === $kluc ? ' selected' : '' ?>><?= htmlspecialchars(ROLY_POPIS[$kluc]) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="sprava-pomoc">Pozerateľ appku a recepty len pozerá — nič nepridá, neupraví ani neohodnotí. Zmena platí hneď.</div>
+                                    <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-check-lg" aria-hidden="true"></i>Uložiť rolu</button>
+                                </form>
+                            </details>
                             <form method="post" onsubmit="return confirm('Naozaj zmazať používateľa <?= htmlspecialchars(addslashes($meno), ENT_QUOTES) ?>?');">
                                 <input type="hidden" name="action" value="delete_user">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
@@ -218,8 +252,9 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                 <div>
                     <label class="form-label" for="novyRola">Rola</label>
                     <select name="role" id="novyRola" class="form-select">
-                        <option value="user">Používateľ</option>
-                        <option value="admin">Admin (aj Správa)</option>
+                        <?php foreach (ROLY as $kluc => $nazov): ?>
+                        <option value="<?= $kluc ?>"><?= htmlspecialchars(ROLY_POPIS[$kluc]) ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
                 <div>
