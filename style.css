@@ -3791,3 +3791,29 @@ body.je-pozeratel #shoppingModal .modal-footer { justify-content: flex-end !impo
 }
 .jazyk-priprava .spinner-border { width: 3rem; height: 3rem; color: var(--app-accent); }
 .jazyk-priprava span:last-child { color: var(--app-muted-text); font-size: 1rem; }
+
+/* ==========================================================================
+   Inštalácia appky na plochu (3.8, instalacia.js): na prihlásení na telefóne
+   v prehliadači namiesto prihlasovacieho formulára, kým ju nepreskočí.
+   ========================================================================== */
+.instalacia-karta { display: none; }
+html.ukaz-instalaciu .instalacia-karta { display: block; }
+html.ukaz-instalaciu .login-karta,
+html.ukaz-instalaciu .theme-toggle-floating { display: none; }
+.instalacia-uvod { color: var(--app-muted-text); font-size: 1.05rem; line-height: 1.45; }
+.instalacia-kroky { list-style: none; counter-reset: krok; padding: 0; margin: 1rem 0 .5rem; display: grid; gap: .75rem; }
+.instalacia-kroky li {
+    counter-increment: krok; display: grid; grid-template-columns: 2.25rem 1fr; align-items: start; gap: .75rem;
+    padding: .85rem .9rem; border-radius: var(--app-radius-sm); background: var(--app-accent-soft); color: var(--app-accent-soft-text);
+    font-size: 1.05rem; line-height: 1.4;
+}
+.instalacia-kroky li > i {
+    display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%;
+    background: var(--app-accent); color: var(--app-on-accent); font-size: 1.1rem;
+}
+.instalacia-kroky li > span::before { content: counter(krok) ". "; font-weight: 700; }
+.instalacia-tlacidlo { min-height: 56px; font-size: 1.15rem; margin: 1rem 0 .5rem; }
+.instalacia-pozn { color: var(--app-muted-text); font-size: .95rem; margin: .5rem 0 0; text-align: center; }
+.instalacia-preskocit { min-height: 48px; margin-top: .75rem; font-size: 1rem; }
+.instalacia-hotovo { text-align: center; padding: 1rem 0 .25rem; font-size: 1.05rem; }
+.instalacia-hotovo > i { font-size: 3rem; color: var(--app-akcia); }

@@ -788,6 +788,7 @@ header('X-Recepty-Offline: 1');
     <meta charset="UTF-8">
     <script src="theme.js"></script>
     <?= preklad_hlavicka() ?>
+    <script src="instalacia.js?v=1"></script>
     <script>
         // Offline režim: fotky, ktoré sa nenačítali skôr, než sa načíta script.js
         // (ten ich potom nahradí obrázkom „Fotka nie je uložená v zariadení").
@@ -816,7 +817,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=68">
+    <link rel="stylesheet" href="style.css?v=69">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -884,6 +885,10 @@ header('X-Recepty-Offline: 1');
             <i class="bi bi-translate" aria-hidden="true"></i><span class="app-bocna-text">Jazyk</span>
             <?= jazyk_volba_html() ?>
         </div>
+        <!-- PC (3.8): len keď prehliadač vie appku nainštalovať (instalacia.js) -->
+        <button type="button" class="app-bocna-polozka app-bocna-nastavenie" id="bocnaInstalovat" hidden>
+            <i class="bi bi-download" aria-hidden="true"></i><span class="app-bocna-text">Nainštalovať appku</span>
+        </button>
         <button type="button" class="app-bocna-polozka app-bocna-nastavenie" onclick="enablePushNotifications()" data-vyzaduje-siet>
             <i class="bi bi-bell" aria-hidden="true"></i><span class="app-bocna-text">Upozornenia</span>
         </button>
@@ -2111,6 +2116,11 @@ header('X-Recepty-Offline: 1');
                         <span class="viac-text">Jazyk</span>
                         <?= jazyk_volba_html() ?>
                     </div>
+                    <!-- Inštalácia na plochu (3.8): len keď je appka otvorená v prehliadači (instalacia.js) -->
+                    <button type="button" class="viac-riadok" id="viacInstalovat" hidden onclick="otvorInstalaciu()">
+                        <i class="bi bi-download viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">Nainštalovať appku<small>Ikona na ploche, upozornenia</small></span>
+                    </button>
                     <button type="button" class="viac-riadok" onclick="setupPasskeyFromApp()" data-vyzaduje-siet>
                         <i class="bi bi-fingerprint viac-ikona" aria-hidden="true"></i>
                         <span class="viac-text">Prihlásenie odtlačkom / Face ID</span>
@@ -2374,6 +2384,22 @@ header('X-Recepty-Offline: 1');
     </div>
 </div>
 <!-- ================= MODAL: Pomoc s notifikáciami ================= -->
+<!-- Inštalácia appky na plochu (3.8) — obsah podľa zariadenia vykreslí instalacia.js -->
+<div class="modal fade" id="instalaciaModal" tabindex="-1" aria-labelledby="instalaciaModalNadpis" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="instalaciaModalNadpis"><i class="bi bi-download me-2 text-primary" aria-hidden="true"></i>Nainštaluj si appku</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
+            </div>
+            <div class="modal-body">
+                <p class="instalacia-uvod">Na ploche budeš mať ikonu <b>Recepty</b>. Appka sa otvorí cez celú obrazovku a pôjdu v nej upozornenia.</p>
+                <div id="instalaciaModalObsah"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="pushHelpModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -2486,7 +2512,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=76"></script>
+<script src="script.js?v=77"></script>
 </body>
 </html>
 <?php

@@ -65,7 +65,9 @@ async function enablePushNotifications() {
         const hasPushApi = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
 
         if (!hasPushApi) {
-            if (isIOS() && !isStandalonePWA()) {
+            if (isIOS() && !isStandalonePWA() && document.getElementById('instalaciaModal')) {
+                otvorInstalaciu(); // 3.8: rovnaký návod na inštaláciu ako na prihlásení
+            } else if (isIOS() && !isStandalonePWA()) {
                 showPushHelp('Najprv pridaj appku na plochu',
                     '<p>Na iPhone a iPade fungujú notifikácie <b>len v appke pridanej na plochu</b> (iOS 16.4 alebo novší), nie v bežnej karte prehliadača.</p>' +
                     '<ol class="mb-2"><li>V Safari klikni dole na tlačidlo <b>Zdieľať</b> <i class="bi bi-box-arrow-up"></i>.</li>' +
@@ -6278,3 +6280,30 @@ document.addEventListener('click', async (e) => {
         });
     }
 });
+
+/* ========================================================================
+   Inštalácia na plochu (3.8): Viac → „Nainštalovať appku", kým je appka
+   otvorená v prehliadači (napr. kto bol prihlásený už predtým a inštaláciu na
+   prihlásení nevidel). Na PC v bočnej ponuke, len keď to prehliadač vie.
+   ======================================================================== */
+function otvorInstalaciu() {
+    const modal = document.getElementById('instalaciaModal');
+    if (!modal || !window.Instalacia) return;
+    const obsah = document.getElementById('instalaciaModalObsah');
+    if (!obsah.hasAttribute('data-instalacia')) Instalacia.napoj(obsah);
+    const ukaz = () => bootstrap.Modal.getOrCreateInstance(modal).show();
+    const viac = document.getElementById('viacModal');
+    if (viac && viac.classList.contains('show')) { // najprv zavrieť Viac, potom otvoriť návod
+        viac.addEventListener('hidden.bs.modal', ukaz, { once: true });
+        bootstrap.Modal.getInstance(viac)?.hide();
+    } else {
+        ukaz();
+    }
+}
+(function () {
+    if (!window.Instalacia || Instalacia.nainstalovana()) return;
+    const riadok = document.getElementById('viacInstalovat');
+    if (riadok && Instalacia.mobil) riadok.hidden = false;
+    const bocna = document.getElementById('bocnaInstalovat');
+    if (bocna) Instalacia.ponukniNaPc(bocna);
+})();

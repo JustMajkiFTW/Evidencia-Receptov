@@ -279,6 +279,11 @@ $csrf = csrf_zo_stranky($o->telo);
 over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Evidencia receptov'),
     'Prihlasovacia stránka sa načíta', $o->popis());
 over($csrf !== null, 'Prihlasovacia stránka obsahuje bezpečnostný token (CSRF)');
+over(str_contains($o->telo, 'instalacia.js') && str_contains($o->telo, 'id="instalaciaObsah"')
+    && str_contains($o->telo, 'id="instalaciaPreskocit"') && str_contains($o->telo, 'rel="manifest"'),
+    'Prihlasovacia stránka ponúka inštaláciu appky na plochu (3.8)');
+$o = $p->get('instalacia.js');
+over($o->kod === 200 && str_contains($o->telo, 'beforeinstallprompt'), 'Skript na inštaláciu appky sa načíta', $o->popis());
 
 $o = $p->post('login.php', ['action' => 'password_login', 'csrf_token' => (string) $csrf, 'username' => $meno, 'password' => 'zle-heslo']);
 over($o->kod === 200 && str_contains($o->telo, 'Nesprávne používateľské meno alebo heslo'),

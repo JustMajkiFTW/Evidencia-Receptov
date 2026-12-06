@@ -15,7 +15,7 @@
 // obsahuje CSRF token a dáta viazané na session. Ostatné PHP stránky (login,
 // admin, webauthn) idú vždy len na sieť. Bump CACHE_NAME pri každej zmene
 // statických súborov.
-const CACHE_NAME = 'recepty-static-v79';
+const CACHE_NAME = 'recepty-static-v80';
 const STRANKA_CACHE = 'recepty-stranka';   // posledná kópia index.php (prežije aktualizáciu appky)
 const FOTKY_CACHE = 'recepty-fotky';       // fotky receptov (prežijú aktualizáciu appky)
 const MAX_FOTIEK = 250;                    // ~200 kB na fotku → najviac okolo 50 MB
@@ -32,6 +32,7 @@ const STATIC_ASSETS = [
     'suroviny.js',
     'theme.js',
     'preklad.js',    // 3.8: preklad do češtiny
+    'instalacia.js', // 3.8: inštalácia appky na plochu
     'lang/cs.js',
     'app-icons/apple-touch-icon.png',
     OFFLINE_URL,
