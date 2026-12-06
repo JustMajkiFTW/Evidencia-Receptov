@@ -74,6 +74,8 @@ function weby_vsetky(bool $znova = false): array
     if ($pdo !== null && weby_v_db($pdo)) {
         $stlpce = 'id, kluc, nazov, domena, poradie, zapnuty' . (weby_ma_hladanie($pdo) ? ', hladanie' : '');
         foreach ($pdo->query('SELECT ' . $stlpce . ' FROM kucharske_weby ORDER BY poradie, id') as $r) {
+            // 3.12: Recepty.sk sú na recepty.aktuality.sk — aj bez migrácie 3.12, ktorá adresu v databáze opraví
+            $r['domena'] = ($r['kluc'] === 'receptysk' && $r['domena'] === 'recepty.sk') ? 'recepty.aktuality.sk' : $r['domena'];
             $zoznam[(string) $r['kluc']] = ['id' => (int) $r['id'], 'nazov' => (string) $r['nazov'], 'domena' => (string) $r['domena'],
                 'poradie' => (int) $r['poradie'], 'zapnuty' => (bool) $r['zapnuty'], 'hladanie' => $r['hladanie'] ?? null];
         }
