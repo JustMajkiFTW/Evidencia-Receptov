@@ -20,7 +20,7 @@
 /** Weby bez migrácie 3.10 (a ako prvé tri v novej inštalácii), v poradí priority. */
 const WEBY_PREDVOLENE = [
     'varecha'   => ['nazov' => 'Varecha.sk', 'domena' => 'varecha.pravda.sk'],
-    'receptysk' => ['nazov' => 'Recepty.sk', 'domena' => 'recepty.sk'],
+    'receptysk' => ['nazov' => 'Recepty.sk', 'domena' => 'recepty.aktuality.sk'], // 3.12: Recepty.sk sú na recepty.aktuality.sk
     'dobruchut' => ['nazov' => 'Dobrú chuť', 'domena' => 'dobruchut.aktuality.sk'],
 ];
 const WEBY_TIPY_MAX = 3;          // koľko receptov z webov na obchod (tip na obed aj tip týždňa)
@@ -945,11 +945,14 @@ function weby_sablona_zistena(string $domena): ?string
  */
 function weby_odkazy_receptov(string $html, string $zaklad, string $kluc, int $max): array
 {
+    // 3.12: ponuka, hlavička a päta stránky majú odkazy na kategórie (napr. /recepty/2/maso-a-hydina/) — tie preč
+    $html = preg_replace('#<(header|nav|footer|aside|script|style|noscript)\b[^>]*>.*?</\1>#is', ' ', $html) ?? $html;
     $vlastna = parse_url($zaklad, PHP_URL_PATH) ?: '/';
-    $vysledok = [];
     if (!preg_match_all('#<a\b[^>]*\bhref\s*=\s*["\']([^"\'\#]+)["\']#i', $html, $m)) {
         return [];
     }
+    $iste = [];   // adresa s „recept" v jednotnom čísle alebo „…-recept.html" — skoro určite recept
+    $mozne = [];
     foreach ($m[1] as $href) {
         $url = weby_absolutna($href, $zaklad);
         if ($url === null || weby_web_z_adresy($url) !== $kluc) {
@@ -959,15 +962,18 @@ function weby_odkazy_receptov(string $html, string $zaklad, string $kluc, int $m
         $bezCisla = !preg_match('#\d#', $cesta);
         if ($cesta === $vlastna || !preg_match('#recept|recipe#i', $cesta)
                 || ($bezCisla && (substr_count(trim($cesta, '/'), '/') < 1 || preg_match('#^/(recepty|recipes)(/|$)#i', $cesta)))
-                || preg_match('#/(kategori|tag|tagy|autor|autori|hladat|hladaj|vyhladavanie|search|diskusi|magazin|tv)(/|$)#i', $cesta)) {
+                || preg_match('#^/(recepty|recipes)/\d+/[^/]+/?$#i', $cesta) // kategória s číslom: /recepty/2/maso-a-hydina/
+                || preg_match('#/(kategori|tag|tagy|autor|autori|hladat|hladaj|vyhladavanie|search|diskusi|magazin|tv|strana|page)(/|$)#i', $cesta)) {
             continue;
         }
-        $vysledok[weby_cista_adresa($url)] = true;
-        if (count($vysledok) >= $max) {
-            break;
+        $adresa = weby_cista_adresa($url);
+        if (preg_match('#/(recept|recipe)/|-recept\.html$#i', $cesta)) {
+            $iste[$adresa] = true;
+        } else {
+            $mozne[$adresa] = true;
         }
     }
-    return array_keys($vysledok);
+    return array_slice(array_keys($iste + $mozne), 0, $max);
 }
 
 /**

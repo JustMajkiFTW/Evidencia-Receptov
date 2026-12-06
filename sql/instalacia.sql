@@ -439,7 +439,7 @@ CREATE TABLE IF NOT EXISTS `kucharske_weby` (
 
 INSERT IGNORE INTO `kucharske_weby` (`kluc`, `nazov`, `domena`, `poradie`) VALUES
   ('varecha', 'Varecha.sk', 'varecha.pravda.sk', 1),
-  ('receptysk', 'Recepty.sk', 'recepty.sk', 2),
+  ('receptysk', 'Recepty.sk', 'recepty.aktuality.sk', 2),
   ('dobruchut', 'Dobrú chuť', 'dobruchut.aktuality.sk', 3);
 
 -- Kto si už suroviny z tipu pridal do nákupu (druhé ťuknutie ich nepridá znova).

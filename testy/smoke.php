@@ -1270,7 +1270,7 @@ $webyCsrf = (string) csrf_zo_stranky($o->telo);
 $webyPost = fn(array $polia) => $p->post('admin/weby.php', $polia + ['csrf_token' => $webyCsrf]);
 $poradieWebov = static fn(string $html): array => preg_match_all('~<a class="web-domena" href="https://([^/"]+)/~', $html, $m) ? $m[1] : [];
 if ($plny || str_contains($o->telo, 'value="web_pridat"')) {
-    over($poradieWebov($o->telo) === ['varecha.pravda.sk', 'recepty.sk', 'dobruchut.aktuality.sk'], 'Tri pôvodné weby v poradí priority', implode(', ', $poradieWebov($o->telo)));
+    over($poradieWebov($o->telo) === ['varecha.pravda.sk', 'recepty.aktuality.sk', 'dobruchut.aktuality.sk'], 'Tri pôvodné weby v poradí priority', implode(', ', $poradieWebov($o->telo)));
     $o = $webyPost(['action' => 'web_pridat', 'nazov' => 'Domáca sieť', 'adresa' => 'http://192.168.1.5/']);
     over(str_contains($o->telo, 'alert-danger') && !str_contains($o->telo, '192.168.1.5</a>'), 'Adresa z domácej siete sa nepridá', $o->popis());
     $o = $webyPost(['action' => 'web_pridat', 'nazov' => 'Test recepty ' . $znacka, 'adresa' => 'https://www.test-recepty-' . strtolower($znacka) . '.sk/recepty/']);
@@ -1305,7 +1305,7 @@ if ($plny || str_contains($o->telo, 'value="web_pridat"')) {
     $o = $webyPost(['action' => 'web_skus', 'adresa' => 'https://zly-web.sk/recept']);
     over(str_contains($o->telo, 'web-skuska') && str_contains($o->telo, 'alert-danger'), 'Vyskúšať recept: iný web appka neotvorí');
 } else {
-    over($poradieWebov($o->telo) === ['varecha.pravda.sk', 'recepty.sk', 'dobruchut.aktuality.sk'] && str_contains($o->telo, 'migracia-3.10.sql'),
+    over($poradieWebov($o->telo) === ['varecha.pravda.sk', 'recepty.aktuality.sk', 'dobruchut.aktuality.sk'] && str_contains($o->telo, 'migracia-3.10.sql'),
         'Bez migrácie 3.10 Správa ukáže tri pôvodné weby a čo treba urobiť');
 }
 over((new Prehliadac($adresa))->get('admin/weby.php')->kod !== 200 || !str_contains((new Prehliadac($adresa))->get('admin/weby.php')->telo, 'web_pridat'),

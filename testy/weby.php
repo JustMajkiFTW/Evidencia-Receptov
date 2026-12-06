@@ -39,7 +39,7 @@ function over(bool $podmienka, string $popis, string $detail = ''): void
 
 echo "Adresy\n";
 over(weby_web_z_adresy('https://varecha.pravda.sk/recepty/kuraci-perkelt/12345-recept.html') === 'varecha'
-    && weby_web_z_adresy('https://www.recepty.sk/recept/gulas') === 'receptysk'
+    && weby_web_z_adresy('https://recepty.aktuality.sk/recept/gulas') === 'receptysk'
     && weby_web_z_adresy('https://dobruchut.aktuality.sk/recept/123/rezne/') === 'dobruchut', 'Rozozná Varecha.sk, Recepty.sk a Dobrú chuť');
 over(weby_web_z_adresy('https://varecha.pravda.sk.zly-web.sk/recept') === null && weby_web_z_adresy('https://zly-web.sk/varecha.pravda.sk/') === null
     && weby_web_z_adresy('javascript:alert(1)') === null && weby_web_z_adresy('ftp://varecha.pravda.sk/x') === null
@@ -134,7 +134,7 @@ over(isset(weby_nacitaj('https://zly-web.sk/recept')['chyba']), 'Recept z iného
 putenv('GEMINI_API_KEY=');
 
 echo "Správa webov a poradie (3.10)\n";
-over(array_keys(weby_zoznam()) === ['varecha', 'receptysk', 'dobruchut'] && weby_domeny() === ['varecha.pravda.sk', 'recepty.sk', 'dobruchut.aktuality.sk'],
+over(array_keys(weby_zoznam()) === ['varecha', 'receptysk', 'dobruchut'] && weby_domeny() === ['varecha.pravda.sk', 'recepty.aktuality.sk', 'dobruchut.aktuality.sk'],
     'Bez databázy platia tri pôvodné weby v poradí Varecha, Recepty.sk, Dobrú chuť');
 over(weby_domena_zo_vstupu('https://www.DobruChut.aktuality.sk/recepty/?x=1') === 'dobruchut.aktuality.sk' && weby_domena_zo_vstupu('recepty.sk') === 'recepty.sk',
     'Adresa webu zo Správy → doména bez www');
@@ -172,6 +172,16 @@ over(weby_odkazy_receptov($vysledkyHtml, 'https://dobruchut.aktuality.sk/hladat/
     === ['https://dobruchut.aktuality.sk/recept/12345/kuracie-prsia-na-smotane/', 'https://dobruchut.aktuality.sk/recept/678/gulas/'],
     'Z výsledkov hľadania len recepty z toho istého webu, bez kategórií, článkov a duplicít',
     json_encode(weby_odkazy_receptov($vysledkyHtml, 'https://dobruchut.aktuality.sk/hladat/?q=kuracie', 'dobruchut', 5)));
+// 3.12: Dobrú chuť — v ponuke stránky sú kategórie /recepty/2/maso-a-hydina/, výsledky hľadania sú až v obsahu
+$dcHtml = '<header><nav><a href="/recepty/1/polievky/">Polievky</a><a href="/recepty/2/maso-a-hydina/">Mäso</a></nav></header>'
+    . '<main><a href="/recepty/2/maso-a-hydina/">Mäso a hydina</a><div class="vysledky"><a href="/recept/5512/kuracie-prsia-na-smotane/">Kuracie prsia na smotane</a>'
+    . '<a href="/clanok/1/tipy/">Tipy</a><a href="/recepty/kuracie-prsia-s-ryzou/77-recept.html">Ryža</a></div></main><footer><a href="/recepty/7/predjedla/">Predjedlá</a></footer>';
+over(weby_odkazy_receptov($dcHtml, 'https://dobruchut.aktuality.sk/vyhladavanie/?q=kuracie', 'dobruchut', 8)
+    === ['https://dobruchut.aktuality.sk/recept/5512/kuracie-prsia-na-smotane/', 'https://dobruchut.aktuality.sk/recepty/kuracie-prsia-s-ryzou/77-recept.html'],
+    'Kategórie z ponuky (/recepty/2/maso-a-hydina/) nie sú recepty, výsledky hľadania áno',
+    json_encode(weby_odkazy_receptov($dcHtml, 'https://dobruchut.aktuality.sk/vyhladavanie/?q=kuracie', 'dobruchut', 8)));
+over(weby_web_z_adresy('https://recepty.aktuality.sk/recept/123/gulas/') === 'receptysk' && weby_web_z_adresy('https://www.recepty.sk/x') === null,
+    'Recepty.sk sú na recepty.aktuality.sk');
 over(weby_dotazy_z_akcii(['Banány' => [], 'Avokádo' => [], 'Bravčová krkovička' => [], 'Kuracie prsia' => []]) === ['Bravčová krkovička', 'Kuracie prsia']
     && weby_dotazy_z_akcii(['Banány' => [], 'Avokádo' => []], 1) === ['Banány'], 'Na priame hľadanie tipov najprv mäso a ryby');
 
