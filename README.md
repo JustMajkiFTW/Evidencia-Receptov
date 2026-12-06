@@ -2,16 +2,6 @@
 
 Rodinná webová appka na recepty. Beží v prehliadači a dá sa pridať na plochu telefónu ako aplikácia (PWA). Je pre malú skupinu ľudí, ktorí si recepty spravujú spoločne, a má veľké ovládacie prvky, aby sa s ňou dobre pracovalo aj starším.
 
-![Evidencia receptov na počítači a na telefóne](ukazky/nahlad.png)
-
-<details>
-<summary>🌙 <b>Pozri si aj tmavý vzhľad</b> (klikni sem)</summary>
-<br>
-<img src="ukazky/nahlad-tmavy.png" alt="Evidencia receptov v tmavom vzhľade na počítači a na telefóne">
-</details>
-
-Videá, ako sa pridáva recept (z fotky cez AI aj ručne), a ďalšie ukážky z telefónu aj z počítača sú v priečinku [`ukazky/`](ukazky/).
-
 ## Čo appka vie
 
 - **Recepty** s kategóriou, časom prípravy, porciami, postupom a **galériou fotiek** (každé varenie môže mať vlastnú fotku s dátumom).
@@ -386,7 +376,6 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 | `uploads/recipes/`, `uploads/objfood/` | Fotky receptov a fotky objednaného jedla. |
 | `testy/`, `.github/workflows/` | Automatické testy a nahrávanie na server. `testy/falosna-ai.php` je falošná AI služba pre test AI asistenta, `testy/hladanie.php` test hľadania so skloňovaním a textu upozornenia na nákup, `testy/vyziva.php` test výživových hodnôt, `testy/preklad.php` test slovníka češtiny a akcií pozerateľa. |
 | `docker/`, `docker-compose.yml` | [Lokálne spustenie v Dockeri](#docker-lokálne): obraz PHP 8.4 s Apache (`docker/Dockerfile`), príprava pri štarte (`docker/entrypoint.sh`: knižnice, databáza, lokálny admin), nastavenie PHP a Apache. `.claude/launch.json` je náhľad pre Claude Code. `docker/homelab/` je [testovacia appka na domácom serveri](#testovanie-na-domácom-serveri) s aktualizátorom z vetvy `test`. Na server sa nenahrávajú. |
-| `ukazky/` | Ukážkové fotky appky: náhľad v tomto README a galéria v `ukazky/README.md`. Na server sa nenahrávajú. |
 
 ### Databáza
 
