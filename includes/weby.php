@@ -598,6 +598,7 @@ function weby_hladaj_na_webe(string $uloha, string $kluc, int $max = 5): array
     }
     if ($najdene === null) {
         debug_log('WEBY: hľadanie na ' . $w['nazov'] . ' zlyhalo — ' . implode('; ', $chyby));
+        $GLOBALS['weby_chyba'] = $w['nazov'] . ': ' . mb_substr(implode('; ', $chyby), 0, 300, 'UTF-8'); // zásoba tipov sa skúsi znova skôr
         return [];
     }
     $vysledok = [];
@@ -891,7 +892,10 @@ function weby_uvod_tipy(array $akcie, string $obchod): array
     return is_array($data) && ($data['znacka'] ?? '') === weby_uvod_znacka($akcie, $obchod) ? ($data['tipy'] ?? []) : [];
 }
 
-/** Obchody s akciami, pre ktoré ešte nie sú tipy z webov (alebo sa naposledy nenašli pred viac ako 12 hodinami). */
+/**
+ * Obchody s akciami, pre ktoré ešte nie sú tipy z webov — alebo sa naposledy nenašli pred viac ako 12 hodinami,
+ * alebo pred viac ako hodinou zlyhala AI (3.10).
+ */
 function weby_uvod_chybaju(array $akcie): array
 {
     if (!$akcie || !weby_zapnute()) {
@@ -901,8 +905,9 @@ function weby_uvod_chybaju(array $akcie): array
     foreach (array_unique(array_column($akcie, 'obchod')) as $obchod) {
         $subor = weby_uvod_subor($obchod);
         $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
+        $cas = (int) ($data['cas'] ?? 0);
         if (!is_array($data) || ($data['znacka'] ?? '') !== weby_uvod_znacka($akcie, $obchod)
-                || (!($data['tipy'] ?? []) && (int) ($data['cas'] ?? 0) < time() - 2 * LETAKY_KONTROLA_HODIN * 3600)) {
+                || (!($data['tipy'] ?? []) && ($cas < time() - 2 * LETAKY_KONTROLA_HODIN * 3600 || (!empty($data['chyba']) && $cas < time() - 3600)))) {
             $chybaju[] = $obchod;
         }
     }
@@ -912,13 +917,58 @@ function weby_uvod_chybaju(array $akcie): array
 /** Vyhľadá a uloží tipy z webov pre obchod (aj prázdne — aby sa hneď nehľadalo znova). Návrat: tipy. */
 function weby_uvod_priprav_obchod(array $akcie, string $obchod): array
 {
+    $GLOBALS['weby_chyba'] = null;
     $tipy = weby_tipy_pre_obchod($obchod, $akcie);
     @file_put_contents(weby_uvod_subor($obchod), json_encode(['znacka' => weby_uvod_znacka($akcie, $obchod), 'cas' => time(),
-        'tipy' => $tipy], JSON_UNESCAPED_UNICODE), LOCK_EX);
+        'tipy' => $tipy, 'chyba' => $tipy ? null : ($GLOBALS['weby_chyba'] ?? null)], JSON_UNESCAPED_UNICODE), LOCK_EX);
+    if (!$tipy) {
+        debug_log('WEBY: pre ' . $obchod . ' žiadny tip z webov' . (!empty($GLOBALS['weby_chyba']) ? ' (AI zlyhala, skúsi sa o hodinu)' : ' (skúsi sa o 12 hodín alebo po novom letáku)'));
+    }
     if ($tipy) {
         debug_log('WEBY: tipy pre ' . $obchod . ': ' . implode(', ', array_map(static fn($t) => $t['nazov'] . ' (' . weby_nazov($t['web']) . ')', $tipy)));
     }
     return $tipy;
+}
+
+/**
+ * Stav tipov z webov pre Správu (3.10): pre každý obchod s akciami kedy sa hľadalo, nájdené tipy, chyba AI
+ * a či platia pre aktuálne akcie. Návrat: [['obchod', 'nazov', 'cas', 'tipy', 'chyba', 'aktualne', 'surovin']].
+ */
+function weby_stav_tipov(array $akcie): array
+{
+    $stav = [];
+    foreach (LETAKY_OBCHODY as $obchod => $info) {
+        $surovin = count(letaky_v_akcii_v_obchode($akcie, $obchod));
+        $subor = weby_uvod_subor($obchod);
+        $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
+        $stav[] = ['obchod' => $obchod, 'nazov' => $info['nazov'], 'surovin' => $surovin,
+            'cas' => is_array($data) ? (int) ($data['cas'] ?? 0) : 0, 'tipy' => is_array($data) ? ($data['tipy'] ?? []) : [],
+            'chyba' => is_array($data) ? ($data['chyba'] ?? null) : null,
+            'aktualne' => is_array($data) && ($data['znacka'] ?? '') === weby_uvod_znacka($akcie, $obchod)];
+    }
+    return $stav;
+}
+
+/** Posledné riadky záznamu chýb o weboch (WEBY:) pre Správu, najnovšie prvé. */
+function weby_zaznam(int $pocet = 40): array
+{
+    $subor = defined('DEBUG_LOG_FILE') ? DEBUG_LOG_FILE : '';
+    if ($subor === '' || !is_file($subor)) {
+        return [];
+    }
+    $fh = @fopen($subor, 'r');
+    if (!$fh) {
+        return [];
+    }
+    fseek($fh, max(0, filesize($subor) - 400000)); // stačí koniec súboru
+    $riadky = [];
+    while (($r = fgets($fh)) !== false) {
+        if (str_contains($r, '] WEBY:')) {
+            $riadky[] = rtrim($r);
+        }
+    }
+    fclose($fh);
+    return array_reverse(array_slice($riadky, -$pocet));
 }
 
 /** Najlepší tip z webov pre obchod (tip týždňa): zo zásoby, a keď ešte nie je, vyhľadá ho. */

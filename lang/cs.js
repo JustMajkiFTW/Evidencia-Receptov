@@ -966,6 +966,9 @@ window.APP_PREKLAD = {
   "Zatiaľ tu nie je žiadny web. Pridaj ho vyššie.": "Zatím tu není žádný web. Přidej ho výše.",
   "Žiadny web nie je zapnutý, appka teraz na weboch nehľadá.": "Žádný web není zapnutý, appka teď na webech nehledá.",
   "Vlož odkaz na jeden recept z niektorého zapnutého webu a appka ukáže, čo z neho prečíta. Na tip na obed treba, aby našla zoznam surovín.": "Vlož odkaz na jeden recept z některého zapnutého webu a appka ukáže, co z něj přečte. Pro tip na oběd je potřeba, aby našla seznam surovin.",
+  "Tipy na obed z webov": "Tipy na oběd z webů",
+  "Hľadať tipy znova": "Hledat tipy znovu",
+  "Čo appka na weboch robila (záznam, najnovšie hore)": "Co appka na webech dělala (záznam, nejnovější nahoře)",
   "…alebo napíš otázku": "…nebo napiš otázku"
  },
  "vzory": [

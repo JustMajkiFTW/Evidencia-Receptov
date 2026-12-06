@@ -1287,6 +1287,10 @@ if ($plny || str_contains($o->telo, 'value="web_pridat"')) {
     over(str_contains($o->telo, 'web-vypnuty'), 'Web sa dá vypnúť');
     $o = $webyPost(['action' => 'web_zmazat', 'web_id' => $novyId]);
     over(!in_array($domena, $poradieWebov($o->telo), true) && count($poradieWebov($o->telo)) === 3, 'Web sa dá zmazať');
+    over(str_contains($o->telo, 'Tipy na obed z webov') && str_contains($o->telo, 'value="web_tipy_znova"'), 'Správa ukáže stav tipov z webov pre obchody');
+    $o = $webyPost(['action' => 'web_tipy_znova']);
+    over($o->kod === 200 && bez_chyby($o) && (str_contains($o->telo, 'alert-danger') || str_contains($o->telo, 'Hotovo') || str_contains($o->telo, 'akcie')),
+        'Hľadať tipy znova nespadne (bez kľúča k AI povie prečo)', $o->popis());
     $o = $webyPost(['action' => 'web_skus', 'adresa' => 'https://zly-web.sk/recept']);
     over(str_contains($o->telo, 'web-skuska') && str_contains($o->telo, 'alert-danger'), 'Vyskúšať recept: iný web appka neotvorí');
 } else {

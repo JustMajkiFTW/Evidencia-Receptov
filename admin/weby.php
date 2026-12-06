@@ -16,12 +16,28 @@ $error = null;
 $skuska = null;
 $skuskaAdresa = '';
 $vDb = weby_v_db($pdo);
+$csrfToken = csrf_token();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     $webId = (int) ($_POST['web_id'] ?? 0);
     if (!csrf_verify($_POST['csrf_token'] ?? null)) {
         $error = 'Vypršala platnosť formulára, skús to znova.';
+    } elseif ($action === 'web_tipy_znova') {
+        // Hľadať tipy z webov znova pre všetky obchody s akciami (trvá aj minútu-dve, AI hľadá na každom webe)
+        if (!weby_zapnute() || !letaky_available($pdo) || !letaky_akcie_zapnute()) {
+            $error = 'Tipy z webov sa teraz hľadať nedajú (pozri upozornenie nižšie, alebo nie sú zapnuté letáky).';
+        } else {
+            session_write_close();
+            ignore_user_abort(true);
+            @set_time_limit(900);
+            $akcie = letaky_aktualne_akcie($pdo);
+            $pocet = 0;
+            foreach (array_unique(array_column($akcie, 'obchod')) as $obchod) {
+                $pocet += count(weby_uvod_priprav_obchod($akcie, $obchod));
+            }
+            $message = $akcie ? 'Hotovo, tipov z webov: ' . $pocet . '. Podrobnosti sú nižšie.' : 'Z letákov nie sú načítané žiadne akcie, tipy nie je podľa čoho hľadať.';
+        }
     } elseif ($action === 'web_skus') {
         // Vyskúšať recept: appka ho otvorí znova (bez uloženej kópie) a ukáže, čo z neho prečíta
         $skuskaAdresa = trim((string) ($_POST['adresa'] ?? ''));
@@ -43,7 +59,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $weby = array_values(weby_vsetky(true));
 $zapnute = count(weby_zoznam());
-$csrfToken = csrf_token();
+$stavTipov = letaky_available($pdo) && letaky_akcie_zapnute() ? weby_stav_tipov(letaky_aktualne_akcie($pdo)) : [];
+$zaznam = weby_zaznam();
 $preco = match (true) {
     ai_env('RECEPTY_WEBY') === '0' => 'Hľadanie na weboch je vypnuté (RECEPTY_WEBY=0 v includes/.env).',
     weby_ai_sluzby() === [] => 'Na hľadanie treba v includes/.env kľúč Claude (ANTHROPIC_API_KEY) alebo Gemini (GEMINI_API_KEY).',
@@ -137,6 +154,42 @@ sprava_zaciatok($pdo, 'weby', 'Kuchárske weby');
             </li>
         <?php endforeach; ?>
     </ol>
+
+    <?php if ($stavTipov): ?>
+    <h2 class="sprava-nadpis">Tipy na obed z webov</h2>
+    <p class="sprava-popis">Pre každý obchod appka hľadá na weboch recepty, na ktoré sú v akcii aspoň <?= LETAKY_MIN_SUROVIN ?> suroviny.
+        Hľadá sama na pozadí po novom letáku (a keď nič nenájde, znova o 12 hodín, pri chybe AI o hodinu).</p>
+    <ul class="sprava-zoznam web-tipy-stav">
+        <?php foreach ($stavTipov as $t): ?>
+            <li class="sprava-polozka">
+                <strong><?= htmlspecialchars($t['nazov']) ?></strong>
+                <span class="text-secondary">— <?= $t['surovin'] ?> surovín v akcii<?php if ($t['cas']): ?>, hľadalo sa <?= htmlspecialchars(date('j. n. H:i', $t['cas'])) ?><?= $t['aktualne'] ? '' : ' (pre staršie akcie alebo iné weby)' ?><?php else: ?>, ešte sa nehľadalo<?php endif; ?></span>
+                <?php if ($t['tipy']): ?>
+                    <ul class="mb-0"><?php foreach ($t['tipy'] as $tip): ?>
+                        <li><a href="<?= htmlspecialchars((string) $tip['url']) ?>" target="_blank" rel="noopener"><?= htmlspecialchars((string) $tip['nazov']) ?></a>
+                            (<?= htmlspecialchars((string) weby_nazov($tip['web'] ?? null)) ?>, <?= count($tip['suroviny'] ?? []) ?> v akcii)</li>
+                    <?php endforeach; ?></ul>
+                <?php elseif ($t['chyba']): ?>
+                    <div class="text-danger small">AI zlyhala: <?= htmlspecialchars((string) $t['chyba']) ?></div>
+                <?php elseif ($t['cas']): ?>
+                    <div class="small">Nenašiel sa recept s aspoň <?= LETAKY_MIN_SUROVIN ?> surovinami v akcii — tip na obed je zatiaľ z kuchárok alebo z appky.</div>
+                <?php endif; ?>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <form method="post" class="mt-2" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Hľadám… (aj 1–2 minúty)';">
+        <input type="hidden" name="action" value="web_tipy_znova">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+        <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Hľadať tipy znova</button>
+    </form>
+    <?php endif; ?>
+
+    <?php if ($zaznam): ?>
+    <details class="sprava-karta mt-3 web-zaznam">
+        <summary class="fw-bold">Čo appka na weboch robila (záznam, najnovšie hore)</summary>
+        <pre class="mt-2 mb-0"><?= htmlspecialchars(implode("\n", $zaznam)) ?></pre>
+    </details>
+    <?php endif; ?>
 
     <h2 class="sprava-nadpis">Vyskúšať recept</h2>
     <p class="sprava-popis">Vlož odkaz na jeden recept z niektorého zapnutého webu a appka ukáže, čo z neho prečíta.
