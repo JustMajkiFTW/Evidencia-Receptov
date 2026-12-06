@@ -7,7 +7,7 @@
  *   leták priamo z webu obchodu (do vlastnej stránky ho obchody vložiť nedovolia).
  *   Ochranu webu proti robotom (napr. overenie Cloudflare) appka neobchádza —
  *   keď stránka nepustí, leták sa len otvára odkazom a akcie sa hľadajú inak.
- * - AI (Gemini) z letáka vytiahne potraviny v akcii: z PDF alebo fotky, ktorú nahrá admin,
+ * - AI (Gemini, od 3.10.3 pri jej zlyhaní alebo minutom limite Claude) z letáka vytiahne potraviny v akcii: z PDF alebo fotky, ktorú nahrá admin,
  *   z textu stránky toho istého letáka na AkčnéLetáky.sk (produkty a ceny, krátka požiadavka,
  *   ich robots.txt ju nezakazuje), z PDF obchodu do 45 MB (Lidl má aj 100 MB, Gemini berie
  *   do 50 MB), až nakoniec vyhľadávaním Google. Leták sa neukladá, len zoznam akcií.
@@ -101,10 +101,22 @@ function letaky_akcie_zapnute(): bool
     return ai_env('LETAKY_AKCIE') !== '0';
 }
 
-/** Vie appka čítať akcie z letákov? (zapnuté LETAKY_AKCIE=1 a kľúč Gemini) */
+/** Vie appka čítať akcie z letákov? (zapnuté LETAKY_AKCIE=1 a kľúč Gemini alebo od 3.10.3 Claude) */
 function letaky_ai_dostupne(): bool
 {
-    return letaky_akcie_zapnute() && function_exists('curl_init') && ai_env('GEMINI_API_KEY') !== '';
+    return letaky_akcie_zapnute() && function_exists('curl_init') && (ai_env('GEMINI_API_KEY') !== '' || letaky_claude_dostupny());
+}
+
+/** Môže leták čítať Claude? (kľúč ANTHROPIC_API_KEY) — 3.10.3: keď Gemini zlyhá alebo má minutý limit. */
+function letaky_claude_dostupny(): bool
+{
+    return ai_env('ANTHROPIC_API_KEY') !== '';
+}
+
+/** Gemini sa na letáky dá použiť? (kľúč a nie je minutý limit) */
+function letaky_gemini_dostupny(): bool
+{
+    return ai_env('GEMINI_API_KEY') !== '' && !letaky_limit_minuty();
 }
 
 function letaky_cache_priecinok(): string
@@ -602,6 +614,61 @@ function letaky_gemini(string $pokyny, array $casti, bool $vyhladavanie): array
     return ['ok' => false, 'chyba' => implode('; ', $chyby), 'denny_limit' => $denny];
 }
 
+/** Najväčší leták (PDF alebo fotka), ktorý sa pošle Claudovi priamo (požiadavka má limit 32 MB, base64 je o tretinu väčšie). */
+const LETAKY_CLAUDE_MAX = 22 * 1024 * 1024;
+
+/**
+ * Leták cez Claude (3.10.3) — keď Gemini zlyhá alebo má minutý limit. $uloha: ['text' => úloha, 'subor' => cesta k PDF/fotke
+ * alebo null, 'mime', 'vyhladavanie' => bool]. Pri vyhľadávaní Claude použije web search. Návrat ako letaky_gemini.
+ */
+function letaky_claude(string $pokyny, array $uloha): array
+{
+    $obsah = [];
+    if (!empty($uloha['subor'])) {
+        $velkost = (int) @filesize($uloha['subor']);
+        if ($velkost <= 0 || $velkost > LETAKY_CLAUDE_MAX) {
+            return ['ok' => false, 'chyba' => 'leták má ' . round($velkost / 1048576) . ' MB, Claude prijme najviac ' . (LETAKY_CLAUDE_MAX / 1048576) . ' MB'];
+        }
+        $mime = (string) ($uloha['mime'] ?? 'application/pdf');
+        $data = base64_encode((string) file_get_contents($uloha['subor']));
+        $obsah[] = $mime === 'application/pdf'
+            ? ['type' => 'document', 'source' => ['type' => 'base64', 'media_type' => 'application/pdf', 'data' => $data]]
+            : ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mime, 'data' => $data]];
+    }
+    $obsah[] = ['type' => 'text', 'text' => (string) $uloha['text'] . "\nVráť len JSON objekt bez ďalšieho textu."];
+    $chyby = [];
+    foreach (ai_modely('claude') as $model) {
+        $telo = ['model' => $model, 'max_tokens' => 16000, 'system' => $pokyny, 'messages' => [['role' => 'user', 'content' => $obsah]]];
+        if (!empty($uloha['vyhladavanie'])) {
+            $telo['tools'] = [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => 5]];
+        }
+        $spravy = $telo['messages'];
+        for ($kolo = 0; $kolo < 3; $kolo++) { // pause_turn pri dlhšom hľadaní
+            [$kod, $odpoved, $chybaCurl] = ai_http_post(ai_adresa('claude') . '/messages',
+                ['x-api-key: ' . ai_env('ANTHROPIC_API_KEY'), 'anthropic-version: 2023-06-01'], ['messages' => $spravy] + $telo, LETAKY_AI_TIMEOUT);
+            if ($kod !== 200) {
+                $chyby[] = $model . ': ' . ai_popis_chyby($kod, $odpoved, $chybaCurl);
+                break;
+            }
+            $data = json_decode($odpoved, true);
+            if (($data['stop_reason'] ?? '') === 'pause_turn') {
+                $spravy = array_merge($telo['messages'], [['role' => 'assistant', 'content' => $data['content'] ?? []]]);
+                continue;
+            }
+            $text = ai_text_odpovede('claude', $data);
+            if ($text !== null && trim($text) !== '') {
+                return ['ok' => true, 'text' => $text, 'model' => $model, 'koniec' => (string) ($data['stop_reason'] ?? '')];
+            }
+            $chyby[] = $model . ': prázdna odpoveď (' . ($data['stop_reason'] ?? '?') . ')';
+            break;
+        }
+        if ($chyby && preg_match('/\((401|403)\)/', (string) end($chyby))) {
+            break;
+        }
+    }
+    return ['ok' => false, 'chyba' => implode('; ', $chyby) ?: 'bez odpovede'];
+}
+
 /**
  * Useknutý JSON (leták s veľa akciami presiahne limit výstupu modelu): ponechá celé položky
  * zoznamu „akcie" po poslednú úplnú a zoznam uzavrie. Návrat: dáta alebo null.
@@ -722,9 +789,9 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
         return ['success' => false, 'error' => 'Leták neexistuje.'];
     }
     if (!letaky_ai_dostupne()) {
-        return ['success' => false, 'error' => 'Na čítanie akcií treba v nastaveniach kľúč Gemini (GEMINI_API_KEY).'];
+        return ['success' => false, 'error' => 'Na čítanie akcií treba v nastaveniach kľúč Gemini (GEMINI_API_KEY) alebo Claude (ANTHROPIC_API_KEY).'];
     }
-    @set_time_limit(LETAKY_AI_TIMEOUT * 3 + 120);
+    @set_time_limit(LETAKY_AI_TIMEOUT * 4 + 120);
     $pdo->prepare('UPDATE letaky SET pokusy = pokusy + 1 WHERE id = ?')->execute([$letakId]);
     $obchod = $l['obchod'];
     $pokyny = letaky_pokyny($pdo, $obchod);
@@ -769,36 +836,63 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
             $vyhladavanie = true;
         }
         if ($textStranky !== null) {
-            $casti = [['text' => "Toto je text stránky s letákom (produkty a ceny). Vypíš z neho potraviny v akcii podľa pokynov a vráť JSON.\n\n" . $textStranky]];
+            $ulohaText = "Toto je text stránky s letákom (produkty a ceny). Vypíš z neho potraviny v akcii podľa pokynov a vráť JSON.\n\n" . $textStranky;
         } elseif ($vyhladavanie) {
-            $casti = [['text' => 'Vyhľadaj na internete aktuálny akciový leták ' . LETAKY_OBCHODY[$obchod]['nazov'] . ' Slovensko'
+            $ulohaText = 'Vyhľadaj na internete aktuálny akciový leták ' . LETAKY_OBCHODY[$obchod]['nazov'] . ' Slovensko'
                 . ($l['platne_od'] ? ' platný od ' . format_sk_date($l['platne_od']) . ($l['platne_do'] ? ' do ' . format_sk_date($l['platne_do']) : '') : '')
                 . ' a vypíš potraviny v akcii podľa pokynov. Odpovedz len JSON objektom {"platne_od": "", "platne_do": "", "akcie": [{"produkt": "", '
-                . '"surovina": "", "cena": 0, "povodna_cena": 0, "mnozstvo": "", "podmienka": "", "platne_od": "", "platne_do": ""}]}.']];
+                . '"surovina": "", "cena": 0, "povodna_cena": 0, "mnozstvo": "", "podmienka": "", "platne_od": "", "platne_do": ""}]}.';
         } else {
-            $cast = letaky_cast_suboru($subor, $mime ?? 'application/pdf');
-            if (isset($cast['chyba'])) {
-                throw new RuntimeException($cast['chyba']);
-            }
-            $casti = [$cast, ['text' => 'Vypíš potraviny v akcii z tohto letáka podľa pokynov a vráť JSON.']];
+            $ulohaText = 'Vypíš potraviny v akcii z tohto letáka podľa pokynov a vráť JSON.';
         }
-        $odpoved = letaky_gemini($pokyny, $casti, $vyhladavanie);
-        if (!$odpoved['ok']) {
-            if (str_contains($odpoved['chyba'], '(429)')) {
-                // Minutý bezplatný limit: nepočíta sa ako pokus; denný → dnes sa už neskúša, za minútu → o 15 minút.
-                $denny = !empty($odpoved['denny_limit']);
-                letaky_limit_minuty(true, $denny);
-                $pdo->prepare('UPDATE letaky SET pokusy = GREATEST(pokusy - 1, 0) WHERE id = ?')->execute([$letakId]);
-                throw new RuntimeException(($denny ? 'Bezplatný denný limit Gemini je minutý, akcie sa prečítajú zajtra.'
-                    : 'Gemini má teraz veľa požiadaviek naraz (limit za minútu) — ťukni Skúsiť znova o 15 minút.')
-                    . ($vyhladavanie ? ' (Hľadanie cez Google má v bezplatnom pláne malý alebo žiadny limit.)' : ''));
+        // 3.10.3: najprv Gemini (zadarmo), keď zlyhá alebo má minutý limit, Claude
+        $chyby = [];
+        $odpoved = ['ok' => false];
+        $sluzba = '';
+        if (letaky_gemini_dostupny()) {
+            $casti = [['text' => $ulohaText]];
+            if ($textStranky === null && !$vyhladavanie) {
+                $cast = letaky_cast_suboru($subor, $mime ?? 'application/pdf');
+                $casti = isset($cast['chyba']) ? null : [$cast, ['text' => $ulohaText]];
+                if ($casti === null) {
+                    $chyby[] = 'Gemini: ' . $cast['chyba'];
+                }
             }
-            throw new RuntimeException('Gemini: ' . $odpoved['chyba'] . ($poznamky ? ' — ' . implode('; ', $poznamky) : ''));
+            if ($casti !== null) {
+                $odpoved = letaky_gemini($pokyny, $casti, $vyhladavanie);
+                $sluzba = 'Gemini';
+                if (!$odpoved['ok'] && str_contains($odpoved['chyba'], '(429)')) {
+                    // Minutý bezplatný limit Gemini: denný → dnes sa Gemini už neskúša, za minútu → o 15 minút
+                    letaky_limit_minuty(true, !empty($odpoved['denny_limit']));
+                }
+                if (!$odpoved['ok']) {
+                    $chyby[] = 'Gemini: ' . $odpoved['chyba'];
+                }
+            }
+        }
+        if (!$odpoved['ok'] && letaky_claude_dostupny()) {
+            $odpoved = letaky_claude($pokyny, ['text' => $ulohaText, 'subor' => $textStranky === null && !$vyhladavanie ? $subor : null,
+                'mime' => $mime ?? 'application/pdf', 'vyhladavanie' => $vyhladavanie]);
+            $sluzba = 'Claude';
+            if (!$odpoved['ok']) {
+                $chyby[] = 'Claude: ' . $odpoved['chyba'];
+            }
+        }
+        if (!$odpoved['ok']) {
+            if ($chyby && !array_filter($chyby, static fn($c) => !str_contains($c, '(429)'))) {
+                // Len minuté limity: nepočíta sa ako pokus
+                $pdo->prepare('UPDATE letaky SET pokusy = GREATEST(pokusy - 1, 0) WHERE id = ?')->execute([$letakId]);
+                throw new RuntimeException('AI má teraz minutý limit (' . implode('; ', array_map(static fn($c) => strtok($c, ':'), $chyby))
+                    . ') — ťukni Skúsiť znova neskôr.');
+            }
+            throw new RuntimeException(($chyby ? implode('; ', $chyby) : 'Gemini má minutý limit a Claude nemá kľúč — ťukni Skúsiť znova neskôr')
+                . ($poznamky ? ' — ' . implode('; ', $poznamky) : ''));
         }
         $data = ai_json_z_textu($odpoved['text']) ?? letaky_json_ciastocny($odpoved['text']);
         if (!is_array($data) || !is_array($data['akcie'] ?? null)) {
-            throw new RuntimeException('Gemini nevrátil zoznam akcií (' . ($odpoved['koniec'] ?: 'neplatný JSON') . ').');
+            throw new RuntimeException($sluzba . ' nevrátil zoznam akcií (' . ($odpoved['koniec'] ?: 'neplatný JSON') . ').');
         }
+        debug_log('LETÁKY: akcie ' . $obchod . ' (#' . $letakId . ') prečítal ' . $sluzba . ($chyby ? ' (predtým ' . implode('; ', $chyby) . ')' : ''));
         $pocet = letaky_uloz_akcie($pdo, $l, $data, $zdroj);
         return ['success' => true, 'pocet' => $pocet];
     } catch (Throwable $e) {
@@ -881,7 +975,7 @@ function letaky_limit_minuty(bool $zapisat = false, bool $denny = true): bool
 /** Prečíta letáky, ktoré ešte nemajú akcie (aktuálne aj budúce), najviac $max naraz. Návrat: [id => výsledok]. */
 function letaky_precitaj_nove(PDO $pdo, int $max = 4): array
 {
-    if (!letaky_ai_dostupne() || letaky_limit_minuty()) {
+    if (!letaky_ai_dostupne() || (letaky_limit_minuty() && !letaky_claude_dostupny())) {
         return [];
     }
     $stmt = $pdo->prepare("SELECT id FROM letaky WHERE stav IN ('novy', 'chyba') AND pokusy < ? AND (platne_do IS NULL OR platne_do >= ?)
@@ -890,7 +984,7 @@ function letaky_precitaj_nove(PDO $pdo, int $max = 4): array
     $vysledky = [];
     foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
         $vysledky[(int) $id] = letaky_precitaj($pdo, (int) $id);
-        if (letaky_limit_minuty()) {
+        if (letaky_limit_minuty() && !letaky_claude_dostupny()) {
             break; // ďalšie by tiež dostali 429
         }
     }
@@ -1175,7 +1269,7 @@ function letaky_kucharky_v_akcii(PDO $pdo, string $obchod, array $akcie, ?array 
  */
 function letaky_kucharka_tipy(PDO $pdo, string $obchod, array $akcie, int $max = 5): array
 {
-    if (!letaky_ai_dostupne() || !in_array('gemini', ai_poradie(), true)) {
+    if (!letaky_ai_dostupne() || letaky_sluzby_kuchariek() === []) {
         return [];
     }
     $strany = letaky_kucharky_v_akcii($pdo, $obchod, $akcie, $vAkcii, max(4, $max + 3));
@@ -1209,10 +1303,19 @@ function letaky_kucharka_tipy(PDO $pdo, string $obchod, array $akcie, int $max =
     $uloha = 'SUROVINY V AKCII: ' . implode('; ', array_keys($vAkcii)) . "\n\n" . implode("\n\n", array_map(static fn($r) =>
         '=== ' . $r['nazov'] . ', strana ' . $r['strana'] . " ===\n" . mb_substr($r['text'], 0, 3500, 'UTF-8'), $strany));
     $vysledok = null;
-    foreach (ai_modely('gemini') as $model) {
-        $vysledok = ai_zavolaj('gemini', $model, $pokyny, null, $schema, 120, $uloha);
-        if ($vysledok['ok'] || str_contains((string) ($vysledok['chyba'] ?? ''), '429')) {
+    // 3.10.3: Gemini (zadarmo), keď zlyhá alebo má minutý limit, ďalšie služby (Claude…)
+    foreach (letaky_sluzby_kuchariek() as $sluzba) {
+        foreach (ai_modely($sluzba) as $model) {
+            $vysledok = ai_zavolaj($sluzba, $model, $pokyny, null, $schema, 120, $uloha);
+            if ($vysledok['ok'] || str_contains((string) ($vysledok['chyba'] ?? ''), '429')) {
+                break;
+            }
+        }
+        if ($vysledok['ok']) {
             break;
+        }
+        if ($sluzba === 'gemini' && str_contains((string) ($vysledok['chyba'] ?? ''), '429')) {
+            letaky_limit_minuty(true, str_contains((string) $vysledok['chyba'], 'PerDay') || str_contains((string) $vysledok['chyba'], 'quota'));
         }
     }
     if (!$vysledok || !$vysledok['ok']) {
@@ -1236,6 +1339,13 @@ function letaky_kucharka_tipy(PDO $pdo, string $obchod, array $akcie, int $max =
     }
     usort($tipy, static fn($a, $b) => count($b['suroviny']) <=> count($a['suroviny']));
     return $tipy;
+}
+
+/** Služby na výber receptov z kuchárok: Gemini prvé (ak nemá minutý limit), potom ostatné z AI_PORADIE (3.10.3). */
+function letaky_sluzby_kuchariek(): array
+{
+    $sluzby = array_values(array_filter(ai_poradie(), static fn($s) => $s !== 'gemini'));
+    return letaky_gemini_dostupny() && in_array('gemini', ai_poradie(), true) ? array_merge(['gemini'], $sluzby) : $sluzby;
 }
 
 /** Jeden recept z odpovede AI → tip (len suroviny naozaj v akcii, kniha a strana z poslaných strán), alebo null. */
@@ -1525,7 +1635,7 @@ function letaky_uvod_tip_kucharky(array $akcie, string $obchod, ?string $nazov =
  */
 function letaky_uvod_chybaju_kucharky(PDO $pdo, array $akcie): array
 {
-    if (!$akcie || !letaky_ai_dostupne() || !in_array('gemini', ai_poradie(), true)
+    if (!$akcie || !letaky_ai_dostupne() || letaky_sluzby_kuchariek() === []
             || !function_exists('kucharky_available') || !kucharky_available($pdo) || kucharky_pocet_stran($pdo) === 0) {
         return [];
     }

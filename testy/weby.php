@@ -176,8 +176,13 @@ if ($falosna !== '') {
     $GLOBALS['weby_chyba'] = null;
     over(weby_hladaj_na_webe('Nájdi recept „Guláš test ' . getmypid() . '“.', 'varecha', 3) === [] && ($GLOBALS['weby_chyba'] ?? null) === null,
         'Claude hľadá na webe bez chyby (bez polohy SK, len na jednom webe)', (string) ($GLOBALS['weby_chyba'] ?? ''));
-    putenv('ANTHROPIC_API_KEY=');
+    // Letáky cez Claude (3.10.3): PDF letáka ako dokument, keď Gemini nestíha
+    $l = letaky_claude('AKCIOVÝ LETÁK (test)', ['text' => 'Vypíš potraviny v akcii.', 'subor' => __DIR__ . '/kucharka-test.pdf', 'mime' => 'application/pdf']);
+    $akcieL = $l['ok'] ? (ai_json_z_textu($l['text'])['akcie'] ?? []) : [];
+    over(($akcieL[0]['surovina'] ?? '') === 'Maslo', 'Leták prečíta aj Claude (PDF ako dokument)', $l['chyba'] ?? '');
     putenv('GEMINI_API_KEY=');
+    over(letaky_ai_dostupne() && letaky_claude_dostupny(), 'Letáky sa dajú čítať aj len s kľúčom Claude');
+    putenv('ANTHROPIC_API_KEY=');
     putenv('AI_PORADIE');
 }
 

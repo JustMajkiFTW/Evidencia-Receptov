@@ -351,6 +351,22 @@ if ($cesta === '/claude/messages') {
     if (($_SERVER['HTTP_X_API_KEY'] ?? '') === '' || ($_SERVER['HTTP_ANTHROPIC_VERSION'] ?? '') === '') {
         chyba(401, 'Chýba kľúč alebo anthropic-version.');
     }
+    // Letáky cez Claude (3.10.3): PDF ako dokument (base64) — akcie ako pri Gemini
+    if (str_starts_with((string) ($telo['system'] ?? ''), 'AKCIOVÝ LETÁK')) {
+        $dokument = null;
+        foreach ($telo['messages'][0]['content'] ?? [] as $blok) {
+            if (($blok['type'] ?? '') === 'document') {
+                $dokument = $blok;
+            }
+        }
+        if (($dokument['source']['media_type'] ?? '') !== 'application/pdf' || !str_starts_with((string) base64_decode((string) ($dokument['source']['data'] ?? '')), '%PDF')) {
+            chyba(400, 'Chýba PDF letáka (document).');
+        }
+        odpovedz(200, ['id' => 'msg_l', 'type' => 'message', 'role' => 'assistant', 'stop_reason' => 'end_turn',
+            'content' => [['type' => 'text', 'text' => json_encode(['platne_od' => '', 'platne_do' => '', 'akcie' => [
+                ['produkt' => 'Maslo Tatranské', 'surovina' => 'Maslo', 'cena' => 1.79, 'povodna_cena' => 2.49, 'mnozstvo' => '250 g', 'podmienka' => ''],
+            ]], JSON_UNESCAPED_UNICODE)]]]);
+    }
     // Recepty z webov (3.9): nástroj web_search obmedzený na tri kuchárske weby
     if (($weby = weby_odpoved(is_string($telo['system'] ?? null) ? $telo['system'] : '')) !== null) {
         $hladanie = $telo['tools'][0] ?? [];
