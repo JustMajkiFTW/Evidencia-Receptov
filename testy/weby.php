@@ -83,6 +83,22 @@ over(weby_kroky("1. Krok\n\n2. Krok") === ['1. Krok', '2. Krok'] && weby_minuty(
 over(!str_contains(weby_text_stranky('<header>Menu</header><script>var x=1;</script><p>Suroviny:</p><ul><li>mlieko</li></ul>'), 'Menu')
     && str_contains(weby_text_stranky('<p>Suroviny:</p><ul><li>mlieko</li></ul>'), "Suroviny:\nmlieko"), 'Text stránky bez skriptov a hlavičky');
 
+echo "Recept bez JSON-LD (3.11)\n";
+$micro = '<html><head><meta property="og:title" content="Bravčová krkovička na pive | Dobrú chuť"></head><body><div itemscope itemtype="https://schema.org/Recipe">'
+    . '<h1 itemprop="name">Bravčová krkovička na pive</h1><ul><li itemprop="recipeIngredient">800 g bravčovej krkovičky</li><li itemprop="recipeIngredient">2 cibule</li>'
+    . '<li itemprop="recipeIngredient">300 ml svetlého piva</li></ul><div itemprop="recipeInstructions"><ol><li>Mäso osolíme.</li><li>Pečieme 2 hodiny.</li></ol></div></div></body></html>';
+$r2 = weby_recept_z_html($micro);
+over($r2 !== null && $r2['nazov'] === 'Bravčová krkovička na pive' && count($r2['suroviny']) === 3 && $r2['postup'] === ['Mäso osolíme.', 'Pečieme 2 hodiny.'],
+    'Recept z microdata (itemprop recipeIngredient, recipeInstructions)', json_encode($r2, JSON_UNESCAPED_UNICODE));
+$textHtml = '<html><head><title>Kurací perkelt - Dobrú chuť</title></head><body><header><ul><li>Menu</li><li>Recepty</li></ul></header>'
+    . '<h1>Kurací perkelt s haluškami</h1><p>Úvodný text.</p><h2>Suroviny</h2><ul><li>500 g kuracích pŕs</li><li>1 cibuľa</li><li>2 PL sladkej papriky</li></ul>'
+    . '<h2>Postup</h2><ol><li>Cibuľu speníme.</li><li>Pridáme mäso a dusíme.</li></ol><h2>Podobné recepty</h2><ul><li>Guláš</li></ul></body></html>';
+$r3 = weby_recept_z_html($textHtml);
+over($r3 !== null && $r3['nazov'] === 'Kurací perkelt s haluškami' && $r3['suroviny'] === ['500 g kuracích pŕs', '1 cibuľa', '2 PL sladkej papriky']
+    && $r3['postup'] === ['Cibuľu speníme.', 'Pridáme mäso a dusíme.'], 'Recept z textu (zoznam pod nadpisom Suroviny a Postup, bez menu a podobných receptov)',
+    json_encode($r3, JSON_UNESCAPED_UNICODE));
+over(weby_recept_z_html('<html><body><h2>Suroviny</h2><p>Len text bez zoznamu.</p></body></html>') === null, 'Bez zoznamu surovín nie je recept');
+
 echo "Suroviny v akcii\n";
 over(weby_kmen('prsia') === 'prs' && weby_kmen('prs') === 'prs' && weby_kmen('kuracich') === 'kurac' && weby_kmen('kuracie') === 'kurac'
     && weby_kmen('papriky') === 'paprik' && weby_kmen('paprika') === 'paprik', 'Kmene slov bez pádovej koncovky');

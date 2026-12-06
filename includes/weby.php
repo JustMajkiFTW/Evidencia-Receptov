@@ -72,9 +72,10 @@ function weby_vsetky(bool $znova = false): array
     $pdo = weby_pdo();
     $zoznam = [];
     if ($pdo !== null && weby_v_db($pdo)) {
-        foreach ($pdo->query('SELECT id, kluc, nazov, domena, poradie, zapnuty FROM kucharske_weby ORDER BY poradie, id') as $r) {
+        $stlpce = 'id, kluc, nazov, domena, poradie, zapnuty' . (weby_ma_hladanie($pdo) ? ', hladanie' : '');
+        foreach ($pdo->query('SELECT ' . $stlpce . ' FROM kucharske_weby ORDER BY poradie, id') as $r) {
             $zoznam[(string) $r['kluc']] = ['id' => (int) $r['id'], 'nazov' => (string) $r['nazov'], 'domena' => (string) $r['domena'],
-                'poradie' => (int) $r['poradie'], 'zapnuty' => (bool) $r['zapnuty']];
+                'poradie' => (int) $r['poradie'], 'zapnuty' => (bool) $r['zapnuty'], 'hladanie' => $r['hladanie'] ?? null];
         }
         return $zoznam;
     }
@@ -83,6 +84,60 @@ function weby_vsetky(bool $znova = false): array
         $zoznam[$kluc] = $w + ['id' => null, 'poradie' => ++$i, 'zapnuty' => true];
     }
     return $zoznam;
+}
+
+/** Má tabuľka kucharske_weby stĺpec hladanie? (adresa hľadania zadaná adminom, migrácia 3.11) */
+function weby_ma_hladanie(PDO $pdo): bool
+{
+    static $je = [];
+    $kluc = spl_object_id($pdo);
+    if (!isset($je[$kluc])) {
+        try {
+            $je[$kluc] = (bool) $pdo->query("SHOW COLUMNS FROM kucharske_weby LIKE 'hladanie'")->fetch();
+        } catch (Throwable $e) {
+            $je[$kluc] = false;
+        }
+    }
+    return $je[$kluc];
+}
+
+/**
+ * Adresa hľadania na webe od admina (3.11): adresa so {q}, alebo adresa výsledkov hľadania slova „test" (test sa nahradí {q}).
+ * Prázdne = appka si ju zistí sama. Návrat: ['success'] alebo chyba.
+ */
+function weby_nastav_hladanie(PDO $pdo, int $id, string $vstup): array
+{
+    $web = null;
+    foreach (weby_vsetky(true) as $w) {
+        if ($w['id'] === $id) {
+            $web = $w;
+        }
+    }
+    if ($web === null || !weby_ma_hladanie($pdo)) {
+        return ['success' => false, 'error' => 'Web neexistuje alebo chýba migrácia 3.11.'];
+    }
+    $vstup = trim($vstup);
+    $sablona = null;
+    if ($vstup !== '') {
+        if (!str_contains($vstup, '{q}')) {
+            $nove = preg_replace('/test/i', '{q}', $vstup, 1);
+            $vstup = $nove !== null && $nove !== $vstup ? $nove : $vstup;
+        }
+        $host = strtolower((string) parse_url(str_replace('{q}', 'x', $vstup), PHP_URL_HOST));
+        $host = preg_replace('/^www\./', '', $host) ?? '';
+        if (!str_contains($vstup, '{q}') || !preg_match('#^https?://#i', $vstup) || ($host !== $web['domena'] && !str_ends_with($host, '.' . $web['domena']))
+                || mb_strlen($vstup) > 300) {
+            return ['success' => false, 'error' => 'Na ' . $web['nazov'] . ' vyhľadaj slovo „test" a vlož sem celú adresu stránky s výsledkami (musí byť z ' . $web['domena'] . ').'];
+        }
+        $sablona = $vstup;
+    }
+    $pdo->prepare('UPDATE kucharske_weby SET hladanie = ? WHERE id = ?')->execute([$sablona, $id]);
+    $zistena = weby_cache_priecinok() . '/sablona-' . md5($web['domena']) . '.txt';
+    if (is_file($zistena)) {
+        unlink($zistena);
+    }
+    weby_vsetky(true);
+    return ['success' => true];
 }
 
 /** Zapnuté weby v poradí priority (najprv sa hľadá na prvom). */
@@ -474,6 +529,94 @@ function weby_najdi_recept($data): ?array
  */
 function weby_recept_z_html(string $html): ?array
 {
+    // 3.11: najprv schema.org JSON-LD, potom microdata (itemprop), nakoniec zoznam pod nadpisom „Suroviny"
+    return weby_recept_z_jsonld($html) ?? weby_recept_z_microdata($html) ?? weby_recept_z_textu($html);
+}
+
+/** Nadpis stránky: og:title alebo <h1> alebo <title>. */
+function weby_nadpis_stranky(string $html): string
+{
+    foreach (['#<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)#i', '#<h1\b[^>]*>(.*?)</h1>#is', '#<title[^>]*>(.*?)</title>#is'] as $vzor) {
+        if (preg_match($vzor, $html, $m) && ($t = weby_text($m[1])) !== '') {
+            return mb_substr(trim(preg_replace('/\s*[|–-]\s*[^|–-]{2,40}$/u', '', $t) ?? $t), 0, 200, 'UTF-8');
+        }
+    }
+    return '';
+}
+
+/** Texty prvkov <li> v kúsku HTML (bez značiek), 2–200 znakov. */
+function weby_polozky_zoznamu(string $html, int $max = 80): array
+{
+    preg_match_all('#<li\b[^>]*>(.*?)</li>#is', $html, $m);
+    $vysledok = [];
+    foreach ($m[1] as $li) {
+        $t = weby_text($li);
+        if (mb_strlen($t, 'UTF-8') >= 2 && mb_strlen($t, 'UTF-8') <= 200) {
+            $vysledok[] = $t;
+        }
+        if (count($vysledok) >= $max) {
+            break;
+        }
+    }
+    return $vysledok;
+}
+
+/** Recept zo schema.org microdata (itemprop="recipeIngredient" / "ingredients", "recipeInstructions"), alebo null. */
+function weby_recept_z_microdata(string $html): ?array
+{
+    $suroviny = [];
+    if (preg_match_all('#<meta\b[^>]*itemprop=["\'](?:recipeIngredient|ingredients)["\'][^>]*content=["\']([^"\']+)#i', $html, $m)) {
+        $suroviny = array_map('weby_text', $m[1]);
+    }
+    if (preg_match_all('#<(\w+)\b[^>]*itemprop=["\'](?:recipeIngredient|ingredients)["\'][^>]*>(.*?)</\1>#is', $html, $m)) {
+        $suroviny = array_merge($suroviny, array_map('weby_text', $m[2]));
+    }
+    $suroviny = array_values(array_filter($suroviny, 'strlen'));
+    if (count($suroviny) < 2) {
+        return null;
+    }
+    $postup = [];
+    if (preg_match('#<(\w+)\b[^>]*itemprop=["\']recipeInstructions["\'][^>]*>(.*?)</\1>#is', $html, $m)) {
+        $postup = weby_polozky_zoznamu($m[2], 60) ?: weby_kroky(str_ireplace(['</p>', '<br>', '<br/>', '<br />'], "\n", $m[2]));
+    }
+    return ['nazov' => weby_nadpis_stranky($html), 'autor' => null, 'suroviny' => array_slice($suroviny, 0, 80), 'postup' => array_slice($postup, 0, 60),
+        'porcie' => null, 'cas' => null];
+}
+
+/**
+ * Recept z obyčajného textu stránky: zoznam pod nadpisom „Suroviny" (Ingrediencie, Potrebujeme…) a kroky pod nadpisom
+ * „Postup" (Príprava). Keď stránka nemá údaje receptu pre vyhľadávače. Návrat: recept alebo null (menej ako 2 suroviny).
+ */
+function weby_recept_z_textu(string $html): ?array
+{
+    $html = preg_replace('#<(script|style|noscript|svg|header|footer|nav|aside|form)\b[^>]*>.*?</\1>#is', ' ', $html) ?? '';
+    $nadpis = '<(h[1-6]|strong|b|p|div|span)\b[^>]*>\s*';
+    if (!preg_match('#' . $nadpis . '(?:Suroviny|Ingrediencie|Ingredience|Potrebujeme|Budete potrebovať|Na recept potrebujeme)\b[^<]{0,40}(?:</[^>]+>\s*)*#iu', $html, $m, PREG_OFFSET_CAPTURE)) {
+        return null;
+    }
+    $zaciatok = $m[0][1] + strlen($m[0][0]);
+    $zvysok = substr($html, $zaciatok, 60000);
+    $postupNadpis = preg_match('#' . $nadpis . '(?:Postup(?: prípravy)?|Príprava|Ako na to|Pracovný postup)\b#iu', $zvysok, $p, PREG_OFFSET_CAPTURE) ? $p[0][1] : null;
+    $suroviny = weby_polozky_zoznamu($postupNadpis !== null ? substr($zvysok, 0, $postupNadpis) : substr($zvysok, 0, 15000), 60);
+    if (count($suroviny) < 2) {
+        return null;
+    }
+    $postup = [];
+    if ($postupNadpis !== null) {
+        $cast = substr($zvysok, $postupNadpis, 30000);
+        $cast = preg_split('#<h[1-3]\b#i', substr($cast, 10), 2)[0] ?? $cast; // po ďalší veľký nadpis
+        $postup = weby_polozky_zoznamu($cast, 60);
+        if (!$postup && preg_match_all('#<p\b[^>]*>(.*?)</p>#is', $cast, $odseky)) {
+            $postup = array_values(array_filter(array_map('weby_text', $odseky[1]), static fn($t) => mb_strlen($t, 'UTF-8') >= 15));
+        }
+    }
+    return ['nazov' => weby_nadpis_stranky($html), 'autor' => null, 'suroviny' => $suroviny, 'postup' => array_slice($postup, 0, 60),
+        'porcie' => null, 'cas' => null];
+}
+
+/** Recept zo schema.org JSON-LD (typ Recipe, aj v @graph), alebo null. */
+function weby_recept_z_jsonld(string $html): ?array
+{
     if (!preg_match_all('#<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>#is', $html, $m)) {
         return null;
     }
@@ -532,7 +675,7 @@ function weby_nacitaj(string $url, bool $znova = false): array
         return ['chyba' => 'Recepty viem otvoriť len z webov ' . (implode(', ', array_column(weby_zoznam(), 'nazov')) ?: '(žiadny nie je zapnutý)') . '.'];
     }
     $url = weby_cista_adresa($url);
-    $subor = weby_cache_priecinok() . '/recept-' . md5($url) . '.json';
+    $subor = weby_cache_priecinok() . '/recept2-' . md5($url) . '.json'; // 2: od 3.11 aj microdata a text (staré bez surovín sa načítajú znova)
     if (!$znova && is_file($subor) && filemtime($subor) > time() - WEBY_CACHE_DNI * 86400) {
         $ulozene = json_decode((string) file_get_contents($subor), true);
         if (is_array($ulozene)) {
@@ -761,6 +904,9 @@ function weby_hladanie_sablona(string $kluc): ?string
     if ($w === null) {
         return null;
     }
+    if (!empty($w['hladanie'])) {
+        return (string) $w['hladanie']; // 3.11: adresa hľadania zadaná v Správe
+    }
     $subor = weby_cache_priecinok() . '/sablona-' . md5($w['domena']) . '.txt';
     if (is_file($subor) && filemtime($subor) > time() - WEBY_CACHE_DNI * 86400) {
         $t = trim((string) file_get_contents($subor));
@@ -784,6 +930,13 @@ function weby_hladanie_sablona(string $kluc): ?string
     @file_put_contents($subor, $sablona ?? '-', LOCK_EX);
     debug_log('WEBY: vyhľadávanie na ' . $w['nazov'] . ': ' . ($sablona ?? 'nenašiel som ho na úvodnej stránke'));
     return $sablona;
+}
+
+/** Adresa hľadania, ktorú si appka sama zistila (z cache), pre Správu: šablóna, „-" (nenašla) alebo null (ešte nehľadala). */
+function weby_sablona_zistena(string $domena): ?string
+{
+    $subor = weby_cache_priecinok() . '/sablona-' . md5($domena) . '.txt';
+    return is_file($subor) ? trim((string) file_get_contents($subor)) : null;
 }
 
 /**
@@ -819,54 +972,81 @@ function weby_odkazy_receptov(string $html, string $zaklad, string $kluc, int $m
 
 /**
  * Hľadanie priamo na webe (vyhľadávanie webu, bez AI): $dotaz = pár slov („kuracie prsia"). Každý nájdený recept appka
- * otvorí; $lenSoSurovinami = nechať len stránky s údajmi receptu (na tipy). Návrat: [['url', 'web', 'nazov']].
+ * otvorí; $lenSoSurovinami = nechať len stránky so zoznamom surovín. Návrat: [['url', 'web', 'nazov']].
  * Výsledok (nie prázdny) sa pamätá WEBY_HLADANIE_HODIN.
  */
 function weby_hladaj_priamo(string $dotaz, string $kluc, int $max = 4, bool $lenSoSurovinami = true): array
 {
     $w = weby_zoznam()[$kluc] ?? null;
     $dotaz = trim(preg_replace('/\s+/u', ' ', $dotaz) ?? '');
-    if ($w === null || $dotaz === '' || !function_exists('curl_init')) {
+    if ($w === null || $dotaz === '') {
         return [];
     }
-    $subor = weby_cache_priecinok() . '/priamo-' . md5($w['domena'] . '|' . $dotaz . '|' . $max . '|' . (int) $lenSoSurovinami) . '.json';
+    $subor = weby_cache_priecinok() . '/priamo2-' . md5($w['domena'] . '|' . ($w['hladanie'] ?? '') . '|' . $dotaz . '|' . $max . '|' . (int) $lenSoSurovinami) . '.json';
     if (is_file($subor) && filemtime($subor) > time() - WEBY_HLADANIE_HODIN * 3600) {
         $ulozene = json_decode((string) file_get_contents($subor), true);
         if (is_array($ulozene) && $ulozene) {
             return $ulozene;
         }
     }
-    $sablona = weby_hladanie_sablona($kluc);
-    if ($sablona === null) {
-        return [];
+    $d = weby_hladaj_priamo_podrobne($dotaz, $kluc, $max, $lenSoSurovinami);
+    $zamietnute = array_slice($d['zamietnute'], 0, 3, true);
+    debug_log('WEBY: priame hľadanie na ' . $w['nazov'] . ' „' . $dotaz . '": '
+        . ($d['chyba'] !== null ? $d['chyba'] : count($d['odkazy']) . ' odkazov, receptov ' . count($d['recepty'])
+            . ($zamietnute ? ' — nehodí sa: ' . implode('; ', array_map(static fn($u, $p) => $u . ' (' . $p . ')', array_keys($zamietnute), $zamietnute)) : '')));
+    if ($d['recepty']) {
+        @file_put_contents($subor, json_encode($d['recepty'], JSON_UNESCAPED_UNICODE), LOCK_EX);
     }
-    $url = str_replace('{q}', rawurlencode($dotaz), $sablona);
-    if (!weby_robots_povolene($url)) {
-        debug_log('WEBY: hľadanie na ' . $w['nazov'] . ' robots.txt nedovoľuje (' . $url . ')');
-        return [];
+    return $d['recepty'];
+}
+
+/**
+ * Priame hľadanie s podrobnosťami (aj pre Správu → Vyskúšať hľadanie): ['sablona', 'url', 'odkazy' => [adresy],
+ * 'recepty' => [['url', 'web', 'nazov', 'suroviny']], 'zamietnute' => [adresa => dôvod], 'chyba' => text alebo null].
+ */
+function weby_hladaj_priamo_podrobne(string $dotaz, string $kluc, int $max = 4, bool $lenSoSurovinami = true): array
+{
+    $d = ['sablona' => null, 'url' => null, 'odkazy' => [], 'recepty' => [], 'zamietnute' => [], 'chyba' => null];
+    $w = weby_zoznam()[$kluc] ?? null;
+    if ($w === null || !function_exists('curl_init')) {
+        $d['chyba'] = 'web nie je zapnutý';
+        return $d;
     }
-    [$kod, $html, $chyba] = weby_http_get($url, 15);
+    $d['sablona'] = weby_hladanie_sablona($kluc);
+    if ($d['sablona'] === null) {
+        $d['chyba'] = 'vyhľadávanie na webe nepoznám — zadaj ho v Správe → Kuchárske weby (Adresa hľadania)';
+        return $d;
+    }
+    $d['url'] = str_replace('{q}', rawurlencode($dotaz), $d['sablona']);
+    if (!weby_robots_povolene($d['url'])) {
+        $d['chyba'] = 'robots.txt webu hľadanie nedovoľuje';
+        return $d;
+    }
+    [$kod, $html, $chyba] = weby_http_get($d['url'], 15);
     if ($kod !== 200 || $html === '') {
-        debug_log('WEBY: hľadanie na ' . $w['nazov'] . ' sa nedá otvoriť (' . $kod . ($chyba !== '' ? ', ' . $chyba : '') . '): ' . $url);
-        return [];
+        $d['chyba'] = 'stránka hľadania sa nedá otvoriť (' . $kod . ($chyba !== '' ? ', ' . $chyba : '') . ')';
+        return $d;
     }
-    $odkazy = weby_odkazy_receptov($html, $url, $kluc, $max * 2);
-    $vysledok = [];
-    foreach ($odkazy as $adresa) {
+    $d['odkazy'] = weby_odkazy_receptov($html, $d['url'], $kluc, $max * 2);
+    if (!$d['odkazy']) {
+        $d['chyba'] = 'na stránke hľadania nie sú odkazy na recepty (možno ich web načítava až v prehliadači)';
+    }
+    foreach ($d['odkazy'] as $adresa) {
         $r = weby_nacitaj($adresa);
-        if (isset($r['chyba']) || ($lenSoSurovinami && !$r['suroviny'])) {
+        if (isset($r['chyba'])) {
+            $d['zamietnute'][$adresa] = $r['chyba'];
             continue;
         }
-        $vysledok[] = ['url' => $r['url'], 'web' => $kluc, 'nazov' => (string) ($r['nazov'] ?? '')];
-        if (count($vysledok) >= $max) {
+        if ($lenSoSurovinami && !$r['suroviny']) {
+            $d['zamietnute'][$adresa] = 'appka na stránke nenašla zoznam surovín';
+            continue;
+        }
+        $d['recepty'][] = ['url' => $r['url'], 'web' => $kluc, 'nazov' => (string) ($r['nazov'] ?? ''), 'suroviny' => count($r['suroviny'])];
+        if (count($d['recepty']) >= $max) {
             break;
         }
     }
-    debug_log('WEBY: priame hľadanie na ' . $w['nazov'] . ' „' . $dotaz . '": ' . count($odkazy) . ' odkazov, receptov ' . count($vysledok));
-    if ($vysledok) {
-        @file_put_contents($subor, json_encode($vysledok, JSON_UNESCAPED_UNICODE), LOCK_EX);
-    }
-    return $vysledok;
+    return $d;
 }
 
 /**

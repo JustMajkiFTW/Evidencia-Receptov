@@ -15,6 +15,9 @@ $message = null;
 $error = null;
 $skuska = null;
 $skuskaAdresa = '';
+$hladanieSkuska = null;   // 3.11: Vyskúšať hľadanie na webe
+$hladanieWeb = '';
+$hladanieSlovo = '';
 $vDb = weby_v_db($pdo);
 $csrfToken = csrf_token();
 
@@ -38,6 +41,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $message = $akcie ? 'Hotovo, tipov z webov: ' . $pocet . '. Podrobnosti sú nižšie.' : 'Z letákov nie sú načítané žiadne akcie, tipy nie je podľa čoho hľadať.';
         }
+    } elseif ($action === 'web_hladanie_skus') {
+        $hladanieWeb = (string) ($_POST['web'] ?? '');
+        $hladanieSlovo = trim((string) ($_POST['slovo'] ?? ''));
+        if ($hladanieSlovo === '' || !isset(weby_zoznam()[$hladanieWeb])) {
+            $error = 'Vyber zapnutý web a napíš, čo hľadať.';
+        } else {
+            @set_time_limit(180);
+            $hladanieSkuska = weby_hladaj_priamo_podrobne($hladanieSlovo, $hladanieWeb, 4);
+        }
+    } elseif ($action === 'web_hladanie' && $vDb) {
+        $vysledok = weby_nastav_hladanie($pdo, $webId, (string) ($_POST['hladanie'] ?? ''));
+        if ($vysledok['success']) { $message = 'Adresa hľadania uložená.'; } else { $error = $vysledok['error']; }
     } elseif ($action === 'web_skus') {
         // Vyskúšať recept: appka ho otvorí znova (bez uloženej kópie) a ukáže, čo z neho prečíta
         $skuskaAdresa = trim((string) ($_POST['adresa'] ?? ''));
@@ -59,6 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $weby = array_values(weby_vsetky(true));
 $zapnute = count(weby_zoznam());
+$maHladanie = $vDb && weby_ma_hladanie($pdo);
 $stavTipov = letaky_available($pdo) && letaky_akcie_zapnute() ? weby_stav_tipov(letaky_aktualne_akcie($pdo)) : [];
 $zaznam = weby_zaznam();
 $preco = match (true) {
@@ -114,6 +130,23 @@ sprava_zaciatok($pdo, 'weby', 'Kuchárske weby');
                 <div class="web-info">
                     <span class="kategoria-nazov-text"><?= htmlspecialchars($w['nazov']) ?></span>
                     <a class="web-domena" href="https://<?= htmlspecialchars($w['domena']) ?>/" target="_blank" rel="noopener"><?= htmlspecialchars($w['domena']) ?></a>
+                    <?php $zistena = weby_sablona_zistena($w['domena']); ?>
+                    <span class="web-hladanie-info">Hľadanie: <?= !empty($w['hladanie']) ? htmlspecialchars((string) $w['hladanie']) . ' (zadané)'
+                        : ($zistena === null ? 'zistí sa pri prvom hľadaní' : ($zistena === '-' ? '<strong>appka ho na webe nenašla</strong> — zadaj ho nižšie' : htmlspecialchars($zistena) . ' (zistené)')) ?></span>
+                    <?php if ($maHladanie): ?>
+                    <details class="web-hladanie">
+                        <summary>Adresa hľadania</summary>
+                        <form method="post" class="sprava-riadok-pola mt-1">
+                            <input type="hidden" name="action" value="web_hladanie">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                            <input type="hidden" name="web_id" value="<?= (int) $w['id'] ?>">
+                            <input type="text" name="hladanie" class="form-control" maxlength="300" inputmode="url" value="<?= htmlspecialchars((string) ($w['hladanie'] ?? '')) ?>"
+                                   placeholder="https://<?= htmlspecialchars($w['domena']) ?>/…?q=test" aria-label="Adresa hľadania na <?= htmlspecialchars($w['nazov']) ?>">
+                            <button type="submit" class="btn sprava-tlacidlo sprava-vedlajsie"><i class="bi bi-check-lg" aria-hidden="true"></i>Uložiť</button>
+                        </form>
+                        <div class="small text-secondary mt-1">Na webe vyhľadaj slovo <strong>test</strong> a vlož sem adresu stránky s výsledkami. Prázdne = appka si ho zistí sama.</div>
+                    </details>
+                    <?php endif; ?>
                 </div>
                 <div class="kategoria-spodok">
                     <span class="badge <?= $w['zapnuty'] ? 'text-bg-success' : 'text-bg-secondary' ?> web-stav"><?= $w['zapnuty'] ? 'Zapnutý' : 'Vypnutý' ?></span>
@@ -189,6 +222,40 @@ sprava_zaciatok($pdo, 'weby', 'Kuchárske weby');
         <summary class="fw-bold">Čo appka na weboch robila (záznam, najnovšie hore)</summary>
         <pre class="mt-2 mb-0"><?= htmlspecialchars(implode("\n", $zaznam)) ?></pre>
     </details>
+    <?php endif; ?>
+
+    <h2 class="sprava-nadpis">Vyskúšať hľadanie</h2>
+    <p class="sprava-popis">Appka vyhľadá na webe (jeho vlastným vyhľadávaním, bez AI) a ukáže, aké recepty našla a ktoré sa nehodia a prečo.</p>
+    <form method="post" class="sprava-karta" aria-label="Vyskúšať hľadanie">
+        <input type="hidden" name="action" value="web_hladanie_skus">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+        <div class="sprava-riadok-pola">
+            <select name="web" class="form-select" aria-label="Web">
+                <?php foreach (weby_zoznam() as $kluc => $w): ?>
+                    <option value="<?= htmlspecialchars($kluc) ?>"<?= $kluc === $hladanieWeb ? ' selected' : '' ?>><?= htmlspecialchars($w['nazov']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <input type="text" name="slovo" class="form-control" maxlength="100" placeholder="napr. kuracie prsia" value="<?= htmlspecialchars($hladanieSlovo) ?>" aria-label="Čo hľadať" required>
+            <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-search" aria-hidden="true"></i>Hľadať</button>
+        </div>
+    </form>
+    <?php if ($hladanieSkuska !== null): ?>
+        <div class="sprava-karta mt-3 web-skuska">
+            <?php if ($hladanieSkuska['url']): ?><div class="small text-secondary">Hľadanie: <a href="<?= htmlspecialchars($hladanieSkuska['url']) ?>" target="_blank" rel="noopener"><?= htmlspecialchars($hladanieSkuska['url']) ?></a></div><?php endif; ?>
+            <?php if ($hladanieSkuska['chyba']): ?><p class="text-danger fw-bold mb-1"><?= htmlspecialchars($hladanieSkuska['chyba']) ?></p><?php endif; ?>
+            <?php if ($hladanieSkuska['recepty']): ?>
+                <p class="text-success fw-bold mt-2 mb-1">Recepty, ktoré sa hodia (<?= count($hladanieSkuska['recepty']) ?>):</p>
+                <ul><?php foreach ($hladanieSkuska['recepty'] as $r): ?>
+                    <li><a href="<?= htmlspecialchars($r['url']) ?>" target="_blank" rel="noopener"><?= htmlspecialchars($r['nazov'] ?: $r['url']) ?></a> — <?= (int) $r['suroviny'] ?> surovín</li>
+                <?php endforeach; ?></ul>
+            <?php endif; ?>
+            <?php if ($hladanieSkuska['zamietnute']): ?>
+                <p class="fw-bold mt-2 mb-1">Nehodí sa:</p>
+                <ul class="mb-0"><?php foreach ($hladanieSkuska['zamietnute'] as $u => $dovod): ?>
+                    <li><a href="<?= htmlspecialchars($u) ?>" target="_blank" rel="noopener"><?= htmlspecialchars($u) ?></a> — <?= htmlspecialchars($dovod) ?></li>
+                <?php endforeach; ?></ul>
+            <?php endif; ?>
+        </div>
     <?php endif; ?>
 
     <h2 class="sprava-nadpis">Vyskúšať recept</h2>

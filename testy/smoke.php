@@ -1288,6 +1288,17 @@ if ($plny || str_contains($o->telo, 'value="web_pridat"')) {
     $o = $webyPost(['action' => 'web_zmazat', 'web_id' => $novyId]);
     over(!in_array($domena, $poradieWebov($o->telo), true) && count($poradieWebov($o->telo)) === 3, 'Web sa dá zmazať');
     over(str_contains($o->telo, 'Tipy na obed z webov') && str_contains($o->telo, 'value="web_tipy_znova"'), 'Správa ukáže stav tipov z webov pre obchody');
+    if (str_contains($o->telo, 'value="web_hladanie"')) { // 3.11: adresa hľadania na webe
+        preg_match('~name="web_id" value="(\d+)"~', $o->telo, $prvy);
+        $o = $webyPost(['action' => 'web_hladanie', 'web_id' => (int) ($prvy[1] ?? 0), 'hladanie' => 'https://iny-web.sk/hladaj?q=test']);
+        over(str_contains($o->telo, 'alert-danger'), 'Adresa hľadania z iného webu sa neuloží');
+        $o = $webyPost(['action' => 'web_hladanie', 'web_id' => (int) ($prvy[1] ?? 0), 'hladanie' => 'https://varecha.pravda.sk/vyhladavanie/?q=test&typ=recept']);
+        over(str_contains($o->telo, 'https://varecha.pravda.sk/vyhladavanie/?q={q}&amp;typ=recept (zadané)'), 'Adresa hľadania so slovom test sa uloží s {q}', $o->popis());
+        $o = $webyPost(['action' => 'web_hladanie', 'web_id' => (int) ($prvy[1] ?? 0), 'hladanie' => '']);
+        over(!str_contains($o->telo, '(zadané)'), 'Prázdna adresa hľadania = appka si ho zistí sama');
+    }
+    $o = $webyPost(['action' => 'web_hladanie_skus', 'web' => 'varecha', 'slovo' => '']);
+    over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'alert-danger'), 'Vyskúšať hľadanie bez slova povie, čo chýba');
     $o = $webyPost(['action' => 'web_tipy_znova']);
     over($o->kod === 200 && bez_chyby($o) && (str_contains($o->telo, 'alert-danger') || str_contains($o->telo, 'Hotovo') || str_contains($o->telo, 'akcie')),
         'Hľadať tipy znova nespadne (bez kľúča k AI povie prečo)', $o->popis());

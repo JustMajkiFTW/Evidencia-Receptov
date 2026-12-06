@@ -430,6 +430,7 @@ CREATE TABLE IF NOT EXISTS `kucharske_weby` (
   `domena` varchar(190) NOT NULL,               -- bez www, napr. dobruchut.aktuality.sk (aj jej subdomény)
   `poradie` int(11) NOT NULL DEFAULT 0,         -- 1 = hľadá sa najprv
   `zapnuty` tinyint(1) NOT NULL DEFAULT 1,
+  `hladanie` varchar(300) DEFAULT NULL,         -- 3.11: adresa hľadania na webe so {q}; NULL = appka si ju zistí sama
   `vytvorene_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_kw_kluc` (`kluc`),
