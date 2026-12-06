@@ -4760,7 +4760,7 @@ const asistent = (function initAsistent() {
 
 /** AI asistent (bočná ponuka na PC, hlavička a okno Viac na telefóne). */
 function openAsistent() {
-    if (asistent && !window.APP_POZERATEL) asistent.otvor();
+    if (asistent) asistent.otvor();
 }
 
 /* Skratka „AI asistent" (3.3): podržanie ikony appky na Androide a v Chrome/Edge na PC
@@ -4768,7 +4768,7 @@ function openAsistent() {
    Mikrofón sa zapne až ťuknutím — bez neho by telefón odpoveď nahlas neprečítal. */
 (function asistentZoSkratky() {
     const parametre = new URLSearchParams(location.search);
-    if (parametre.get('asistent') !== 'hlas' || window.APP_POZERATEL) return;
+    if (parametre.get('asistent') !== 'hlas') return;
     parametre.delete('asistent');
     history.replaceState(null, '', location.pathname + (parametre.toString() ? '?' + parametre : '') + location.hash);
     if (asistent) asistent.otvor(true);
@@ -5469,7 +5469,9 @@ const prehliadka = (function initPrehliadka() {
         { ciel: ['#spodnaLista [data-lista="hlas"]', '.app-bocna-asistent'], tukni: true, okno: true, ai: true,
             text: () => 'Tlačidlo AI znamená umelá inteligencia. To som ja, ' + meno + '. Ťukni na mňa.' },
         { vOkne: true, ciel: ['#asistentMikrofon', '#asistentMikrofon'], ai: true, zavri: true,
-            text: () => 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, pridám suroviny do nákupu alebo zapíšem, že ste varili. Odpoviem aj nahlas.' },
+            text: () => nastavenia.pozeratel
+                ? 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, poviem ti, čo v ňom je a kedy ste ho varili, alebo poradím, čo uvariť. Odpoviem aj nahlas.'
+                : 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, pridám suroviny do nákupu alebo zapíšem, že ste varili. Odpoviem aj nahlas.' },
         { ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,
             text: () => 'V ponuke Viac je zvyšok appky. Ťukni na ňu.' },
         { vOkne: true, ciel: ['#viacModal button[onclick="openLetaky()"]', null],

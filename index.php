@@ -332,6 +332,11 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             ];
             // 3.1: fotka do nákupu (po nástroji odfot_na_nakup telefón pošle fotku namiesto otázky)
             if (!empty($_FILES['fotka']['name']) && ($_POST['ucel'] ?? '') === 'nakup') {
+                if (je_pozeratel()) { // 3.8: pozerateľ do nákupu nepridáva
+                    http_response_code(403);
+                    $result = ['success' => false, 'error' => 'Si pozerateľ — v appke si môžeš všetko pozrieť, ale nič nemeníš.'];
+                    break;
+                }
                 $result = asistent_fotka_do_nakupu($pdo, $asistentPripojenie, $_FILES['fotka'], is_admin());
                 break;
             }
@@ -577,10 +582,10 @@ $aiZostava = $aiEnabled ? ai_zostava($pdo, $currentUserId) : null;
 $aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null && is_admin(); // 3.7: len admin (appka má vlastnú AI)
 // AI asistent v appke (verzia 2.7): zapnutý s rovnakým kľúčom k AI ako recept z fotky, databázu netreba.
 $asistentEnabled = $aiEnabled;
-// Pozerateľ (3.8): appku len pozerá. Okno asistentky ostane v stránke kvôli AI hlasu sprievodcu,
-// ale tlačidlá AI, Pridať, Uvarené, Do nákupu, hodnotenie a úpravy sa mu neukážu (style.css body.je-pozeratel).
+// Pozerateľ (3.8): appku len pozerá — tlačidlá Pridať, Uvarené, Do nákupu, hodnotenie a úpravy sa mu neukážu
+// (style.css body.je-pozeratel). AI asistentku má, ale len na hľadanie a pozeranie (POZERATEL_BEZ_NASTROJOV).
 $pozeratel = je_pozeratel();
-$asistentVidno = $asistentEnabled && !$pozeratel;
+$asistentVidno = $asistentEnabled;
 // Letáky obchodov (verzia 3.6): bez sql/migracia-3.6.sql sa v ponuke neukážu.
 $letakyEnabled = letaky_available($pdo);
 // Oslovenie v mobilnej hlavičke: krstné meno (prvé slovo celého mena), inak prihlasovacie meno.
@@ -2131,9 +2136,17 @@ header('X-Recepty-Offline: 1');
                         <button type="button" class="asistent-navrh" data-text="Čo uvariť na obed?">„Čo uvariť na obed?“</button>
                         <button type="button" class="asistent-navrh" data-text="Čo treba kúpiť?">„Čo treba kúpiť?“</button>
                         <button type="button" class="asistent-navrh" data-text="Čo sme dlho nevarili?">„Čo sme dlho nevarili?“</button>
+                        <?php if ($pozeratel): ?>
+                        <button type="button" class="asistent-navrh" data-text="Ukáž mi recept na palacinky.">„Ukáž mi recept na palacinky.“</button>
+                        <?php else: ?>
                         <button type="button" class="asistent-navrh" data-text="Chcem pridať nový recept.">„Chcem pridať nový recept.“</button>
+                        <?php endif; ?>
                     </div>
+                    <?php if ($pozeratel): ?>
+                    <p class="asistent-pozn"><?= ASISTENT_MENO ?> ti nájde recept, povie, čo v ňom je a kedy ste ho varili, a poradí, čo uvariť. Nič v appke nezmení. Odpovede povie aj nahlas.</p>
+                    <?php else: ?>
                     <p class="asistent-pozn"><?= ASISTENT_MENO ?> vie recepty hľadať, uložiť nový recept, zapísať, že ste varili, a pridať suroviny do nákupu. Zapisuje sa to pod tvojím menom. Odpovede povie aj nahlas.</p>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="asistent-pata">

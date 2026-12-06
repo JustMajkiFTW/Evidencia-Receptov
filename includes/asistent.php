@@ -78,6 +78,13 @@ function asistent_zapis_pouzitie(PDO $pdo, int $userId, ?string $sluzba, bool $u
 function asistent_pokyny(PDO $pdo, array $pripojenie): string
 {
     $pokyny = asistent_pokyny_sk($pdo, $pripojenie);
+    if (($pripojenie['role'] ?? '') === 'viewer') {
+        // 3.8: pozerateľ appku len pozerá — Varečka mu hľadá, ukazuje a radí, ale nič nezapisuje
+        $pokyny .= "\n\nPOZERATEĽ: Tento človek je v appke pozerateľ — recepty, nákup a históriu si môže len pozerať. "
+            . 'Nájdi mu recept, povedz alebo ukáž suroviny a postup, kedy a kto ho varil, ako chutil, čo je v akcii a čo by sa dalo uvariť, aj recept z kuchárky. '
+            . 'Nič však neukladaj ani nemeň: nepridávaj recepty, neupravuj ich, nezapisuj varenie, nehodnoť a nepridávaj nič do nákupu — tie nástroje nemáš. '
+            . 'Keď o to požiada, vľúdne povedz, že to v appke môže urobiť niekto iný z rodiny, a ponúkni, čo urobiť môžeš (napr. ukázať recept alebo ho uložiť do poznámok v telefóne).';
+    }
     if (aktualny_jazyk() !== 'cs') {
         return $pokyny;
     }
@@ -292,6 +299,10 @@ function asistent_odpovedz(PDO $pdo, array $pripojenie, string $text, array $his
                 . '„mám to v kuchárke"… Ty fotku nevidíš a nič nepridávaš — len povedz, nech odfotí alebo vyberie fotku.',
             'schema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
         ];
+    }
+    // Pozerateľ (3.8): Varečka mu recepty nájde a ukáže, ale nič nezapíše — nástroje na zápis nedostane
+    if (($pripojenie['role'] ?? '') === 'viewer') {
+        $nastroje = array_values(array_filter($nastroje, static fn(array $n): bool => !in_array($n['name'], POZERATEL_BEZ_NASTROJOV, true)));
     }
     $pokyny = asistent_pokyny($pdo, $pripojenie);
     $premyslat = asistent_narocna_otazka($text);

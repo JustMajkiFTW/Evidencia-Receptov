@@ -1472,7 +1472,8 @@ $o = $babka->get('index.php');
 $csrfBabka = (string) csrf_zo_stranky($o->telo);
 over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'je-pozeratel') && str_contains($o->telo, 'window.APP_POZERATEL = true'),
     'Pozerateľ sa prihlási a appka ho pozná (len pozerá)', $o->popis());
-over(!str_contains($o->telo, 'data-lista="hlas"'), 'Pozerateľ nemá v spodnej lište AI asistentku');
+over(str_contains($o->telo, 'id="asistentModal"') === str_contains($p->get('index.php')->telo, 'id="asistentModal"'),
+    'Pozerateľ má AI asistentku tam, kde ju má každý (len na pozeranie)');
 $o = akcia($babka, $csrfBabka, 'rate_recipe', ['recipe_id' => (string) $receptId, 'rating' => '5']);
 over($o->kod === 403 && ($o->json()['success'] ?? null) === false, 'Pozerateľ nemôže hodnotiť (server odmietne)', $o->popis());
 $o = akcia($babka, $csrfBabka, 'add_recipe', ['name' => 'Od pozerateľa ' . $znacka]);

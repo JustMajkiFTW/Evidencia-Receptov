@@ -520,8 +520,7 @@ function mcp_nastroje(PDO $pdo): array
 function mcp_vykonaj(PDO $pdo, array $pripojenie, string $nazov, array $argumenty): array
 {
     // Pozerateľ (3.8) cez asistenta len hľadá a pozerá — nič nezapisuje.
-    if (($pripojenie['role'] ?? '') === 'viewer'
-            && in_array($nazov, ['pridaj_recept', 'uprav_recept', 'zapis_varenie', 'ohodnot_recept', 'pridaj_do_nakupu'], true)) {
+    if (($pripojenie['role'] ?? '') === 'viewer' && in_array($nazov, POZERATEL_BEZ_NASTROJOV, true)) {
         return ['content' => [['type' => 'text', 'text' => 'Tento účet je pozerateľ — v appke môže len pozerať, nič nezapisuje.']], 'isError' => true];
     }
     try {

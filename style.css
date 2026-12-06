@@ -3725,7 +3725,7 @@ body.prehliadka-bezi { overflow: hidden; }
 
 /* ==========================================================================
    Pozerateľ (3.8): appku a recepty len pozerá. Tlačidlá na pridávanie, úpravy,
-   hodnotenie, „Uvarené", nákup a AI asistentku sa mu neukážu. Server zápisy
+   hodnotenie, „Uvarené" a nákup sa mu neukážu (AI asistentku má, len na pozeranie). Server zápisy
    aj tak odmietne (index.php, POZERATEL_AKCIE) — toto je len, aby ich nevidel.
    ========================================================================== */
 body.je-pozeratel .app-bocna-pridat,
@@ -3741,7 +3741,6 @@ body.je-pozeratel #viewPcNakup,
 body.je-pozeratel #viewMobilUpravit,
 body.je-pozeratel #viewMobilZmazat,
 body.je-pozeratel #recipeViewModal .view-paticka,
-body.je-pozeratel [data-uvod="kucharka-recept"],
 body.je-pozeratel [data-uvod="kucharka-nakup"],
 body.je-pozeratel [data-uvod="tip-nakup"],
 body.je-pozeratel [data-objednavka-pridat],

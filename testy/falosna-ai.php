@@ -155,7 +155,8 @@ function hotovo(string $vysledok, string $otazka = ''): string
 
 function over_nastroje(array $nazvy): void
 {
-    if (!in_array('pridaj_recept', $nazvy, true) || !in_array('najdi_recepty', $nazvy, true)) {
+    // pridaj_recept chýba len pozerateľovi (3.8) — ten dostane len nástroje na čítanie
+    if (!in_array('najdi_recepty', $nazvy, true) || (in_array('zapis_varenie', $nazvy, true) && !in_array('pridaj_recept', $nazvy, true))) {
         chyba(400, 'Chýbajú nástroje appky: ' . implode(', ', $nazvy));
     }
 }
