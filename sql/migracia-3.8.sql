@@ -20,9 +20,9 @@
 
 SET NAMES utf8mb4;
 
--- Jazyk appky pre používateľa: sk = slovenčina (predvolené), cs = čeština
+-- Jazyk appky pre používateľa: sk = slovenčina, cs = čeština, NULL = ešte si nevybral (podľa jazyka telefónu)
 ALTER TABLE `users`
-  ADD COLUMN IF NOT EXISTS `jazyk` varchar(5) NOT NULL DEFAULT 'sk' AFTER `prehliadka_at`;
+  ADD COLUMN IF NOT EXISTS `jazyk` varchar(5) DEFAULT NULL AFTER `prehliadka_at`;
 
 -- Preklady údajov (3.8): recepty, suroviny, kategórie, nákup… pre tých, čo majú appku po česky.
 -- Kľúč je SHA1 slovenského textu (medzery zjednotené) — zmenený recept má nový kľúč a preloží sa znova.

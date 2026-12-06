@@ -6222,6 +6222,30 @@ function spustiPrehliadku() {
     prehliadka.spusti();
 }
 
+/**
+ * Po prepnutí na češtinu (3.8): kým sa stránka načíta znova, server preloží recepty a ostatné údaje,
+ * ktoré ešte preložené nie sú — appka sa potom otvorí rovno celá po česky. Najviac 90 s, potom sa
+ * načíta aj tak (zvyšok sa doplní pri otvorení).
+ */
+async function pripravPreklad() {
+    const vrstva = document.createElement('div');
+    vrstva.className = 'jazyk-priprava';
+    vrstva.setAttribute('role', 'status');
+    vrstva.setAttribute('translate', 'no');
+    vrstva.innerHTML = '<span class="spinner-border" aria-hidden="true"></span><strong>Připravuji appku v češtině…</strong>'
+        + '<span>Recepty a suroviny se překládají, chvilku to potrvá.</span>';
+    document.body.append(vrstva);
+    const zrus = new AbortController();
+    const casovac = setTimeout(() => zrus.abort(), 90000);
+    try {
+        const formData = new FormData();
+        formData.append('action', 'preklad_vopred');
+        formData.append('csrf_token', csrfToken());
+        await fetch('index.php', { method: 'POST', body: formData, signal: zrus.signal });
+    } catch (err) { /* nevadí — zvyšok sa preloží pri otvorení */ }
+    clearTimeout(casovac);
+}
+
 /* ========================================================================
    Jazyk appky (3.8): Nastavenia → Jazyk (Viac na telefóne, bočná ponuka na PC).
    Uloží sa k účtu (akcia jazyk_nastav) a stránka sa načíta znova v novom jazyku.
@@ -6242,6 +6266,7 @@ document.addEventListener('click', async (e) => {
         formData.append('csrf_token', csrfToken());
         const odpoved = await fetch('index.php', { method: 'POST', body: formData }).then((r) => r.json());
         if (!odpoved.success) throw new Error(odpoved.error || 'jazyk');
+        if (tlacidlo.dataset.jazyk !== 'sk') await pripravPreklad();
         location.reload();
     } catch (err) {
         showToast('Jazyk sa nepodarilo zmeniť. Skús to znova.', true);

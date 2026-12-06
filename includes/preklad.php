@@ -5,6 +5,8 @@
  * Každý si jazyk vyberie sám v Nastaveniach (Viac → Jazyk, na PC v bočnej ponuke).
  * Uloží sa k účtu (users.jazyk, sql/migracia-3.8.sql) aj do cookie recepty_jazyk,
  * aby po česky bola aj prihlasovacia stránka. Bez migrácie platí len cookie.
+ * Kto si ešte nevybral (users.jazyk = NULL, žiadna cookie), dostane jazyk telefónu
+ * alebo prehliadača — český telefón otvorí appku rovno po česky.
  *
  * Texty appky sa nepíšu dvakrát. Appka je napísaná po slovensky a slovník
  * lang/cs.js hovorí, ako sa ktorý slovenský text povie po česky:
@@ -23,8 +25,15 @@ const JAZYK_COOKIE = 'recepty_jazyk';
 /** Jazyk prihláseného používateľa (zo session, inak z cookie), predvolene 'sk'. */
 function aktualny_jazyk(): string
 {
-    $jazyk = $_SESSION['jazyk'] ?? $_COOKIE[JAZYK_COOKIE] ?? 'sk';
+    $jazyk = $_SESSION['jazyk'] ?? $_COOKIE[JAZYK_COOKIE] ?? jazyk_prehliadaca();
     return is_string($jazyk) && isset(JAZYKY[$jazyk]) ? $jazyk : 'sk';
+}
+
+/** Kto si jazyk ešte nevybral (prvé otvorenie prihlásenia): čeština, keď má telefón alebo prehliadač po česky. */
+function jazyk_prehliadaca(): string
+{
+    $hlavicka = strtolower((string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
+    return preg_match('/^\s*cs\b/', $hlavicka) ? 'cs' : 'sk';
 }
 
 /** „sk-SK" / „cs-CZ" — pre hlas, rozpoznávanie reči a formát dátumu. */
@@ -421,24 +430,58 @@ function preklad_receptu_vopred(PDO $pdo, int $receptId): void
     }
 }
 
-/** Cron: preklad receptov, ktoré ešte preložené nie sú (po kúskoch, aby to netrvalo dlho). */
+/**
+ * Všetky údaje appky, ktoré sa ukazujú na obrazovke: recepty (názov, postup, poznámky pri surovinách),
+ * suroviny, kategórie, nákup, objednávky, akcie z letákov a tipy. Každá tabuľka len ak existuje.
+ */
+function preklad_vsetky_texty(PDO $pdo): array
+{
+    $dotazy = [
+        'SELECT name, ingredients FROM recipes',
+        'SELECT nazov FROM suroviny',
+        'SELECT poznamka FROM recept_suroviny WHERE poznamka IS NOT NULL',
+        'SELECT nazov FROM kategorie_receptov',
+        'SELECT nazov, zdroj FROM nakupny_zoznam',
+        'SELECT restauracia, jedlo FROM objednane_jedla',
+        'SELECT produkt FROM letaky_akcie',
+        'SELECT nazov FROM letaky_tipy',
+    ];
+    $texty = [];
+    foreach ($dotazy as $sql) {
+        try {
+            foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_NUM) as $riadok) {
+                foreach ($riadok as $hodnota) {
+                    if (is_string($hodnota) && $hodnota !== '') {
+                        $texty[] = $hodnota;
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            // tabuľka ešte nie je (staršia databáza) — preskočiť
+        }
+    }
+    return $texty;
+}
+
+/** Preloží vopred všetko, čo ešte preložené nie je (najviac $davok otázok na AI). Návrat: koľko pribudlo. */
+function preklad_vsetko_vopred(PDO $pdo, string $jazyk, int $davok = 3): int
+{
+    if ($jazyk === 'sk' || !preklady_available($pdo)) {
+        return 0;
+    }
+    $texty = preklad_vsetky_texty($pdo);
+    $pred = count(preklady_nacitaj($pdo, $texty, $jazyk));
+    return count(preklady_doplnit($pdo, $texty, $jazyk, $davok)) - $pred;
+}
+
+/** Cron: preklad toho, čo ešte preložené nie je, pre každý jazyk, ktorý niekto používa. */
 function preklad_cron(PDO $pdo, int $davok = 3): int
 {
     $spolu = 0;
     foreach (array_keys(JAZYKY) as $jazyk) {
-        if ($jazyk === 'sk' || !preklad_jazyk_pouzivany($pdo, $jazyk)) {
-            continue;
+        if ($jazyk !== 'sk' && preklad_jazyk_pouzivany($pdo, $jazyk)) {
+            $spolu += preklad_vsetko_vopred($pdo, $jazyk, $davok);
         }
-        $texty = [];
-        foreach ($pdo->query('SELECT name, ingredients FROM recipes') as $r) {
-            $texty[] = (string) $r['name'];
-            $texty[] = (string) ($r['ingredients'] ?? '');
-        }
-        foreach ($pdo->query('SELECT nazov FROM suroviny') as $r) {
-            $texty[] = (string) $r['nazov'];
-        }
-        $pred = count(preklady_nacitaj($pdo, $texty, $jazyk));
-        $spolu += count(preklady_doplnit($pdo, $texty, $jazyk, $davok)) - $pred;
     }
     return $spolu;
 }

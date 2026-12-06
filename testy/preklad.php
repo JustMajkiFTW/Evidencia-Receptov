@@ -63,6 +63,15 @@ $text = preloz('Mama pridal(a) do nákupu: Mlieko, Chlieb', 'cs');
 over($text === 'Mama přidal(a) do nákupu: Mlieko, Chlieb', 'Upozornenie na nákup — názvy surovín ostanú', $text);
 over(preloz('Nový recept 🍽️', 'cs') === 'Nový recept 🍽️' && preloz('Nové hodnotenie ⭐', 'cs') === 'Nové hodnocení ⭐', 'Nadpisy upozornení');
 over(jazyk_kod('cs') === 'cs-CZ' && jazyk_kod('sk') === 'sk-SK', 'Kód jazyka pre hlas a rozpoznávanie reči');
+$_SERVER['HTTP_ACCEPT_LANGUAGE'] = 'cs-CZ,cs;q=0.9,en;q=0.8';
+$cesky = aktualny_jazyk();
+$_SERVER['HTTP_ACCEPT_LANGUAGE'] = 'sk-SK,sk;q=0.9';
+$slovensky = aktualny_jazyk();
+$_COOKIE[JAZYK_COOKIE] = 'sk';
+$_SERVER['HTTP_ACCEPT_LANGUAGE'] = 'cs-CZ';
+$vybrany = aktualny_jazyk();
+unset($_COOKIE[JAZYK_COOKIE], $_SERVER['HTTP_ACCEPT_LANGUAGE']);
+over($cesky === 'cs' && $slovensky === 'sk' && $vybrany === 'sk', 'Kto si jazyk nevybral, dostane jazyk telefónu; vybraný jazyk má prednosť');
 
 echo "Preklad údajov\n";
 over(preklad_kluc("  Mlieko \n") === sha1('Mlieko') && preklad_normalizuj("Vymiešame\n\ncesto") === 'Vymiešame cesto', 'Kľúč prekladu nezávisí od medzier a riadkov');

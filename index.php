@@ -43,7 +43,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'prehliadka_hotova',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
         'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'hlas_priprav', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
-        'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav', 'jazyk_nastav', 'preklad_doplnit'], true)
+        'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav', 'jazyk_nastav', 'preklad_doplnit', 'preklad_vopred'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -392,12 +392,20 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $result = jazyk_nastav($pdo, (int) $userId, (string) ($_POST['jazyk'] ?? ''));
             break;
 
+        case 'preklad_vopred':
+            // Po prepnutí jazyka (3.8): celá appka sa preloží naraz, kým sa stránka načíta znova — potom je hneď po česky.
+            session_write_close();
+            ignore_user_abort(true);
+            set_time_limit(600);
+            $result = ['success' => true, 'nove' => preklad_vsetko_vopred($pdo, aktualny_jazyk(), 25)];
+            break;
+
         case 'preklad_doplnit':
             // Texty na stránke, ktoré ešte nemajú preklad (recept, položka nákupu, akcia z letáka…): uložené hneď, ostatné cez AI.
             session_write_close();
             $texty = json_decode((string) ($_POST['texty'] ?? '[]'), true);
-            $texty = is_array($texty) ? array_slice(array_filter($texty, 'is_string'), 0, 80) : [];
-            $result = ['success' => true, 'preklady' => (object) preklady_doplnit($pdo, $texty, aktualny_jazyk(), 2)];
+            $texty = is_array($texty) ? array_slice(array_filter($texty, 'is_string'), 0, 120) : [];
+            $result = ['success' => true, 'preklady' => (object) preklady_doplnit($pdo, $texty, aktualny_jazyk(), 3)];
             break;
 
         /* ---------------- Sprievodca appkou (3.7) ---------------- */
@@ -737,6 +745,7 @@ foreach ($objednavky as $o) {
 // Česky (3.8): uložené preklady údajov na stránke — názvy a postupy receptov, suroviny, kategórie,
 // objednávky, tip na obed. Čo ešte preložené nie je, si preklad.js vypýta (akcia preklad_doplnit).
 $prekladUdajov = [];
+$prekladChyba = [];
 if (aktualny_jazyk() !== 'sk' && preklady_available($pdo)) {
     $texty = [];
     foreach ($recipes as $r) {
@@ -761,6 +770,13 @@ if (aktualny_jazyk() !== 'sk' && preklady_available($pdo)) {
     }
     $texty[] = (string) ($uvodTip['nazov'] ?? '');
     $prekladUdajov = preklady_nacitaj($pdo, $texty, aktualny_jazyk());
+    // Ešte nepreložené (napr. recept, ktorý práve pridal niekto iný): preklad.js ich vypýta hneď pri načítaní
+    // a stránku ukáže až potom (najviac pár sekúnd), aby sa neukázala najprv po slovensky.
+    foreach (array_unique(array_map('preklad_normalizuj', $texty)) as $text) {
+        if (count($prekladChyba) < 120 && preklad_ma_zmysel($text) && !isset($prekladUdajov[$text])) {
+            $prekladChyba[] = $text;
+        }
+    }
 }
 
 // Značka pre sw.js: túto stránku si môže uložiť a ukázať ju bez internetu (len na čítanie).
@@ -800,7 +816,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=67">
+    <link rel="stylesheet" href="style.css?v=68">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2462,14 +2478,15 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_AI = <?= $aiEnabled ? 'true' : 'false' ?>; // recept z fotky (includes/ai.php)
     // Objednané jedlo (includes/objednavky.php): zoznam je priamo v stránke, takže ho vidno aj bez internetu.
     window.APP_OBJEDNAVKY = <?= json_encode($objednavky, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-    <?php if ($prekladUdajov): // 3.8: české preklady receptov, surovín a ďalších údajov na tejto stránke (preklad.js) ?>
-    window.prekladData && window.prekladData(<?= json_encode($prekladUdajov, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>);
+    <?php if ($prekladUdajov || $prekladChyba): // 3.8: české preklady receptov, surovín a ďalších údajov na tejto stránke (preklad.js) ?>
+    window.prekladData && window.prekladData(<?= json_encode((object) $prekladUdajov, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>,
+        <?= json_encode($prekladChyba, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>);
     <?php endif; ?>
     window.APP_OBJEDNAVKY_SLUZBY = <?= json_encode(OBJEDNAVKY_SLUZBY, JSON_UNESCAPED_UNICODE) ?>;
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=75"></script>
+<script src="script.js?v=76"></script>
 </body>
 </html>
 <?php

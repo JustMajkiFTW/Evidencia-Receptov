@@ -3784,3 +3784,10 @@ body.je-pozeratel #shoppingModal .modal-footer { justify-content: flex-end !impo
 .login-jazyk { display: flex; justify-content: center; gap: 1.25rem; margin-top: 1.25rem; font-size: 1rem; }
 .login-jazyk a { color: var(--app-muted-text); text-decoration: none; padding: .4rem .2rem; }
 .login-jazyk a.is-active { color: var(--app-text); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+/* Po prepnutí na češtinu: kým sa appka preloží (3.8) */
+.jazyk-priprava {
+    position: fixed; inset: 0; z-index: 3000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: .75rem; padding: 2rem; text-align: center; background: var(--app-bg, #f7f3ec); color: var(--app-text); font-size: 1.1rem;
+}
+.jazyk-priprava .spinner-border { width: 3rem; height: 3rem; color: var(--app-accent); }
+.jazyk-priprava span:last-child { color: var(--app-muted-text); font-size: 1rem; }

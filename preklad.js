@@ -120,9 +120,32 @@
         });
         return nove;
     }
-    window.prekladData = (mapa) => {
+    /**
+     * Od index.php: uložené preklady údajov na stránke a texty, ktoré ešte preklad nemajú.
+     * Tie sa vypýtajú hneď a stránka počká (najviac CAKAT_MS), aby sa neukázala najprv po slovensky.
+     */
+    const CAKAT_MS = 5000;
+    let cakaNaUdaje = null;
+    window.prekladData = (mapa, chybajuce) => {
         if (pridajPreklady(mapa) && hotovy) obnov();
+        const texty = (chybajuce || []).map(normalizuj).filter((t) => t && !presne.has(t));
+        if (texty.length && aiPovolene && navigator.onLine !== false && !html.hasAttribute('data-offline')) {
+            texty.forEach((t) => vypytane.add(t));
+            cakaNaUdaje = vypytajHned(texty);
+        }
     };
+    async function vypytajHned(texty) {
+        const token = document.querySelector('input[name="csrf_token"]')?.value;
+        if (!token) return;
+        try {
+            const data = new FormData();
+            data.append('action', 'preklad_doplnit');
+            data.append('csrf_token', token);
+            data.append('texty', JSON.stringify(texty.slice(0, 120)));
+            const odpoved = await fetch(adresa, { method: 'POST', body: data, credentials: 'same-origin' }).then((r) => r.json());
+            if (odpoved && odpoved.success && pridajPreklady(odpoved.preklady) && hotovy) obnov();
+        } catch (err) { /* ostane po slovensky, skúsi sa pri ďalšom otvorení */ }
+    }
 
     const aiPovolene = html.getAttribute('data-preklad-ai') === '1';
     const skript = document.currentScript;
@@ -248,6 +271,7 @@
     window.prompt = (sprava, predvolene) => povodnyPrompt(preloz(String(sprava ?? '')), predvolene);
 
     let hotovy = false;
+    const ukaz = () => html.classList.remove('preklada');
     function zaciatok() {
         hotovy = true;
         try {
@@ -255,11 +279,13 @@
             prelozStrom(document.body);
             sleduj();
         } finally {
-            html.classList.remove('preklada');
+            // Čakajú sa preklady nových údajov (napr. recept, ktorý práve pridal niekto iný) — stránka sa ukáže až s nimi
+            if (cakaNaUdaje) Promise.race([cakaNaUdaje, new Promise((r) => setTimeout(r, CAKAT_MS))]).then(ukaz);
+            else ukaz();
         }
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', zaciatok);
     else zaciatok();
     // Poistka: stránka sa ukáže, aj keby preklad zlyhal
-    setTimeout(() => html.classList.remove('preklada'), 3000);
+    setTimeout(ukaz, CAKAT_MS + 1500);
 })();
