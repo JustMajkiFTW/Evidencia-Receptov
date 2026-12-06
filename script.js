@@ -5487,6 +5487,18 @@ function openObjednane() {
         }
     });
 
+    // 3.13: náhľad tipu z webu je priamo z webu — keď ho web nepustí, ostane ikonka (nie rozbitý obrázok)
+    uvod.querySelectorAll('img[data-web-obrazok]').forEach((img) => {
+        const nahrad = () => {
+            const ikona = document.createElement('i');
+            ikona.className = 'bi bi-globe2';
+            ikona.setAttribute('aria-hidden', 'true');
+            img.replaceWith(ikona);
+        };
+        if (img.complete && img.naturalWidth === 0) nahrad();
+        else img.addEventListener('error', nahrad, { once: true });
+    });
+
     const hladanie = document.getElementById('recipeSearch');
     const kategoria = document.getElementById('recipeCategoryFilter');
     const aktualizuj = () => {

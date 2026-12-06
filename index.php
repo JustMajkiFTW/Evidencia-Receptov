@@ -698,7 +698,8 @@ if ($letakyEnabled && letaky_akcie_zapnute()) {
                 'obchod' => LETAKY_OBCHODY[$tip['obchod']]['nazov'] ?? ucfirst((string) $tip['obchod']),
                 'pocet' => count($tip['suroviny']), 'suroviny' => $suroviny,
                 'cas' => $r && !empty($r['prep_time']) ? (int) $r['prep_time'] : (!empty($tip['cas']) ? (int) $tip['cas'] : null),
-                'fotka' => $r ? ($fotky[0]['path'] ?? ($r['image_path'] ?? '')) : '',
+                // 3.13: pri tipe z webu náhľad priamo z webu (nesťahuje sa, zdroj je pod názvom)
+                'fotka' => $r ? ($fotky[0]['path'] ?? ($r['image_path'] ?? '')) : (string) ($tip['obrazok'] ?? ''),
                 'kucharka' => $tip['druh'] === 'kucharka' ? $tip['kucharka'] : null, 'strana' => $tip['strana'],
                 // 3.9: recept z kuchárskeho webu — zdroj s odkazom (aj autor), fotky z webu sa neberú
                 'web' => $tip['druh'] === 'web' ? (string) $tip['web'] : null, 'url' => $tip['url'] ?? null, 'autor' => $tip['autor'] ?? null,
@@ -1042,7 +1043,7 @@ header('X-Recepty-Offline: 1');
         <article class="uvod-tip">
             <div class="uvod-tip-foto">
                 <?php if ($uvodTip['fotka'] !== ''): ?>
-                    <img src="<?= htmlspecialchars($uvodTip['fotka']) ?>" alt="" loading="lazy">
+                    <img src="<?= htmlspecialchars($uvodTip['fotka']) ?>" alt="" loading="lazy"<?= $uvodTip['web'] !== null ? ' referrerpolicy="no-referrer" data-web-obrazok' : '' ?>>
                 <?php else: ?>
                     <i class="bi <?= $uvodTip['kucharka'] !== null ? 'bi-book' : ($uvodTip['web'] !== null ? 'bi-globe2' : 'bi-egg-fried') ?>" aria-hidden="true"></i>
                 <?php endif; ?>
@@ -2542,7 +2543,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=79"></script>
+<script src="script.js?v=80"></script>
 </body>
 </html>
 <?php

@@ -1731,7 +1731,8 @@ function letaky_uvod_zasoba(PDO $pdo, ?array $akcie = null): array
             $kluc = 'w' . $obchod . ':' . substr(md5((string) $t['url']), 0, 10);
             $zasoba[$kluc] ??= ['druh' => 'web', 'kluc' => $kluc, 'recept_id' => null, 'nazov' => (string) $t['nazov'], 'obchod' => $obchod,
                 'kucharka' => null, 'strana' => null, 'web' => weby_nazov($t['web']), 'url' => (string) $t['url'], 'autor' => $t['autor'] ?? null,
-                'cas' => $t['cas'] ?? null, 'suroviny' => $suroviny($t['suroviny'])];
+                'cas' => $t['cas'] ?? null, 'obrazok' => weby_platny_obrazok($t['obrazok'] ?? null) ?? weby_obrazok_z_cache((string) $t['url']),
+                'suroviny' => $suroviny($t['suroviny'])];
         }
     }
     return array_values($zasoba);

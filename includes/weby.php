@@ -13,7 +13,7 @@
  *    s odkazom na pôvodný recept a „Zdroj: …" v postupe. Uloží sa až tlačidlom Uložiť recept.
  *
  * Pravidlá webov: appka rešpektuje robots.txt, nič nesťahuje hromadne (len recepty, ktoré našla AI,
- * do cache na týždeň), fotky z webov neberie a pri recepte vždy ukáže zdroj s odkazom
+ * do cache na týždeň), fotky z webov nesťahuje (náhľad pri tipe sa načíta priamo z webu, 3.13) a pri recepte vždy ukáže zdroj s odkazom
  * (Varecha.sk to vo svojich podmienkach pre AI vyžaduje). Vypnúť: RECEPTY_WEBY=0 v includes/.env.
  */
 
@@ -529,6 +529,35 @@ function weby_najdi_recept($data): ?array
  * Recept z HTML stránky podľa schema.org (JSON-LD). Návrat: ['nazov', 'autor', 'suroviny' => [riadky],
  * 'postup' => [kroky], 'porcie', 'cas'], alebo null, keď stránka recept v údajoch nemá.
  */
+/** Adresa náhľadového obrázka (https, rozumná dĺžka), alebo null. */
+function weby_platny_obrazok($url): ?string
+{
+    if (is_array($url)) {
+        $url = $url['url'] ?? $url['contentUrl'] ?? (array_is_list($url) ? ($url[0] ?? null) : null);
+        if (is_array($url)) {
+            return weby_platny_obrazok($url);
+        }
+    }
+    $url = is_string($url) ? trim(html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
+    if (str_starts_with($url, '//')) {
+        $url = 'https:' . $url;
+    }
+    return preg_match('#^https://[^\s"\'<>]{5,600}$#i', $url) ? $url : null;
+}
+
+/** Náhľadový obrázok stránky z og:image (alebo twitter:image), alebo null. */
+function weby_og_obrazok(string $html): ?string
+{
+    foreach (['#<meta[^>]+(?:property|name)=["\']og:image(?::secure_url)?["\'][^>]*content=["\']([^"\']+)#i',
+              '#<meta[^>]+content=["\']([^"\']+)["\'][^>]*(?:property|name)=["\']og:image["\']#i',
+              '#<meta[^>]+name=["\']twitter:image["\'][^>]*content=["\']([^"\']+)#i'] as $vzor) {
+        if (preg_match($vzor, $html, $m) && ($url = weby_platny_obrazok($m[1])) !== null) {
+            return $url;
+        }
+    }
+    return null;
+}
+
 function weby_recept_z_html(string $html): ?array
 {
     // 3.11: najprv schema.org JSON-LD, potom microdata (itemprop), nakoniec zoznam pod nadpisom „Suroviny"
@@ -650,6 +679,7 @@ function weby_recept_z_jsonld(string $html): ?array
             'postup'   => array_slice(weby_kroky($r['recipeInstructions'] ?? null), 0, 60),
             'porcie'   => $porcie,
             'cas'      => weby_minuty($r['totalTime'] ?? null) ?? weby_minuty($r['cookTime'] ?? null),
+            'obrazok'  => weby_platny_obrazok($r['image'] ?? null), // 3.13: náhľad pri tipe na obed
         ];
     }
     return null;
@@ -677,7 +707,7 @@ function weby_nacitaj(string $url, bool $znova = false): array
         return ['chyba' => 'Recepty viem otvoriť len z webov ' . (implode(', ', array_column(weby_zoznam(), 'nazov')) ?: '(žiadny nie je zapnutý)') . '.'];
     }
     $url = weby_cista_adresa($url);
-    $subor = weby_cache_priecinok() . '/recept2-' . md5($url) . '.json'; // 2: od 3.11 aj microdata a text (staré bez surovín sa načítajú znova)
+    $subor = weby_cache_priecinok() . '/recept3-' . md5($url) . '.json'; // 3: od 3.13 aj náhľadový obrázok (2: microdata a text)
     if (!$znova && is_file($subor) && filemtime($subor) > time() - WEBY_CACHE_DNI * 86400) {
         $ulozene = json_decode((string) file_get_contents($subor), true);
         if (is_array($ulozene)) {
@@ -700,6 +730,8 @@ function weby_nacitaj(string $url, bool $znova = false): array
     if (!$recept) {
         $vysledok['text'] = mb_substr(weby_text_stranky($html), 0, 15000, 'UTF-8');
     }
+    // 3.13: náhľad (obrázok sa nesťahuje, appka ho ukáže priamo z webu so zdrojom)
+    $vysledok['obrazok'] = ($vysledok['obrazok'] ?? null) ?: weby_og_obrazok($html);
     @file_put_contents($subor, json_encode($vysledok, JSON_UNESCAPED_UNICODE), LOCK_EX);
     return $vysledok;
 }
@@ -1299,11 +1331,19 @@ function weby_tipy_z_webu(string $uloha, string $kluc, string $obchod, array $vA
             continue;
         }
         $tipy[$r['url']] = ['obchod' => $obchod, 'web' => $r['web'], 'url' => $r['url'], 'nazov' => $r['nazov'] ?: $n['nazov'],
-            'autor' => $r['autor'], 'cas' => $r['cas'], 'suroviny' => $suroviny];
+            'autor' => $r['autor'], 'cas' => $r['cas'], 'obrazok' => $r['obrazok'] ?? null, 'suroviny' => $suroviny];
     }
     $tipy = array_values($tipy);
     usort($tipy, static fn($a, $b) => count($b['suroviny']) <=> count($a['suroviny']));
     return $tipy;
+}
+
+/** Náhľad receptu z uloženej kópie (bez otvárania webu — pre staršie tipy bez obrázka), alebo null. */
+function weby_obrazok_z_cache(string $url): ?string
+{
+    $subor = weby_cache_priecinok() . '/recept3-' . md5(weby_cista_adresa($url)) . '.json';
+    $data = is_file($subor) ? json_decode((string) file_get_contents($subor), true) : null;
+    return is_array($data) ? weby_platny_obrazok($data['obrazok'] ?? null) : null;
 }
 
 /** Súbor so zásobou tipov z webov pre obchod (vybrané pre aktuálne akcie). */

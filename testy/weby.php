@@ -85,6 +85,19 @@ over(weby_kroky("1. Krok\n\n2. Krok") === ['1. Krok', '2. Krok'] && weby_minuty(
 over(!str_contains(weby_text_stranky('<header>Menu</header><script>var x=1;</script><p>Suroviny:</p><ul><li>mlieko</li></ul>'), 'Menu')
     && str_contains(weby_text_stranky('<p>Suroviny:</p><ul><li>mlieko</li></ul>'), "Suroviny:\nmlieko"), 'Text stránky bez skriptov a hlavičky');
 
+echo "Náhľadový obrázok (3.13)\n";
+over(weby_platny_obrazok('https://img.web.sk/a.jpg') === 'https://img.web.sk/a.jpg' && weby_platny_obrazok('//img.web.sk/b.jpg') === 'https://img.web.sk/b.jpg'
+    && weby_platny_obrazok(['@type' => 'ImageObject', 'url' => 'https://img.web.sk/c.jpg']) === 'https://img.web.sk/c.jpg'
+    && weby_platny_obrazok([['url' => 'https://img.web.sk/d.jpg']]) === 'https://img.web.sk/d.jpg' && weby_platny_obrazok(['https://img.web.sk/e.jpg']) === 'https://img.web.sk/e.jpg',
+    'Obrázok z JSON-LD (text, zoznam, ImageObject)');
+over(weby_platny_obrazok('http://img.web.sk/a.jpg') === null && weby_platny_obrazok('javascript:alert(1)') === null
+    && weby_platny_obrazok('https://web.sk/a.jpg" onerror="x') === null, 'Len https a bez úvodzoviek');
+over(weby_og_obrazok('<meta property="og:image" content="https://img.aktuality.sk/recept.jpg">') === 'https://img.aktuality.sk/recept.jpg'
+    && weby_og_obrazok('<meta content="https://img.web.sk/x.jpg" property="og:image">') === 'https://img.web.sk/x.jpg'
+    && weby_og_obrazok('<html></html>') === null, 'Obrázok z og:image (aj s opačným poradím atribútov)');
+$rObr = weby_recept_z_html('<script type="application/ld+json">{"@type":"Recipe","name":"X","image":["https://img.web.sk/r.jpg"],"recipeIngredient":["1 vajce","2 PL múky"]}</script>');
+over(($rObr['obrazok'] ?? null) === 'https://img.web.sk/r.jpg', 'Recept z JSON-LD má náhľad');
+
 echo "Recept bez JSON-LD (3.11)\n";
 $micro = '<html><head><meta property="og:title" content="Bravčová krkovička na pive | Dobrú chuť"></head><body><div itemscope itemtype="https://schema.org/Recipe">'
     . '<h1 itemprop="name">Bravčová krkovička na pive</h1><ul><li itemprop="recipeIngredient">800 g bravčovej krkovičky</li><li itemprop="recipeIngredient">2 cibule</li>'
