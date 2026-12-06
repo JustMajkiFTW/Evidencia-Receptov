@@ -149,6 +149,23 @@ function fotka_nakup_odpoved(string $pokyny): ?string
     ]], JSON_UNESCAPED_UNICODE);
 }
 
+/**
+ * Hľadanie receptov na kuchárskych weboch (3.9): appka musí hľadanie obmedziť na Varecha.sk, Recepty.sk a Dobrú chuť.
+ * „Nájde" len recept z iného webu — appka ho musí zahodiť (a nič neotvára, test nejde na internet).
+ */
+function weby_odpoved(string $pokyny): ?string
+{
+    if (!str_contains($pokyny, 'Hľadáš recepty LEN na týchto kuchárskych weboch')) {
+        return null;
+    }
+    foreach (['varecha.pravda.sk', 'recepty.sk', 'dobruchut.aktuality.sk'] as $web) {
+        if (!str_contains($pokyny, $web)) {
+            chyba(400, 'V pokynoch chýba web ' . $web);
+        }
+    }
+    return json_encode(['recepty' => [['url' => 'https://zly-web.sk/recept/perkelt', 'nazov' => 'Perkelt z iného webu']]], JSON_UNESCAPED_UNICODE);
+}
+
 /** Prvý riadok výsledku nástroja do záverečnej odpovede. „tipy na obrazovke" (3.6.1): ako skutočná AI, ktorá zabudla na ===. */
 function hotovo(string $vysledok, string $otazka = ''): string
 {
@@ -238,6 +255,13 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
             'nazov' => 'Cuketový šalát', 'kucharka' => 'Testovacia zeleninová kuchárka', 'strana' => 7, 'suroviny' => [
                 ['surovina' => 'Cuketa', 'mnozstvo' => 1, 'jednotka' => 'ks'], ['surovina' => 'Cesnak', 'mnozstvo' => 1, 'jednotka' => 'strúčik'],
             ]]]], JSON_UNESCAPED_UNICODE)]]], 'finishReason' => 'STOP']]]);
+    }
+    // Recepty z webov (3.9): s nástrojom Google Search
+    if (($weby = weby_odpoved((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''))) !== null) {
+        if (!isset($telo['tools'][0]['google_search'])) {
+            chyba(400, 'Hľadanie na webe bez nástroja google_search.');
+        }
+        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => $weby]]], 'finishReason' => 'STOP']]]);
     }
     $casti = $telo['contents'][0]['parts'] ?? [];
     $vyziva = vyziva_odpoved((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''),
@@ -330,6 +354,15 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
 if ($cesta === '/claude/messages') {
     if (($_SERVER['HTTP_X_API_KEY'] ?? '') === '' || ($_SERVER['HTTP_ANTHROPIC_VERSION'] ?? '') === '') {
         chyba(401, 'Chýba kľúč alebo anthropic-version.');
+    }
+    // Recepty z webov (3.9): nástroj web_search obmedzený na tri kuchárske weby
+    if (($weby = weby_odpoved(is_string($telo['system'] ?? null) ? $telo['system'] : '')) !== null) {
+        $hladanie = $telo['tools'][0] ?? [];
+        if (($hladanie['type'] ?? '') !== 'web_search_20250305' || count($hladanie['allowed_domains'] ?? []) !== 3) {
+            chyba(400, 'Hľadanie na webe bez web_search obmedzeného na kuchárske weby.');
+        }
+        odpovedz(200, ['id' => 'msg_w', 'type' => 'message', 'role' => 'assistant', 'stop_reason' => 'end_turn',
+            'content' => [['type' => 'text', 'text' => 'Našiel som: ' . $weby]]]);
     }
     $casti = is_array($telo['messages'][0]['content'] ?? null) ? $telo['messages'][0]['content'] : [];
     $vyziva = vyziva_odpoved(is_string($telo['system'] ?? null) ? $telo['system'] : '',

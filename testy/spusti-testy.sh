@@ -11,6 +11,7 @@
 #      hľadanie so skloňovaním a text upozornenia na nákup (testy/hladanie.php),
 #      výživové hodnoty — prepočet, ukladanie, text pre asistenta (testy/vyziva.php),
 #      slovník češtiny a akcie pozerateľa (testy/preklad.php, 3.8),
+#      recepty z kuchárskych webov — robots.txt, údaje receptu, suroviny v akcii (testy/weby.php, 3.9),
 #   5. databázu z predchádzajúcej verzie BEZ migrácie — appka na nej musí bežať,
 #   6. migrácie na tej istej databáze (aj dvakrát po sebe), znova priechod appkou
 #      a či sa štruktúra po migrácii zhoduje s novou inštaláciou.
@@ -102,6 +103,12 @@ bash testy/kontrola-pravidiel.sh || ZLYHANIA=$((ZLYHANIA + 1))
 nadpis "Čeština a pozerateľ (testy/preklad.php)"
 if ! "$PHP" testy/preklad.php; then
     zlyhanie "Slovník češtiny alebo rola pozerateľa majú zlyhané kontroly (výpis vyššie)."
+fi
+
+# ---------------------------------------------------------------------------------------
+nadpis "Recepty z kuchárskych webov (testy/weby.php)"
+if ! "$PHP" testy/weby.php; then
+    zlyhanie "Recepty z webov majú zlyhané kontroly (výpis vyššie)."
 fi
 
 # ---------------------------------------------------------------------------------------

@@ -3538,8 +3538,52 @@ window.aiRecept = (function initAiRecept() {
         },
         /** Fotka, ktorá sa má pri uložení pridať do galérie receptu (alebo null). */
         fotkaNaUlozenie: () => (fotkaFormulara && $('aiBannerUlozitFotku').checked ? fotkaFormulara : null),
+        /** 3.9: Uložiť do appky — recept z kuchárskeho webu do formulára (odkaz na pôvodný recept do poľa Odkaz). */
+        vyplnZWebu(navrh, adresa) {
+            openRecipeModal();
+            vyplnFormular(navrh, null);
+            const odkaz = $('recipeForm').querySelector('[name="url"]');
+            if (odkaz && adresa) odkaz.value = adresa;
+        },
     };
 })();
+
+/* ========================================================================
+   Recepty z kuchárskych webov (3.9): tlačidlo Uložiť do appky pri tipe z Varecha.sk,
+   Recepty.sk alebo Dobrú chuť. Server recept otvorí a AI ho prepíše do formulára receptu
+   (suroviny zo zoznamu appky, postup so zdrojom). Uloží sa až tlačidlom Uložiť recept.
+   ======================================================================== */
+window.webRecept = {
+    async uloz(adresa, btn) {
+        if (!window.aiRecept || !adresa) return;
+        const povodne = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Prepisujem recept…';
+        }
+        try {
+            const formData = new FormData();
+            formData.append('action', 'web_recept');
+            formData.append('csrf_token', csrfToken());
+            formData.append('url', adresa);
+            const res = await fetch('index.php', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!data.success) {
+                showToast(data.error || 'Recept sa nepodarilo prepísať.', true);
+                return;
+            }
+            window.aiRecept.vyplnZWebu(data.vysledok, data.url);
+            showToast('Recept z ' + (data.zdroj || 'webu') + ' je vo formulári. Skontroluj ho a ťukni na Uložiť recept.');
+        } catch (err) {
+            showToast('Recept sa teraz nepodarilo načítať. Skús to znova.', true);
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = povodne;
+            }
+        }
+    },
+};
 
 /* ========================================================================
    Rozloženie pre telefón (verzia 1.7): spodná lišta, okno Viac a zoradenie
@@ -4066,6 +4110,31 @@ const asistent = (function initAsistent() {
         await spytajSa(formData, 'Pridaj do nákupu suroviny z fotky.', null);
     }
 
+    /**
+     * 3.9: odkazy na recepty z kuchárskych webov (Varecha.sk, Recepty.sk, Dobrú chuť) v podrobnostiach sa dajú ťuknúť.
+     * Iné adresy ostanú obyčajný text.
+     */
+    function textSOdkazmiNaWeby(text) {
+        const weby = ['varecha.pravda.sk', 'varecha.sk', 'recepty.sk', 'dobruchut.aktuality.sk'];
+        const casti = [];
+        let posledny = 0;
+        for (const m of text.matchAll(/https:\/\/[^\s<>"')\]]+/g)) {
+            let host = '';
+            try { host = new URL(m[0]).hostname; } catch (e) { continue; }
+            if (!weby.some((w) => host === w || host.endsWith('.' + w))) continue;
+            casti.push(document.createTextNode(text.slice(posledny, m.index)));
+            const a = document.createElement('a');
+            a.href = m[0];
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = m[0];
+            casti.push(a);
+            posledny = m.index + m[0].length;
+        }
+        casti.push(document.createTextNode(text.slice(posledny)));
+        return casti;
+    }
+
     /** $podrobnosti (3.3): celý recept, postup, zoznam — len na obrazovke, nahlas sa číta krátka časť. */
     function bublina(rola, text, chyba = false, podrobnosti = null) {
         $('asistentUvod')?.querySelector('.asistent-navrhy')?.classList.add('d-none'); // pozdrav ostane, návrhy zmiznú
@@ -4081,7 +4150,7 @@ const asistent = (function initAsistent() {
             const detail = document.createElement('div');
             detail.setAttribute('translate', 'no');
             detail.className = 'asistent-podrobnosti';
-            detail.textContent = podrobnosti;
+            detail.append(...textSOdkazmiNaWeby(podrobnosti));
             el.append(detail);
             el.classList.add('ma-podrobnosti');
         }
@@ -5033,18 +5102,24 @@ const letaky = (function initLetaky() {
         const karta = document.createElement('div');
         karta.className = 'letaky-tip';
         karta.style.setProperty('--obchod-farba', obchod(t.obchod).farba || '#6c757d');
-        const hlava = document.createElement(t.recept_id ? 'button' : 'div');
+        // 3.9: tip z kuchárskeho webu — hlavička je odkaz na pôvodný recept (zdroj je vždy vidno)
+        const hlava = document.createElement(t.recept_id ? 'button' : (t.web_url ? 'a' : 'div'));
         hlava.className = 'letaky-tip-hlava';
         if (t.recept_id) {
             hlava.type = 'button';
             hlava.addEventListener('click', () => otvorRecept(t.recept_id));
+        } else if (t.web_url) {
+            hlava.href = t.web_url;
+            hlava.target = '_blank';
+            hlava.rel = 'noopener';
         }
         const nazov = document.createElement('span');
         nazov.className = 'letaky-tip-nazov';
         nazov.textContent = t.nazov;
         const odkial = document.createElement('span');
         odkial.className = 'letaky-tip-odkial';
-        odkial.textContent = (t.kucharka ? '📖 ' + t.kucharka + (t.strana ? ', strana ' + t.strana : '') : 'Recept z appky ›')
+        odkial.textContent = (t.kucharka ? '📖 ' + t.kucharka + (t.strana ? ', strana ' + t.strana : '')
+            : (t.web_url ? '🌐 Zdroj: ' + (t.web || 'web') + ' ›' : 'Recept z appky ›'))
             + ' · ' + obchod(t.obchod).nazov;
         hlava.append(nazov, odkial);
         const zoznam = document.createElement('ul');
@@ -5075,6 +5150,20 @@ const letaky = (function initLetaky() {
                 vNakupe();
             }
         });
+        if (t.web_url && window.APP_AI && !window.APP_POZERATEL) {
+            // 3.9: recept z webu sa dá uložiť do appky (prepíše sa do formulára receptu)
+            const tlacidla = document.createElement('div');
+            tlacidla.className = 'letaky-tip-tlacidla';
+            const ulozit = document.createElement('button');
+            ulozit.type = 'button';
+            ulozit.className = 'btn btn-outline-primary btn-lg w-100 fw-semibold';
+            ulozit.dataset.webUlozit = '1';
+            ulozit.innerHTML = '<i class="bi bi-download me-1" aria-hidden="true"></i>Uložiť do appky';
+            ulozit.addEventListener('click', () => window.webRecept.uloz(t.web_url, ulozit));
+            tlacidla.append(pridat, ulozit);
+            karta.append(hlava, zoznam, tlacidla);
+            return karta;
+        }
         karta.append(hlava, zoznam, pridat);
         return karta;
     }
@@ -5377,6 +5466,13 @@ function openObjednane() {
                 break;
             case 'kucharka-nakup':
                 if (letaky?.doNakupu) letaky.doNakupu('letak_kucharka_do_nakupu', { obchod: btn.dataset.obchod, nazov: btn.dataset.nazov || '' }, btn);
+                break;
+            case 'web-nakup':
+                // 3.9: tip z kuchárskeho webu — suroviny v akcii do nákupu
+                if (letaky?.doNakupu) letaky.doNakupu('letak_web_do_nakupu', { obchod: btn.dataset.obchod, url: btn.dataset.url }, btn);
+                break;
+            case 'web-ulozit':
+                window.webRecept.uloz(btn.dataset.url, btn);
                 break;
             case 'kategoria':
                 document.querySelector('.kategoria-cip[data-kategoria="' + CSS.escape(btn.dataset.kategoria) + '"]')?.click();

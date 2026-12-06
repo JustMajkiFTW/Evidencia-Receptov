@@ -3743,6 +3743,8 @@ body.je-pozeratel #viewMobilZmazat,
 body.je-pozeratel #recipeViewModal .view-paticka,
 body.je-pozeratel [data-uvod="kucharka-nakup"],
 body.je-pozeratel [data-uvod="tip-nakup"],
+body.je-pozeratel [data-uvod="web-nakup"],
+body.je-pozeratel [data-web-ulozit],
 body.je-pozeratel [data-objednavka-pridat],
 body.je-pozeratel #nahladUpravit,
 body.je-pozeratel #nahladZmazat,
@@ -3817,3 +3819,15 @@ html.ukaz-instalaciu .theme-toggle-floating { display: none; }
 .instalacia-preskocit { min-height: 48px; margin-top: .75rem; font-size: 1rem; }
 .instalacia-hotovo { text-align: center; padding: 1rem 0 .25rem; font-size: 1.05rem; }
 .instalacia-hotovo > i { font-size: 3rem; color: var(--app-akcia); }
+
+/* ==========================================================================
+   Recepty z kuchárskych webov (3.9): tip na obed a tip týždňa z Varecha.sk, Recepty.sk
+   a Dobrú chuť — zdroj s odkazom, tlačidlá Otvoriť recept, Do nákupu a Uložiť do appky.
+   ========================================================================== */
+.uvod-tip-tlacidla .uvod-tlacidlo-cele { grid-column: 1 / -1; }
+.uvod-tip-zdroj a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.letaky-tip-tlacidla { display: grid; gap: .5rem; }
+.letaky-tip-tlacidla .btn { min-height: 52px; white-space: nowrap; }
+a.letaky-tip-hlava { color: inherit; text-decoration: none; }
+a.letaky-tip-hlava .letaky-tip-odkial { text-decoration: underline; text-underline-offset: 3px; }
+.asistent-podrobnosti a { color: inherit; font-weight: 700; overflow-wrap: anywhere; text-underline-offset: 3px; }

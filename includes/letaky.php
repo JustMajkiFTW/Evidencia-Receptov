@@ -20,7 +20,11 @@
  * - Kaufland: www.kaufland.sk chce overenie „nie som robot" (neobchádza sa), leták je na stránke predajní
  *   predajne.kaufland.sk (týždenný leták „KDZ" s prehliadačom a PDF, ako Lidl). Záložne vie appka čítať
  *   aj AkčnéLetáky.sk (LETAKY_STRANKA_KAUFLAND=https://kaufland.akcneletaky.sk/, región LETAKY_KAUFLAND_REGION).
+ * - Recepty z kuchárskych webov (3.9, includes/weby.php): tip na obed aj tip týždňa môže byť aj recept
+ *   z Varecha.sk, Recepty.sk alebo Dobrú chuť, na ktorý sú suroviny v akcii.
  */
+
+require_once __DIR__ . '/weby.php'; // recepty z kuchárskych webov (3.9)
 
 const LETAKY_OBCHODY = [
     'kaufland' => ['nazov' => 'Kaufland', 'v' => 'v Kauflande', 'farba' => '#e10915', 'text' => '#ffffff',
@@ -1053,7 +1057,8 @@ function letaky_upozornenie_text(array $tip): array
 {
     $nazvy = array_map(static fn($s) => $s['nazov'] ?? $s['surovina'], array_slice($tip['suroviny'], 0, 4));
     $zoznam = count($tip['suroviny']) > 4 ? mb_strtolower(implode(', ', $nazvy), 'UTF-8') . ' a ďalšie' : letaky_vymenuj($nazvy);
-    $odkial = !empty($tip['kucharka']) ? ' (' . $tip['kucharka'] . (!empty($tip['strana']) ? ', str. ' . $tip['strana'] : '') . ')' : '';
+    $odkial = !empty($tip['kucharka']) ? ' (' . $tip['kucharka'] . (!empty($tip['strana']) ? ', str. ' . $tip['strana'] : '') . ')'
+        : (!empty($tip['web']) && weby_nazov($tip['web']) ? ' (recept z ' . weby_nazov($tip['web']) . ')' : '');
     return [
         'nadpis' => 'Skús „' . $tip['nazov'] . '" 🛒',
         'text' => mb_strtoupper(mb_substr($zoznam, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($zoznam, 1, null, 'UTF-8')
@@ -1107,6 +1112,22 @@ function letaky_suroviny_na_strane(string $klucStrany, array $kmene): array
     return $najdene;
 }
 
+/** Suroviny v akcii v obchode: názov suroviny → najlacnejšia akcia (soľ, voda, korenie sa nerátajú). */
+function letaky_v_akcii_v_obchode(array $akcie, string $obchod): array
+{
+    $vAkcii = [];
+    foreach ($akcie as $a) {
+        if ($a['obchod'] !== $obchod || $a['surovina'] === null || in_array(surovina_key($a['surovina']), LETAKY_NERATAT, true)) {
+            continue;
+        }
+        $stara = $vAkcii[$a['surovina']] ?? null;
+        if ($stara === null || ($a['cena'] !== null && ($stara['cena'] === null || $a['cena'] < $stara['cena']))) {
+            $vAkcii[$a['surovina']] = $a;
+        }
+    }
+    return $vAkcii;
+}
+
 /**
  * Strany rodinných kuchárok, kde sa spomínajú aspoň LETAKY_MIN_SUROVIN suroviny v akcii v obchode (bez AI):
  * [['kucharka_id', 'strana', 'nazov' (kniha), 'text', 'najdene' => [suroviny]]], najviac surovín prvé.
@@ -1118,15 +1139,7 @@ function letaky_kucharky_v_akcii(PDO $pdo, string $obchod, array $akcie, ?array 
     if (!function_exists('kucharky_available') || !kucharky_available($pdo) || kucharky_pocet_stran($pdo) === 0) {
         return [];
     }
-    foreach ($akcie as $a) {
-        if ($a['obchod'] !== $obchod || $a['surovina'] === null || in_array(surovina_key($a['surovina']), LETAKY_NERATAT, true)) {
-            continue;
-        }
-        $stara = $vAkcii[$a['surovina']] ?? null;
-        if ($stara === null || ($a['cena'] !== null && ($stara['cena'] === null || $a['cena'] < $stara['cena']))) {
-            $vAkcii[$a['surovina']] = $a;
-        }
-    }
+    $vAkcii = letaky_v_akcii_v_obchode($akcie, $obchod);
     $kmene = [];
     foreach (array_keys($vAkcii) as $nazov) {
         $slova = array_values(array_filter(array_map('letaky_kmen', preg_split('/[^a-z0-9]+/', surovina_key($nazov), -1, PREG_SPLIT_NO_EMPTY) ?: []),
@@ -1309,28 +1322,41 @@ function letaky_upozorni(PDO $pdo, ?string $lenObchod = null, bool $lenCezDen = 
         if ((int) $bolo->fetchColumn() > 0) {
             continue;
         }
-        $tip = null;
+        // Kandidáti: recept z appky, z rodinnej kuchárky a (3.9) z kuchárskeho webu
+        $kandidati = [];
         if (isset($receptyApp[$obchod])) {
             $k = $receptyApp[$obchod];
-            $tip = ['obchod' => $obchod, 'recept_id' => $k['recept_id'], 'kucharka_id' => null, 'kucharka' => null, 'strana' => null,
+            $kandidati[] = ['obchod' => $obchod, 'recept_id' => $k['recept_id'], 'kucharka_id' => null, 'kucharka' => null, 'strana' => null,
                 'nazov' => $k['nazov'], 'suroviny' => letaky_recept_suroviny_v_akcii($pdo, $k['recept_id'], $obchod, $akcie)];
         }
         $tipyKucharky = letaky_kucharka_tipy($pdo, $obchod, $akcie);
         if ($tipyKucharky) {
             letaky_uvod_uloz($akcie, $obchod, $tipyKucharky); // zásoba aj pre tip na recept na úvode
+            $kandidati[] = $tipyKucharky[0];
         }
-        $zKucharky = $tipyKucharky[0] ?? null;
-        if ($zKucharky !== null && ($tip === null || count($zKucharky['suroviny']) > count($tip['suroviny'])
-                || (count($zKucharky['suroviny']) === count($tip['suroviny']) && (int) date('W') % 2 === 1))) {
-            $tip = $zKucharky;
+        $zWebu = weby_tipy_v_db($pdo) ? weby_tip_tyzdna($akcie, $obchod) : null;
+        if ($zWebu !== null) {
+            $kandidati[] = ['obchod' => $obchod, 'recept_id' => null, 'kucharka_id' => null, 'kucharka' => null, 'strana' => null,
+                'web' => $zWebu['web'], 'web_url' => $zWebu['url'], 'nazov' => $zWebu['nazov'], 'suroviny' => $zWebu['suroviny']];
         }
-        if ($tip === null || count($tip['suroviny']) < LETAKY_MIN_SUROVIN) {
+        $kandidati = array_values(array_filter($kandidati, static fn($t) => count($t['suroviny']) >= LETAKY_MIN_SUROVIN));
+        if (!$kandidati) {
             continue;
         }
+        // vyhrá ten s viac surovinami v akcii, pri zhode sa zdroje striedajú po týždňoch
+        $najviac = max(array_map(static fn($t) => count($t['suroviny']), $kandidati));
+        $najlepsie = array_values(array_filter($kandidati, static fn($t) => count($t['suroviny']) === $najviac));
+        $tip = $najlepsie[(int) date('W') % count($najlepsie)];
         $platneDo = max(array_map(static fn($a) => (string) $a['platne_do'], array_filter($akcie, static fn($a) => $a['obchod'] === $obchod))) ?: null;
-        $pdo->prepare('INSERT INTO letaky_tipy (obchod, recept_id, kucharka_id, strana, nazov, suroviny, platne_do) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$obchod, $tip['recept_id'], $tip['kucharka_id'], $tip['strana'], $tip['nazov'],
-                json_encode($tip['suroviny'], JSON_UNESCAPED_UNICODE), $platneDo]);
+        if (weby_tipy_v_db($pdo)) {
+            $pdo->prepare('INSERT INTO letaky_tipy (obchod, recept_id, kucharka_id, strana, web_zdroj, web_url, nazov, suroviny, platne_do) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$obchod, $tip['recept_id'], $tip['kucharka_id'], $tip['strana'], $tip['web'] ?? null, $tip['web_url'] ?? null, $tip['nazov'],
+                    json_encode($tip['suroviny'], JSON_UNESCAPED_UNICODE), $platneDo]);
+        } else {
+            $pdo->prepare('INSERT INTO letaky_tipy (obchod, recept_id, kucharka_id, strana, nazov, suroviny, platne_do) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$obchod, $tip['recept_id'], $tip['kucharka_id'], $tip['strana'], $tip['nazov'],
+                    json_encode($tip['suroviny'], JSON_UNESCAPED_UNICODE), $platneDo]);
+        }
         $tipId = (int) $pdo->lastInsertId();
         $u = letaky_upozornenie_text($tip);
         send_push_notification($pdo, null, $u['nadpis'], $u['text'], './?tip=' . $tipId, null, 'akcia-' . $obchod, 'normal');
@@ -1358,6 +1384,7 @@ function letaky_tipy_aktualne(PDO $pdo, ?int $userId = null): array
         'id' => (int) $t['id'], 'obchod' => $t['obchod'], 'nazov' => $t['nazov'],
         'recept_id' => $t['recept_id'] !== null ? (int) $t['recept_id'] : null,
         'kucharka' => $t['kucharka'], 'strana' => $t['strana'] !== null ? (int) $t['strana'] : null,
+        'web' => weby_nazov($t['web_zdroj'] ?? null), 'web_url' => $t['web_url'] ?? null, // 3.9: recept z kuchárskeho webu
         'suroviny' => json_decode((string) $t['suroviny'], true) ?: [], 'pridane' => (int) $t['pridane'] > 0,
     ], $stmt->fetchAll(PDO::FETCH_ASSOC));
 }
@@ -1537,6 +1564,9 @@ function letaky_uvod_priprav(PDO $pdo, ?array $akcie = null): int
                 debug_log('LETÁKY: tipy na úvod z kuchárok (' . $obchod . '): ' . implode(', ', array_column($tipy, 'nazov')));
             }
         }
+        foreach (weby_uvod_chybaju($akcie) as $obchod) { // 3.9: recepty z kuchárskych webov
+            $pocet += count(weby_uvod_priprav_obchod($akcie, $obchod));
+        }
     } finally {
         flock($zamok, LOCK_UN);
         fclose($zamok);
@@ -1547,8 +1577,8 @@ function letaky_uvod_priprav(PDO $pdo, ?array $akcie = null): int
 /**
  * Zásoba tipov na recept: recepty z appky (najviac LETAKY_UVOD_APPKA_MAX, aspoň 3 suroviny v akcii v jednom obchode)
  * a z kuchárok (zásoba každého obchodu). Recept z appky je v zásobe len raz (obchod s najviac surovinami v akcii).
- * Prvok: ['druh' => 'recept'|'kucharka', 'kluc', 'recept_id', 'nazov', 'obchod', 'kucharka', 'strana',
- * 'suroviny' => [['nazov', 'cena', 'povodna_cena']]].
+ * a (3.9) z kuchárskych webov. Prvok: ['druh' => 'recept'|'kucharka'|'web', 'kluc', 'recept_id', 'nazov', 'obchod',
+ * 'kucharka', 'strana', (web: 'web', 'url', 'autor', 'cas'), 'suroviny' => [['nazov', 'cena', 'povodna_cena']]].
  */
 function letaky_uvod_zasoba(PDO $pdo, ?array $akcie = null): array
 {
@@ -1583,6 +1613,15 @@ function letaky_uvod_zasoba(PDO $pdo, ?array $akcie = null): array
             $zasoba[$kluc] ??= ['druh' => 'kucharka', 'kluc' => $kluc, 'recept_id' => null, 'nazov' => (string) $t['nazov'], 'obchod' => $obchod,
                 'kucharka' => (string) ($t['kucharka'] ?? ''), 'strana' => isset($t['strana']) ? (int) $t['strana'] : null,
                 'suroviny' => $suroviny($t['suroviny'])];
+        }
+        foreach (weby_uvod_tipy($akcie, $obchod) as $t) { // 3.9: recepty z kuchárskych webov
+            if (count($t['suroviny'] ?? []) < LETAKY_MIN_SUROVIN || weby_nazov($t['web'] ?? null) === null) {
+                continue;
+            }
+            $kluc = 'w' . $obchod . ':' . substr(md5((string) $t['url']), 0, 10);
+            $zasoba[$kluc] ??= ['druh' => 'web', 'kluc' => $kluc, 'recept_id' => null, 'nazov' => (string) $t['nazov'], 'obchod' => $obchod,
+                'kucharka' => null, 'strana' => null, 'web' => weby_nazov($t['web']), 'url' => (string) $t['url'], 'autor' => $t['autor'] ?? null,
+                'cas' => $t['cas'] ?? null, 'suroviny' => $suroviny($t['suroviny'])];
         }
     }
     return array_values($zasoba);

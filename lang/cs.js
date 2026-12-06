@@ -943,9 +943,19 @@ window.APP_PREKLAD = {
   "„Čo sme dlho nevarili?“": "„Co jsme dlouho nevařili?“",
   "„Čo treba kúpiť?“": "„Co je potřeba koupit?“",
   "„Čo uvariť na obed?“": "„Co uvařit k obědu?“",
+  "Tip na dnešný obed z webu": "Tip na dnešní oběd z webu",
+  "Uložiť do appky": "Uložit do appky",
+  "Prepisujem recept…": "Přepisuji recept…",
+  "Recept sa teraz nepodarilo načítať. Skús to znova.": "Recept se teď nepodařilo načíst. Zkus to znovu.",
+  "Recept sa nepodarilo prepísať.": "Recept se nepodařilo přepsat.",
+  "Recept sa teraz nepodarilo prepísať. Skús to o chvíľu znova.": "Recept se teď nepodařilo přepsat. Zkus to za chvíli znovu.",
   "…alebo napíš otázku": "…nebo napiš otázku"
  },
  "vzory": [
+  [
+   "Recept z {x} je vo formulári. Skontroluj ho a ťukni na Uložiť recept.",
+   "Recept z {x} je ve formuláři. Zkontroluj ho a ťukni na Uložit recept."
+  ],
   [
    "Nájdené: {n} z {n} receptov — skús iné slovo alebo kategóriu Všetko",
    "Nalezeno: {n} z {n} receptů — zkus jiné slovo nebo kategorii Vše"

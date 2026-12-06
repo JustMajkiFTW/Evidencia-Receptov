@@ -847,6 +847,10 @@ if ($letakyVDb) {
     over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Neexistujúci tip sa do nákupu nepridá', $o->popis());
     $o = akcia($p, $csrf, 'letak_recept_do_nakupu', ['recipe_id' => 999999, 'obchod' => 'lidl']);
     over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Neexistujúci recept sa do nákupu z akcie nepridá', $o->popis());
+    $o = akcia($p, $csrf, 'letak_web_do_nakupu', ['obchod' => 'lidl', 'url' => 'https://varecha.pravda.sk/recepty/neexistuje/1-recept.html']);
+    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Neplatný tip z webu sa do nákupu nepridá (3.9)', $o->popis());
+    $o = akcia($p, $csrf, 'web_recept', ['url' => 'https://zly-web.sk/recept']);
+    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Uložiť do appky: recept z iného webu sa neotvorí (3.9)', $o->popis());
     over($p->get('index.php?tip=5')->kod === 200 && str_contains($p->get('index.php?tip=5')->telo, 'window.APP_OPEN_TIP = 5;'),
         'Odkaz z upozornenia na tip (index.php?tip=ID) appka pozná');
 } else {
@@ -978,6 +982,12 @@ if ($mcpVDatabaze) {
         $o = $volaj('akcie_v_letakoch', []);
         over(($o->json()['result']['isError'] ?? true) === false && is_array($o->json()['result']['structuredContent']['kucharky'] ?? null),
             'Asistent pri akciách vidí aj strany kuchárok so surovinami v akcii', $o->popis());
+    }
+    if (in_array('recept_z_webu', $nastroje, true)) { // 3.9: recepty z kuchárskych webov
+        over(in_array('hladaj_na_webe', $nastroje, true), 'Asistent má nástroje na recepty z kuchárskych webov');
+        $o = $volaj('recept_z_webu', ['url' => 'https://zly-web.sk/recept/gulas']);
+        over(($o->json()['result']['isError'] ?? false) === true && str_contains((string) ($o->json()['result']['content'][0]['text'] ?? ''), 'Varecha.sk'),
+            'Recept z iného webu asistent neotvorí', $o->popis());
     }
     $vysledok = static fn(Odpoved $o): array => $o->json()['result'] ?? [];
 

@@ -412,6 +412,8 @@ CREATE TABLE IF NOT EXISTS `letaky_tipy` (
   `recept_id` int(11) DEFAULT NULL,             -- recept z appky…
   `kucharka_id` int(10) UNSIGNED DEFAULT NULL,  -- …alebo z kuchárky v PDF (s číslom strany)
   `strana` int(10) UNSIGNED DEFAULT NULL,
+  `web_zdroj` varchar(20) DEFAULT NULL,          -- …alebo z kuchárskeho webu (3.9): varecha, receptysk, dobruchut
+  `web_url` varchar(500) DEFAULT NULL,           --    a odkaz na pôvodný recept
   `nazov` varchar(200) NOT NULL,
   `suroviny` text NOT NULL,                     -- JSON: suroviny v akcii [{nazov, surovina_id, mnozstvo, jednotka, produkt, cena, podmienka}]
   `platne_do` date DEFAULT NULL,

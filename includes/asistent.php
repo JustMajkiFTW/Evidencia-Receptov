@@ -148,6 +148,10 @@ function asistent_pokyny_sk(PDO $pdo, array $pripojenie): string
         . (kucharky_pocet_stran($pdo) > 0
             ? 'Keď sa pýta, čo uvariť, alebo chce recept, ktorý v appke nie je, najprv pozri do rodinných kuchárok (hladaj_v_kucharkach) a odporuč recept odtiaľ aj s knihou a stranou; '
             : '')
+        // 3.9: recepty z kuchárskych webov
+        . (weby_zapnute() ? 'Keď chce recept z internetu, alebo recept nie je v appke ani v kuchárkach, hľadaj na kuchárskych weboch (hladaj_na_webe) '
+            . 'a celý recept prečítaj cez recept_z_webu. Vždy povedz, z ktorého webu je („podľa Varecha.sk"), a odkaz napíš pod ' . $o . '. '
+            . 'Pri uložení receptu z webu daj do pridaj_recept odkaz a na koniec postupu riadok Zdroj. ' : '')
         . 'Ak chce nový recept a v appke ani v kuchárkach nie je, navrhni bežný overený recept z vlastných vedomostí. Keď ho chce uložiť, ulož ho celý (všetky suroviny s množstvami aj postup), '
         . 'aj keď nahlas povieš len krátke zhrnutie. Ak nie je jasné, čo chce, krátko sa opýtaj. '
         // 2.9.2: otázka je prepis reči — misheard „robili kuraciu…" zapísal varenie

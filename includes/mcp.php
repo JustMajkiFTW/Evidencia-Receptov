@@ -445,6 +445,44 @@ function mcp_nastroje(PDO $pdo): array
         ];
     }
 
+    if (weby_zapnute()) { // 3.9: recepty z kuchárskych webov
+        $weby = implode(', ', array_column(WEBY, 'nazov'));
+        $nastroje[] = [
+            'name'        => 'hladaj_na_webe',
+            'title'       => 'Hľadaj recepty na webe',
+            'description' => 'Hľadá recepty na kuchárskych weboch ' . $weby . ' a vráti nájdené recepty (názov, web, odkaz). '
+                . 'Použi, keď chce recept z internetu („nájdi na internete recept na…", „čo je na Varechu na…"), alebo keď recept nie je v appke '
+                . 'ani v rodinných kuchárkach. Celý recept (suroviny a postup) potom prečítaj cez recept_z_webu. Pri recepte z webu vždy povedz, z ktorého webu je.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'dotaz' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 200, 'description' => 'Čo hľadať, napr. „kurací perkelt", „rýchla večera s cuketou".'],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 5, 'description' => 'Koľko receptov vrátiť (predvolene 3).'],
+                ],
+                'required'   => ['dotaz'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['title' => 'Hľadaj recepty na webe', 'readOnlyHint' => true, 'openWorldHint' => true],
+        ];
+        $nastroje[] = [
+            'name'        => 'recept_z_webu',
+            'title'       => 'Recept z webu',
+            'description' => 'Prečíta recept z kuchárskeho webu (' . $weby . ') podľa odkazu z hladaj_na_webe, akcie_v_letakoch alebo tipu: '
+                . 'názov, autor, suroviny, postup, porcie a čas. Odpovedz po slovensky a vždy povedz zdroj (web, prípadne autora). '
+                . 'Keď ho chce uložiť do appky, použi pridaj_recept: suroviny prepíš na názvy v 1. páde ako v zozname appky („500 g kuracích pŕs" → Kuracie prsia 500 g), '
+                . 'do odkaz daj adresu receptu a na koniec postupu riadok „Zdroj: web, autor: …". Keď chce len nakúpiť, použi pridaj_do_nakupu (recept neukladaj).',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'url' => ['type' => 'string', 'minLength' => 10, 'maxLength' => 500, 'description' => 'Adresa receptu (https://…) na jednom z webov.'],
+                ],
+                'required'   => ['url'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['title' => 'Recept z webu', 'readOnlyHint' => true, 'openWorldHint' => true],
+        ];
+    }
+
     if (letaky_available($pdo) && letaky_akcie_zapnute()) { // 3.6: len so zapnutým čítaním akcií (LETAKY_AKCIE=1)
         $nastroje[] = [
             'name'        => 'akcie_v_letakoch',
@@ -537,6 +575,8 @@ function mcp_vykonaj(PDO $pdo, array $pripojenie, string $nazov, array $argument
             'zobraz_nakup'     => mcp_zobraz_nakup($pdo),
             'hladaj_v_kucharkach' => mcp_hladaj_v_kucharkach($pdo, $argumenty),
             'akcie_v_letakoch' => mcp_akcie_v_letakoch($pdo, $argumenty),
+            'hladaj_na_webe'   => mcp_hladaj_na_webe($argumenty),
+            'recept_z_webu'    => mcp_recept_z_webu($argumenty),
         };
     } catch (Throwable $e) {
         debug_log('AI ASISTENT: nástroj ' . $nazov . ' zlyhal: ' . $e->getMessage() . ' (' . $e->getFile() . ':' . $e->getLine() . ')');
@@ -1274,16 +1314,32 @@ function mcp_akcie_v_letakoch(PDO $pdo, array $a): array
             . implode("\n", array_map(static fn($k) => '- ' . $k['kucharka'] . ', strana ' . $k['strana'] . ' ' . LETAKY_OBCHODY[$k['obchod']]['v'] . ': '
                 . implode(', ', $k['suroviny']) . ' | začiatok strany: ' . $k['zaciatok'], $kucharky));
     }
+    // 3.9: recepty z kuchárskych webov, ktoré appka už našla pre aktuálne akcie (nové hľadanie sa tu nespúšťa)
+    $weby = [];
+    foreach ($obchod !== null ? [$obchod] : array_unique(array_column($akcie, 'obchod')) as $o) {
+        foreach (weby_uvod_tipy($akcie, $o) as $t) {
+            if (weby_nazov($t['web'] ?? null) !== null) {
+                $weby[] = ['obchod' => $o, 'nazov' => (string) $t['nazov'], 'web' => weby_nazov($t['web']), 'url' => (string) $t['url'],
+                    'suroviny' => array_column($t['suroviny'] ?? [], 'nazov')];
+            }
+        }
+    }
+    if ($weby) {
+        $text .= "\n\nRecepty z kuchárskych webov (celý recept cez recept_z_webu, vždy povedz zdroj):\n"
+            . implode("\n", array_map(static fn($w) => '- ' . $w['nazov'] . ' (' . $w['web'] . ', ' . $w['url'] . ') ' . LETAKY_OBCHODY[$w['obchod']]['v'] . ': '
+                . implode(', ', $w['suroviny']), $weby));
+    }
     $tipy = letaky_tipy_aktualne($pdo);
     if ($tipy) {
         // 3.6.1: tip po riadkoch aj so surovinami a cenou (asistent ho vypíše na obrazovku)
         $text .= "\n\nTip týždňa (poslané upozornenie):\n" . implode("\n", array_map(static fn($t) => '- ' . $t['nazov']
-            . ($t['kucharka'] ? ' (' . $t['kucharka'] . ', strana ' . $t['strana'] . ')' : '') . ' ' . LETAKY_OBCHODY[$t['obchod']]['v']
+            . ($t['kucharka'] ? ' (' . $t['kucharka'] . ', strana ' . $t['strana'] . ')' : '')
+            . (!empty($t['web_url']) ? ' (recept z ' . ($t['web'] ?? 'webu') . ', ' . $t['web_url'] . ')' : '') . ' ' . LETAKY_OBCHODY[$t['obchod']]['v']
             . (!empty($t['suroviny']) ? ': ' . implode(', ', array_map(static fn($s) => ($s['nazov'] ?? '')
                 . (isset($s['cena']) && $s['cena'] !== null ? ' ' . mcp_cislo((float) $s['cena']) . ' €' : ''), $t['suroviny'])) : ''), $tipy));
     }
     return ['text' => $text . "\nSpolu potravín v akcii: " . count($akcie) . '.',
-        'data' => ['recepty' => $recepty, 'kucharky' => $kucharky, 'tipy' => $tipy, 'pocet_akcii' => count($akcie)]];
+        'data' => ['recepty' => $recepty, 'kucharky' => $kucharky, 'weby' => $weby, 'tipy' => $tipy, 'pocet_akcii' => count($akcie)]];
 }
 
 function mcp_zapis_varenie(PDO $pdo, array $pripojenie, array $a): array
@@ -1485,6 +1541,47 @@ function mcp_hladaj_v_kucharkach(PDO $pdo, array $a): array
     return ['text' => 'Našiel som ' . mcp_sklonuj(count($vysledky), 'stranu', 'strany', 'strán') . " v kuchárkach:\n\n" . implode("\n\n", $casti)
         . "\n\n(Ak je text po česky, používateľovi odpovedaj a všetko zapisuj po slovensky.)",
         'data' => ['pocet' => count($vysledky), 'strany' => $vysledky]];
+}
+
+/** 3.9: recepty na kuchárskych weboch (Varecha.sk, Recepty.sk, Dobrú chuť) — názov, web, odkaz. */
+function mcp_hladaj_na_webe(array $a): array
+{
+    $dotaz = is_string($a['dotaz'] ?? null) ? mb_substr(trim($a['dotaz']), 0, 200, 'UTF-8') : '';
+    if (mb_strlen($dotaz, 'UTF-8') < 2) {
+        return ['chyba' => 'Napíš, aký recept hľadať.'];
+    }
+    $limit = mcp_cele_cislo($a['limit'] ?? null);
+    $limit = $limit !== null && $limit >= 1 ? min($limit, 5) : 3;
+    $najdene = weby_hladaj('Nájdi recepty: ' . $dotaz . '. Bežné domáce recepty, rôzne varianty.', $limit);
+    if (!$najdene) {
+        return ['text' => 'Na weboch ' . implode(', ', array_column(WEBY, 'nazov')) . ' som na „' . $dotaz . '" teraz nič nenašiel. '
+            . 'Skús iné slová alebo navrhni recept z vlastných vedomostí.', 'data' => ['recepty' => []]];
+    }
+    $recepty = array_map(static fn($n) => ['nazov' => $n['nazov'], 'web' => WEBY[$n['web']]['nazov'], 'url' => $n['url']], $najdene);
+    return ['text' => "Recepty na weboch:\n" . implode("\n", array_map(static fn($r) => '- ' . ($r['nazov'] ?: 'Recept') . ' (' . $r['web'] . '): ' . $r['url'], $recepty))
+        . "\n(Celý recept prečítaš cez recept_z_webu. Pri recepte vždy povedz, z ktorého webu je.)",
+        'data' => ['recepty' => $recepty]];
+}
+
+/** 3.9: celý recept z kuchárskeho webu (údaje receptu zo stránky, s ohľadom na robots.txt). */
+function mcp_recept_z_webu(array $a): array
+{
+    $url = is_string($a['url'] ?? null) ? trim($a['url']) : '';
+    $r = weby_nacitaj($url);
+    if (isset($r['chyba'])) {
+        return ['chyba' => $r['chyba']];
+    }
+    $text = 'Recept z ' . $r['web_nazov'] . ': ' . ($r['nazov'] ?: 'bez názvu') . ($r['autor'] ? ' (autor: ' . $r['autor'] . ')' : '') . "\nOdkaz: " . $r['url']
+        . ($r['porcie'] ? "\nPorcie: " . $r['porcie'] : '') . ($r['cas'] ? "\nČas: " . $r['cas'] . ' min' : '');
+    if ($r['suroviny']) {
+        $text .= "\n\nSuroviny:\n- " . implode("\n- ", $r['suroviny']);
+        $text .= $r['postup'] ? "\n\nPostup:\n" . implode("\n", array_map(static fn($k, $i) => ($i + 1) . '. ' . $k, $r['postup'], array_keys($r['postup']))) : '';
+    } else {
+        $text .= "\n\nStránka nemá údaje receptu, toto je jej text (recept nájdi v ňom):\n" . mb_substr((string) ($r['text'] ?? ''), 0, 8000, 'UTF-8');
+    }
+    return ['text' => $text . "\n\n(Pri odpovedi aj pri uložení uveď zdroj: " . $r['web_nazov'] . ($r['autor'] ? ', autor ' . $r['autor'] : '') . '.)',
+        'data' => ['url' => $r['url'], 'web' => $r['web_nazov'], 'nazov' => $r['nazov'], 'autor' => $r['autor'], 'suroviny' => $r['suroviny'],
+            'postup' => $r['postup'], 'porcie' => $r['porcie'], 'cas' => $r['cas']]];
 }
 
 function mcp_zobraz_nakup(PDO $pdo): array
