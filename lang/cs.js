@@ -79,6 +79,7 @@ window.APP_PREKLAD = {
   "Biometria bola úspešne pridaná. Nabudúce sa môžeš prihlásiť odtlačkom / Face ID priamo z prihlasovacej stránky.": "Biometrie byla úspěšně přidána. Příště se můžeš přihlásit otiskem / Face ID přímo z přihlašovací stránky.",
   "Boli ste odhlásený po dlhšej nečinnosti.": "Byli jste odhlášeni po delší nečinnosti.",
   "Brave má push notifikácie v predvolenom nastavení vypnuté.": "Brave má push notifikace ve výchozím nastavení vypnuté.",
+  "Bylinky a koreniny": "Bylinky a koření",
   "Celé meno": "Celé jméno",
   "Celý zoznam": "Celý seznam",
   "Cena": "Cena",
@@ -246,6 +247,8 @@ window.APP_PREKLAD = {
   "Máj": "Květen",
   "Mäso": "Maso",
   "Mäso a ryby": "Maso a ryby",
+  "Mäso a údeniny": "Maso a uzeniny",
+  "Múky a obilniny": "Mouky a obiloviny",
   "NOVÝ": "NOVÝ",
   "Na 100 g suroviny": "Na 100 g suroviny",
   "Na fotke som nenašiel jedlo ani recept. Skús inú fotku, alebo vyplň recept ručne.": "Na fotce jsem nenašel jídlo ani recept. Zkus jinou fotku, nebo vyplň recept ručně.",
@@ -351,6 +354,7 @@ window.APP_PREKLAD = {
   "Nákupný zoznam": "Nákupní seznam",
   "Nákupný zoznam ešte nie je v databáze pripravený.": "Nákupní seznam ještě není v databázi připravený.",
   "Nápoje": "Nápoje",
+  "Nápoje a alkohol": "Nápoje a alkohol",
   "Názov kategórie": "Název kategorie",
   "Názov kategórie je povinný.": "Název kategorie je povinný.",
   "Názov receptu *": "Název receptu *",
@@ -391,7 +395,9 @@ window.APP_PREKLAD = {
   "Ohodnotil(a) recept": "Ohodnotil(a) recept",
   "Október": "Říjen",
   "Oleje a tuky": "Oleje a tuky",
+  "Oleje, tuky a octy": "Oleje, tuky a octy",
   "Omáčky a dochucovadlá": "Omáčky a dochucovadla",
+  "Orechy a semená": "Ořechy a semena",
   "Ostatné": "Ostatní",
   "Otvor v prehliadači": "Otevři v prohlížeči",
   "Otvoriť leták": "Otevřít leták",
@@ -520,6 +526,7 @@ window.APP_PREKLAD = {
   "Reštaurácie, z ktorých ste už objednávali": "Restaurace, ze kterých jste už objednávali",
   "Rola": "Role",
   "Rozumiem": "Rozumím",
+  "Ryby a morské plody": "Ryby a mořské plody",
   "Rýchlovky": "Rychlovky",
   "Rýchlovky / Večere": "Rychlovky / Večeře",
   "Rýchly výber dátumu varenia": "Rychlý výběr data vaření",
@@ -1449,76 +1456,76 @@ window.APP_PREKLAD = {
    "Poslechnout hlas {x}"
   ],
   [
-   "{x} pridal(a) recept „{x}\" (cez {x})",
-   "{x} přidal(a) recept „{x}\" (přes {x})"
+   "{x} pridal(a) recept „{t}\" (cez {x})",
+   "{x} přidal(a) recept „{t}\" (přes {x})"
   ],
   [
-   "{x} pridal(a) recept „{x}\"",
-   "{x} přidal(a) recept „{x}\""
+   "{x} pridal(a) recept „{t}\"",
+   "{x} přidal(a) recept „{t}\""
   ],
   [
-   "{x} dal(a) tvojmu receptu „{x}\" {n} ★",
-   "{x} dal(a) tvému receptu „{x}\" {n} ★"
+   "{x} dal(a) tvojmu receptu „{t}\" {n} ★",
+   "{x} dal(a) tvému receptu „{t}\" {n} ★"
   ],
   [
-   "{x} dal(a) objednávke „{x}\" {n} ★",
-   "{x} dal(a) objednávce „{x}\" {n} ★"
+   "{x} dal(a) objednávke „{t}\" {n} ★",
+   "{x} dal(a) objednávce „{t}\" {n} ★"
   ],
   [
-   "{x} zapísal(a) objednávku „{x}\" ({x})",
-   "{x} zapsal(a) objednávku „{x}\" ({x})"
+   "{x} zapísal(a) objednávku „{t}\" ({x})",
+   "{x} zapsal(a) objednávku „{t}\" ({x})"
   ],
   [
-   "{x} zapísal(a) objednávku „{x}\"",
-   "{x} zapsal(a) objednávku „{x}\""
+   "{x} zapísal(a) objednávku „{t}\"",
+   "{x} zapsal(a) objednávku „{t}\""
   ],
   [
-   "{x} včera uvaril(a) „{x}\" — naposledy {t} (cez {x})",
-   "{x} včera uvařil(a) „{x}\" — naposledy {t} (přes {x})"
+   "{x} včera uvaril(a) „{t}\" — naposledy {t} (cez {x})",
+   "{x} včera uvařil(a) „{t}\" — naposledy {t} (přes {x})"
   ],
   [
-   "{x} včera uvaril(a) „{x}\" — naposledy {t}",
-   "{x} včera uvařil(a) „{x}\" — naposledy {t}"
+   "{x} včera uvaril(a) „{t}\" — naposledy {t}",
+   "{x} včera uvařil(a) „{t}\" — naposledy {t}"
   ],
   [
-   "{x} včera uvaril(a) „{x}\" — prvýkrát (cez {x})",
-   "{x} včera uvařil(a) „{x}\" — poprvé (přes {x})"
+   "{x} včera uvaril(a) „{t}\" — prvýkrát (cez {x})",
+   "{x} včera uvařil(a) „{t}\" — poprvé (přes {x})"
   ],
   [
-   "{x} včera uvaril(a) „{x}\" — prvýkrát",
-   "{x} včera uvařil(a) „{x}\" — poprvé"
+   "{x} včera uvaril(a) „{t}\" — prvýkrát",
+   "{x} včera uvařil(a) „{t}\" — poprvé"
   ],
   [
-   "{x} uvaril(a) „{x}\" — naposledy {t} (cez {x})",
-   "{x} uvařil(a) „{x}\" — naposledy {t} (přes {x})"
+   "{x} uvaril(a) „{t}\" — naposledy {t} (cez {x})",
+   "{x} uvařil(a) „{t}\" — naposledy {t} (přes {x})"
   ],
   [
-   "{x} uvaril(a) „{x}\" — naposledy {t}",
-   "{x} uvařil(a) „{x}\" — naposledy {t}"
+   "{x} uvaril(a) „{t}\" — naposledy {t}",
+   "{x} uvařil(a) „{t}\" — naposledy {t}"
   ],
   [
-   "{x} uvaril(a) „{x}\" — prvýkrát (cez {x})",
-   "{x} uvařil(a) „{x}\" — poprvé (přes {x})"
+   "{x} uvaril(a) „{t}\" — prvýkrát (cez {x})",
+   "{x} uvařil(a) „{t}\" — poprvé (přes {x})"
   ],
   [
-   "{x} uvaril(a) „{x}\" — prvýkrát",
-   "{x} uvařil(a) „{x}\" — poprvé"
+   "{x} uvaril(a) „{t}\" — prvýkrát",
+   "{x} uvařil(a) „{t}\" — poprvé"
   ],
   [
-   "{x} pridal(a) do nákupu suroviny na „{x}\" ({n}) (cez {x})",
-   "{x} přidal(a) do nákupu suroviny na „{x}\" ({n}) (přes {x})"
+   "{x} pridal(a) do nákupu suroviny na „{t}\" ({n}) (cez {x})",
+   "{x} přidal(a) do nákupu suroviny na „{t}\" ({n}) (přes {x})"
   ],
   [
-   "{x} pridal(a) do nákupu suroviny na „{x}\" ({n})",
-   "{x} přidal(a) do nákupu suroviny na „{x}\" ({n})"
+   "{x} pridal(a) do nákupu suroviny na „{t}\" ({n})",
+   "{x} přidal(a) do nákupu suroviny na „{t}\" ({n})"
   ],
   [
-   "{x} pridal(a) do nákupu suroviny na „{x}\" (cez {x})",
-   "{x} přidal(a) do nákupu suroviny na „{x}\" (přes {x})"
+   "{x} pridal(a) do nákupu suroviny na „{t}\" (cez {x})",
+   "{x} přidal(a) do nákupu suroviny na „{t}\" (přes {x})"
   ],
   [
-   "{x} pridal(a) do nákupu suroviny na „{x}\"",
-   "{x} přidal(a) do nákupu suroviny na „{x}\""
+   "{x} pridal(a) do nákupu suroviny na „{t}\"",
+   "{x} přidal(a) do nákupu suroviny na „{t}\""
   ],
   [
    "{x} pridal(a) do nákupu: {x} (cez {x})",
@@ -1529,8 +1536,8 @@ window.APP_PREKLAD = {
    "{x} přidal(a) do nákupu: {x}"
   ],
   [
-   "„{x}\" ste naposledy varili pred {n} dňami. Čo tak si ho zopakovať?",
-   "„{x}\" jste naposledy vařili před {n} dny. Co si ho zopakovat?"
+   "„{t}\" ste naposledy varili pred {n} dňami. Čo tak si ho zopakovať?",
+   "„{t}\" jste naposledy vařili před {n} dny. Co si ho zopakovat?"
   ],
   [
    "Nový leták {x} 🗞️",
@@ -1545,8 +1552,8 @@ window.APP_PREKLAD = {
    "Nové letáky: {x} — klepni a podívej se na ně v appce."
   ],
   [
-   "Skús „{x}\" 🛒",
-   "Zkus „{x}\" 🛒"
+   "Skús „{t}\" 🛒",
+   "Zkus „{t}\" 🛒"
   ],
   [
    "{x} sú v akcii {t} ({x}). Ťukni a pridám ich do nákupu.",
@@ -1561,8 +1568,8 @@ window.APP_PREKLAD = {
    "Akce jsou přečtené ({n})."
   ],
   [
-   "Suroviny na „{x}\" už máš v nákupe.",
-   "Suroviny na „{x}\" už máš v nákupu."
+   "Suroviny na „{t}\" už máš v nákupe.",
+   "Suroviny na „{t}\" už máš v nákupu."
   ],
   [
    "Na tento recept teraz v {x} nič v akcii nie je.",

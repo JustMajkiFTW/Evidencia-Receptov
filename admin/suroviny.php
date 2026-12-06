@@ -296,7 +296,7 @@ sprava_zaciatok($pdo, 'suroviny', 'Suroviny');
 <script>
     window.APP_SUROVINY = <?= json_encode($vsetkySuroviny, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 </script>
-<script src="../suroviny.js?v=31"></script>
+<script src="../suroviny.js?v=32"></script>
 <script>
 // Zlúčenie: cieľová surovina sa vyberá rovnakým vyhľadávaním ako v recepte (len existujúce).
 document.querySelectorAll('.surovina-zlucit-form').forEach((form) => {

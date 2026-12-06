@@ -64,6 +64,14 @@ over($text === 'Mama přidal(a) do nákupu: Mlieko, Chlieb', 'Upozornenie na ná
 over(preloz('Nový recept 🍽️', 'cs') === 'Nový recept 🍽️' && preloz('Nové hodnotenie ⭐', 'cs') === 'Nové hodnocení ⭐', 'Nadpisy upozornení');
 over(jazyk_kod('cs') === 'cs-CZ' && jazyk_kod('sk') === 'sk-SK', 'Kód jazyka pre hlas a rozpoznávanie reči');
 
+echo "Preklad údajov\n";
+over(preklad_kluc("  Mlieko \n") === sha1('Mlieko') && preklad_normalizuj("Vymiešame\n\ncesto") === 'Vymiešame cesto', 'Kľúč prekladu nezávisí od medzier a riadkov');
+over(preklad_ma_zmysel('Kuracie soté') && !preklad_ma_zmysel('15 min') && !preklad_ma_zmysel('2 l') && !preklad_ma_zmysel(str_repeat('slovo ', 1000)),
+    'Prekladajú sa len texty so slovami (nie „15 min"), nie príliš dlhé');
+$sql = (string) file_get_contents(__DIR__ . '/../sql/migracia-3.8.sql');
+over(str_contains($sql, "('cs', SHA1('Mlieko'), 'Mlieko', 'Mléko', 'zoznam')") && substr_count($sql, "'zoznam')") >= 400,
+    'Migrácia má zoznam surovín po česky (' . substr_count($sql, "'zoznam')") . ')');
+
 echo "Pozerateľ\n";
 over(isset(ROLY['viewer'], ROLY['user'], ROLY['admin']) && rola_nazov('viewer') === 'Pozerateľ', 'Rola Pozerateľ existuje');
 over(rola_nazov('neznama') === 'Používateľ' && rola_nazov(null) === 'Používateľ', 'Neznáma rola sa ukáže ako Používateľ');

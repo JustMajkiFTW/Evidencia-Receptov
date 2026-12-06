@@ -43,7 +43,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'prehliadka_hotova',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
         'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'hlas_priprav', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
-        'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav', 'jazyk_nastav'], true)
+        'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letaky_uvod_priprav', 'jazyk_nastav', 'preklad_doplnit'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -101,6 +101,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
 
     if ($result['success']) {
         vyziva_dopln_recept($pdo, (int) ($result['id'] ?? 0)); // výživové hodnoty nových surovín — AI až po odpovedi (3.0)
+        preklad_receptu_po_odpovedi($pdo, (int) ($result['id'] ?? 0)); // česky pre tých, čo majú češtinu (3.8)
         $addedByName = $user['full_name'] ?? $user['username'] ?? 'Niekto';
         $recipeName = trim($_POST['name'] ?? '');
         send_push_notification(
@@ -121,6 +122,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $result = update_recipe($pdo, $recipeId, $userId, $_POST['name'] ?? '', $ingredients, $url, $prep_time, $category, $last_made, $newImagePath, $removeImage, $surovinyRows, $servings, $photoDate);
             if ($result['success']) {
                 vyziva_dopln_recept($pdo, $recipeId); // výživové hodnoty nových surovín (3.0)
+                preklad_receptu_po_odpovedi($pdo, $recipeId); // česky pre tých, čo majú češtinu (3.8)
             }
             echo json_encode($result);
             exit;
@@ -388,6 +390,14 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         /* ---------------- Jazyk appky (3.8, includes/preklad.php) ---------------- */
         case 'jazyk_nastav':
             $result = jazyk_nastav($pdo, (int) $userId, (string) ($_POST['jazyk'] ?? ''));
+            break;
+
+        case 'preklad_doplnit':
+            // Texty na stránke, ktoré ešte nemajú preklad (recept, položka nákupu, akcia z letáka…): uložené hneď, ostatné cez AI.
+            session_write_close();
+            $texty = json_decode((string) ($_POST['texty'] ?? '[]'), true);
+            $texty = is_array($texty) ? array_slice(array_filter($texty, 'is_string'), 0, 80) : [];
+            $result = ['success' => true, 'preklady' => (object) preklady_doplnit($pdo, $texty, aktualny_jazyk(), 2)];
             break;
 
         /* ---------------- Sprievodca appkou (3.7) ---------------- */
@@ -724,6 +734,35 @@ foreach ($objednavky as $o) {
     }
 }
 
+// Česky (3.8): uložené preklady údajov na stránke — názvy a postupy receptov, suroviny, kategórie,
+// objednávky, tip na obed. Čo ešte preložené nie je, si preklad.js vypýta (akcia preklad_doplnit).
+$prekladUdajov = [];
+if (aktualny_jazyk() !== 'sk' && preklady_available($pdo)) {
+    $texty = [];
+    foreach ($recipes as $r) {
+        $texty[] = (string) $r['name'];
+        $texty[] = (string) ($r['ingredients'] ?? '');
+    }
+    foreach ($recipeSuroviny as $riadky) {
+        foreach ($riadky as $s) {
+            $texty[] = (string) ($s['nazov'] ?? '');
+            $texty[] = (string) ($s['poznamka'] ?? '');
+        }
+    }
+    foreach ($allSuroviny as $s) {
+        $texty[] = (string) ($s['nazov'] ?? '');
+    }
+    foreach ($recipeCategories as $k) {
+        $texty[] = (string) ($k['nazov'] ?? '');
+    }
+    foreach ($objednavky as $o) {
+        $texty[] = (string) ($o['restauracia'] ?? '');
+        $texty[] = (string) ($o['jedlo'] ?? '');
+    }
+    $texty[] = (string) ($uvodTip['nazov'] ?? '');
+    $prekladUdajov = preklady_nacitaj($pdo, $texty, aktualny_jazyk());
+}
+
 // Značka pre sw.js: túto stránku si môže uložiť a ukázať ju bez internetu (len na čítanie).
 header('X-Recepty-Offline: 1');
 ?>
@@ -761,7 +800,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=66">
+    <link rel="stylesheet" href="style.css?v=67">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -1856,7 +1895,7 @@ header('X-Recepty-Offline: 1');
                     <div class="recipe-gallery-thumbs" id="viewRecipeThumbs" role="group" aria-label="Fotky receptu"></div>
                 </div>
 
-                <h2 class="view-mobil-nazov" id="viewRecipeNameMobil" translate="no"></h2>
+                <h2 class="view-mobil-nazov" id="viewRecipeNameMobil"></h2>
 
                 <div class="d-flex flex-wrap gap-2 mb-3" id="viewRecipeUdaje">
                     <span id="viewRecipeCategory"
@@ -1925,7 +1964,7 @@ header('X-Recepty-Offline: 1');
 
                 <div id="viewRecipeIngredientsWrap" class="mb-2 d-none">
                     <label class="form-label small text-secondary d-block" id="viewRecipeIngredientsLabel">Suroviny / Poznámky</label>
-                    <div id="viewRecipeIngredients" class="small" style="white-space: pre-wrap;" translate="no"></div>
+                    <div id="viewRecipeIngredients" class="small" style="white-space: pre-wrap;"></div>
                 </div>
 
                 <div class="text-secondary small" id="viewRecipeCreatedBy"></div>
@@ -2423,11 +2462,14 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_AI = <?= $aiEnabled ? 'true' : 'false' ?>; // recept z fotky (includes/ai.php)
     // Objednané jedlo (includes/objednavky.php): zoznam je priamo v stránke, takže ho vidno aj bez internetu.
     window.APP_OBJEDNAVKY = <?= json_encode($objednavky, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+    <?php if ($prekladUdajov): // 3.8: české preklady receptov, surovín a ďalších údajov na tejto stránke (preklad.js) ?>
+    window.prekladData && window.prekladData(<?= json_encode($prekladUdajov, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>);
+    <?php endif; ?>
     window.APP_OBJEDNAVKY_SLUZBY = <?= json_encode(OBJEDNAVKY_SLUZBY, JSON_UNESCAPED_UNICODE) ?>;
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
-<script src="suroviny.js?v=31"></script>
-<script src="script.js?v=74"></script>
+<script src="suroviny.js?v=32"></script>
+<script src="script.js?v=75"></script>
 </body>
 </html>
 <?php

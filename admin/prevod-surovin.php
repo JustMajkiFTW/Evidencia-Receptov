@@ -405,7 +405,7 @@ sprava_zaciatok($pdo, 'prevod', 'Prevod surovín');
 <?php sprava_koniec($pdo); ?>
 
 <?php if ($ready): ?>
-<script src="../suroviny.js?v=31"></script>
+<script src="../suroviny.js?v=32"></script>
 <script>
 (function () {
     const S = window.Suroviny;

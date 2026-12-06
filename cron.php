@@ -34,6 +34,11 @@ if (vyziva_available($pdo) && ai_dostupne()) {
     echo 'Výživové hodnoty doplnené: ' . $vyziva['doplnene'] . ($vyziva['chyba'] ? ' (' . $vyziva['chyba'] . ')' : '') . "\n";
 }
 
+// Čeština (3.8): recepty a suroviny, ktoré ešte nemajú preklad, preloží AI vopred (len keď má niekto češtinu).
+if (ai_dostupne() && preklady_available($pdo)) {
+    echo 'Preklady doplnené: ' . preklad_cron($pdo, 3) . "\n";
+}
+
 // Kuchárky v PDF (2.8): nové a zmenené PDF z priečinka kucharky/ sa spracujú samy (najviac 3 naraz).
 require_once __DIR__ . '/includes/kucharky.php';
 if (kucharky_available($pdo)) {

@@ -121,6 +121,11 @@ function rozhodni(string $otazka, string $predoslaOdpoved): array
  */
 function vyziva_odpoved(string $pokyny, string $uloha): ?string
 {
+    // Preklad údajov do češtiny (3.8): každý text „id: text" vráti s predponou [cs], aby test videl, že sa preložil.
+    if (str_contains($pokyny, 'Si prekladateľ')) {
+        preg_match_all('/^(\d+): (.*)$/mu', $uloha, $m, PREG_SET_ORDER);
+        return json_encode(['preklady' => array_map(static fn($r) => ['id' => (int) $r[1], 'text' => '[cs] ' . $r[2]], $m)], JSON_UNESCAPED_UNICODE);
+    }
     if (!str_contains($pokyny, 'Odhadni výživové hodnoty')) {
         return null;
     }

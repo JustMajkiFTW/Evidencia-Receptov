@@ -854,10 +854,7 @@ const shopping = (function initShopping() {
             qty.textContent = davka + ' ';
             text.appendChild(qty);
         }
-        const nazovEl = document.createElement('span');
-        nazovEl.setAttribute('translate', 'no'); // názov položky je údaj, nie text appky (3.8)
-        nazovEl.textContent = item.nazov;
-        text.appendChild(nazovEl);
+        text.appendChild(document.createTextNode(item.nazov)); // po česky ho preloží preklad.js (3.8)
         if (item.zdroj && !item.kupene) {
             const zdroj = document.createElement('span');
             zdroj.className = 'shopping-item-zdroj';
@@ -3088,6 +3085,19 @@ const hodnotenieReceptov = (function initRecipeRatings() {
             : celyText.includes(slovo) || slovoSedi(slovo, slova, podobne)));
     }
 
+    /** Český názov a suroviny receptu na hľadanie (bez diakritiky), raz pre každý recept. */
+    function ceskyText(row) {
+        if (row._cesky) return row._cesky;
+        let r = {};
+        try { r = JSON.parse(row.dataset.payload || '{}'); } catch (err) { /* poškodené údaje karty */ }
+        const kluc = (t) => (window.Suroviny ? window.Suroviny.normKey(t) : String(t).toLowerCase());
+        const nazov = kluc(preloz(String(r.name || '')));
+        const suroviny = (r.suroviny || []).map((x) => kluc(preloz(String(x.nazov || '')))).join(' ');
+        // preklad ešte nemusí byť načítaný — ulož až keď sa názov naozaj preložil
+        if (nazov !== kluc(String(r.name || ''))) row._cesky = { nazov, suroviny };
+        return { nazov, suroviny };
+    }
+
     function applyFilters() {
         // Bez diakritiky a veľkých písmen — rovnako sú pripravené aj data-search-* atribúty.
         const rawQuery = searchInput?.value || '';
@@ -3096,7 +3106,10 @@ const hodnotenieReceptov = (function initRecipeRatings() {
 
         const vyhovuje = (row, podobne) => {
             // S preklepom len v názve — v dlhom postupe by „podobné" sedelo na všeličo.
-            const text = (row.dataset.searchName || '') + (podobne ? '' : ' ' + (row.dataset.searchIngredients || ''));
+            // 3.8: po česky sa hľadá aj v českom názve a surovinách („kuřecí" nájde „Kuracie soté")
+            const cesky = window.APP_JAZYK && window.APP_JAZYK !== 'sk' ? ceskyText(row) : null;
+            const text = (row.dataset.searchName || '') + (cesky ? ' ' + cesky.nazov : '')
+                + (podobne ? '' : ' ' + (row.dataset.searchIngredients || '') + (cesky ? ' ' + cesky.suroviny : ''));
             return (!category || (row.dataset.category || '') === category) && sedi(query, text, podobne);
         };
         const rows = getRows();
@@ -4059,9 +4072,12 @@ const asistent = (function initAsistent() {
         el.className = 'asistent-bublina je-' + rola + (chyba ? ' je-chyba' : '');
         const obsah = document.createElement('span');
         obsah.textContent = text;
+        // 3.8: odpoveď AI už je v jazyku používateľa a otázku napísal sám — neprekladať (hlásenia appky áno)
+        if (!chyba) obsah.setAttribute('translate', 'no');
         el.append(obsah);
         if (podrobnosti) {
             const detail = document.createElement('div');
+            detail.setAttribute('translate', 'no');
             detail.className = 'asistent-podrobnosti';
             detail.textContent = podrobnosti;
             el.append(detail);

@@ -8,12 +8,16 @@
      - texty, ktoré script.js doplní neskôr (okná, zoznamy, hlásenia) — sleduje
        zmeny stránky (MutationObserver),
      - potvrdenia (confirm, alert) a čo appka povie nahlas (window.preloz()).
-   Text, ktorý slovník nepozná, ostane po slovensky. Recepty, suroviny a mená
-   sa neprekladajú — prvky s translate="no" (aj s celým obsahom) sa vynechajú.
+   Prvky s translate="no" (aj s celým obsahom, napr. odpovede Varečky) sa vynechajú.
 
    Slovník: presne = celý text, vzory = text s číslom alebo menom:
      {n} číslo, {x} čokoľvek (ostane), {t} čokoľvek (preloží sa, ak to slovník pozná).
    Kým sa stránka nepreloží, je skrytá (html.preklada), aby neblikla slovensky.
+
+   Údaje (recepty, suroviny, nákup, objednávky…) sa píšu po slovensky. Ich
+   uložené preklady pošle index.php cez window.prekladData({…}). Text, ktorý
+   preložený ešte nie je, si skript vypýta zo servera (akcia preklad_doplnit —
+   uložený preklad alebo AI) a stránku preloží znova. Nabudúce je už uložený.
    ======================================================================== */
 (function () {
     'use strict';
@@ -70,7 +74,10 @@
     /** Preklad jedného textu (bez medzier okolo). undefined = slovník ho nepozná. */
     function prelozKluc(kluc) {
         const vysledok = presne.get(kluc);
-        return vysledok !== undefined ? vysledok : podlaVzoru(kluc);
+        if (vysledok !== undefined) return vysledok;
+        const zoVzoru = podlaVzoru(kluc);
+        if (zoVzoru !== undefined) ceske.add(zoVzoru); // „4 porce" je už český text — znova sa neprekladá ani nevypytuje
+        return zoVzoru;
     }
 
     /** Preloží text appky. Čo slovník nepozná, vráti nezmenené. */
@@ -91,6 +98,7 @@
         }
         if (vysledok === undefined) {
             if (kluc.length > 1 && window.PREKLAD_CHYBA.size < 2000) window.PREKLAD_CHYBA.add(kluc);
+            vypytaj(kluc);
             return text;
         }
         if (kluc === text) return vysledok;
@@ -98,30 +106,87 @@
     }
     window.preloz = preloz;
 
+    /* ---------- Údaje: uložené preklady a vypýtanie chýbajúcich ---------- */
+    const normalizuj = (t) => String(t).replace(/\s+/g, ' ').trim();
+    /** Preklady údajov od servera ({ slovensky: česky }). Volá ich index.php a odpoveď preklad_doplnit. */
+    function pridajPreklady(mapa) {
+        let nove = 0;
+        Object.entries(mapa || {}).forEach(([sk, preklad]) => {
+            const k = normalizuj(sk);
+            if (!k || typeof preklad !== 'string' || presne.get(k) === preklad) return;
+            presne.set(k, preklad);
+            ceske.add(normalizuj(preklad));
+            nove++;
+        });
+        return nove;
+    }
+    window.prekladData = (mapa) => {
+        if (pridajPreklady(mapa) && hotovy) obnov();
+    };
+
+    const aiPovolene = html.getAttribute('data-preklad-ai') === '1';
+    const skript = document.currentScript;
+    const adresa = skript ? new URL('index.php', skript.src).href : 'index.php';
+    const caka = new Set();      // texty na vypýtanie
+    const vypytane = new Set();  // už raz vypýtané (aj keď sa nepreložili)
+    let casovac = null;
+    function vypytaj(kluc) {
+        // len text so slovom aspoň zo 4 písmen (nie „15 min", „2 l"), nie príliš dlhý a ešte nevypýtaný
+        if (!aiPovolene || vypytane.has(kluc) || kluc.length > 4000 || !/[A-Za-zÀ-ž]{4,}/.test(kluc)) return;
+        vypytane.add(kluc);
+        caka.add(kluc);
+        clearTimeout(casovac);
+        casovac = setTimeout(posli, 700);
+    }
+    async function posli() {
+        const token = document.querySelector('input[name="csrf_token"]')?.value;
+        if (!token || !caka.size || navigator.onLine === false || html.hasAttribute('data-offline')) return;
+        const texty = Array.from(caka).slice(0, 80);
+        texty.forEach((t) => caka.delete(t));
+        try {
+            const data = new FormData();
+            data.append('action', 'preklad_doplnit');
+            data.append('csrf_token', token);
+            data.append('texty', JSON.stringify(texty));
+            const odpoved = await fetch(adresa, { method: 'POST', body: data, credentials: 'same-origin' }).then((r) => r.json());
+            if (odpoved && odpoved.success && pridajPreklady(odpoved.preklady)) obnov();
+        } catch (err) { /* bez internetu alebo výpadok — ostane po slovensky */ }
+        if (caka.size) casovac = setTimeout(posli, 700);
+    }
+    /** Pribudli preklady — stránka sa prejde znova (už preložené uzly sa pri novej generácii skontrolujú znova). */
+    function obnov() {
+        generacia++;
+        prelozStrom(document.body);
+    }
+
     /* ---------- Stránka ---------- */
     const ATRIBUTY = ['placeholder', 'title', 'aria-label', 'alt', 'data-bs-title'];
     const PRESKOC = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'NOSCRIPT', 'TEMPLATE', 'CODE', 'svg']);
-    const hotoveTexty = new WeakMap();   // textový uzol → text po preklade (náš zápis sa znova neprekladá)
-    const hotoveAtributy = new WeakMap(); // prvok → { atribút: hodnota po preklade }
+    let generacia = 0;                    // zvýši sa, keď pribudnú preklady zo servera — vtedy sa stránka prejde znova
+    const hotoveTexty = new WeakMap();   // textový uzol → [text po preklade, generácia] (náš zápis sa znova neprekladá)
+    const hotoveAtributy = new WeakMap(); // prvok → { atribút: hodnota po preklade, _g: generácia }
 
     const vynechany = (el) => !el || PRESKOC.has(el.tagName) || el.isContentEditable || !!el.closest('[translate="no"]');
 
     function prelozText(uzol) {
         const povodny = uzol.data;
-        if (hotoveTexty.get(uzol) === povodny || !PISMENO.test(povodny)) return;
+        const hotove = hotoveTexty.get(uzol);
+        // náš preklad (alebo text, ktorý sa pri tejto generácii nedal preložiť) sa znova neprekladá
+        if ((hotove && hotove[0] === povodny && (hotove[2] || hotove[1] === generacia)) || !PISMENO.test(povodny)) return;
         const novy = preloz(povodny);
-        hotoveTexty.set(uzol, novy);
+        hotoveTexty.set(uzol, [novy, generacia, novy !== povodny]);
         if (novy !== povodny) uzol.data = novy;
     }
 
     function prelozAtributy(el) {
-        let hotove = hotoveAtributy.get(el);
+        const hotove = hotoveAtributy.get(el) || {};
+        hotoveAtributy.set(el, hotove);
         for (const nazov of ATRIBUTY) {
             const hodnota = el.getAttribute(nazov);
-            if (!hodnota || (hotove && hotove[nazov] === hodnota)) continue;
+            const h = hotove[nazov];
+            if (!hodnota || (h && h[0] === hodnota && (h[2] || h[1] === generacia))) continue;
             const novy = preloz(hodnota);
-            if (!hotove) { hotove = {}; hotoveAtributy.set(el, hotove); }
-            hotove[nazov] = novy;
+            hotove[nazov] = [novy, generacia, novy !== hodnota];
             if (novy !== hodnota) el.setAttribute(nazov, novy);
         }
         if (el.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(el.type) && el.value) {
@@ -182,7 +247,9 @@
     window.alert = (sprava) => povodnyAlert(preloz(String(sprava ?? '')));
     window.prompt = (sprava, predvolene) => povodnyPrompt(preloz(String(sprava ?? '')), predvolene);
 
+    let hotovy = false;
     function zaciatok() {
+        hotovy = true;
         try {
             document.title = preloz(document.title);
             prelozStrom(document.body);

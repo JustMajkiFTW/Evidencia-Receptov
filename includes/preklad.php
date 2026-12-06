@@ -12,7 +12,7 @@
  *   vzory  — text s číslom alebo menom („Pred {n} dňami" → „Před {n} dny").
  * Na stránke texty prekladá preklad.js (aj tie, ktoré script.js doplní neskôr),
  * na serveri funkcia preloz() — napr. upozornenia, ktoré sa posielajú na telefón.
- * Recepty, suroviny a mená sa neprekladajú (sú to údaje, nie texty appky).
+ * Údaje (recepty, suroviny, nákup…) sa prekladajú zvlášť — tabuľka preklady, pozri nižšie.
  *
  * Nový text v appke: dopíš ho do lang/cs.js. Kým tam nie je, ukáže sa po slovensky.
  */
@@ -158,7 +158,12 @@ function preloz(string $text, ?string $jazyk = null): string
         return preg_replace_callback('/\{[nxt]\}/u', static function () use (&$i, $m, $typy, $jazykPrekladu) {
             $hodnota = $m[$i + 1] ?? '';
             $typ = $typy[$i++] ?? 'x';
-            return $typ === 't' ? preloz($hodnota, $jazykPrekladu) : $hodnota; // {t}: aj vzory („pred 3 mesiacmi")
+            if ($typ !== 't') {
+                return $hodnota;
+            }
+            // {t}: slovník aj vzory („pred 3 mesiacmi"), inak uložený preklad údaja (názov receptu v upozornení)
+            $preklad = preloz($hodnota, $jazykPrekladu);
+            return $preklad !== $hodnota ? $preklad : preloz_udaj($hodnota, $jazykPrekladu);
         }, $preklad) ?? $text;
     }
     return $text;
@@ -185,7 +190,10 @@ function preklad_hlavicka(string $koren = ''): string
 function preklad_html_atributy(): string
 {
     $jazyk = aktualny_jazyk();
-    return 'lang="' . $jazyk . '" data-jazyk="' . $jazyk . '"' . ($jazyk !== 'sk' ? ' class="preklada"' : '');
+    // data-preklad-ai: prihlásený — preklad.js si môže vypýtať preklad údajov, ktoré ešte preložené nie sú
+    $pdo = $GLOBALS['pdo'] ?? null;
+    $ai = $jazyk !== 'sk' && function_exists('is_logged_in') && is_logged_in() && $pdo instanceof PDO && preklady_available($pdo);
+    return 'lang="' . $jazyk . '" data-jazyk="' . $jazyk . '"' . ($ai ? ' data-preklad-ai="1"' : '') . ($jazyk !== 'sk' ? ' class="preklada"' : '');
 }
 
 /** Výber jazyka v Nastaveniach: dve tlačidlá (script.js → akcia jazyk_nastav, potom sa stránka načíta znova). */
@@ -199,4 +207,246 @@ function jazyk_volba_html(): string
             . '<span class="jazyk-volba-skratka">' . $skratka . '</span><span class="jazyk-volba-nazov">' . JAZYKY[$jazyk] . '</span></button>';
     }
     return $html . '</span>';
+}
+
+/* ======================================================================
+   Preklad údajov (3.8): recepty, suroviny, kategórie, nákup, objednávky.
+   Píše sa po slovensky; kto má češtinu, vidí české preklady. Ukladajú sa
+   bokom v tabuľke preklady (kľúč = SHA1 slovenského textu), takže zmena
+   receptu má nový kľúč a preloží sa znova. Zoznam surovín je preložený
+   vopred (migrácia), ostatné preloží AI raz a potom sa už len číta.
+   ====================================================================== */
+const PREKLAD_DENNY_LIMIT = 4000;  // najviac toľko nových prekladov cez AI za deň (poistka)
+const PREKLAD_DAVKA = 40;          // textov v jednej otázke na AI
+const PREKLAD_MAX_ZNAKOV = 4000;   // dlhší text (postup) sa neprekladá
+
+function preklady_available(PDO $pdo): bool
+{
+    static $vysledok = null;
+    if ($vysledok === null) {
+        try {
+            $vysledok = (bool) $pdo->query("SHOW TABLES LIKE 'preklady'")->fetch();
+        } catch (Throwable $e) {
+            $vysledok = false;
+        }
+    }
+    return $vysledok;
+}
+
+/** Text tak, ako ho porovnáva aj preklad.js: medzery zjednotené, bez medzier na krajoch. */
+function preklad_normalizuj(string $text): string
+{
+    return trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
+}
+
+function preklad_kluc(string $text): string
+{
+    return sha1(preklad_normalizuj($text));
+}
+
+/** Text, ktorý má zmysel prekladať: aspoň jedno slovo so 4 písmenami, nie príliš dlhý. */
+function preklad_ma_zmysel(string $text): bool
+{
+    $text = preklad_normalizuj($text);
+    return $text !== '' && mb_strlen($text, 'UTF-8') <= PREKLAD_MAX_ZNAKOV && preg_match('/\p{L}{4,}/u', $text) === 1;
+}
+
+/** Uložené preklady pre texty. Návrat: [normalizovaný slovenský text => preklad]. */
+function preklady_nacitaj(PDO $pdo, array $texty, string $jazyk): array
+{
+    if ($jazyk === 'sk' || !preklady_available($pdo)) {
+        return [];
+    }
+    $podlaKluca = [];
+    foreach ($texty as $text) {
+        if (is_string($text) && preklad_ma_zmysel($text)) {
+            $podlaKluca[preklad_kluc($text)] = preklad_normalizuj($text);
+        }
+    }
+    $mapa = [];
+    foreach (array_chunk(array_keys($podlaKluca), 500) as $kluce) {
+        $stmt = $pdo->prepare('SELECT kluc, preklad FROM preklady WHERE jazyk = ? AND kluc IN (' . implode(',', array_fill(0, count($kluce), '?')) . ')');
+        $stmt->execute(array_merge([$jazyk], $kluce));
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $mapa[$podlaKluca[$r['kluc']]] = (string) $r['preklad'];
+        }
+    }
+    return $mapa;
+}
+
+/** Preklad jedného údaja (napr. názvu receptu v upozornení), keď je uložený; inak text nezmenený. */
+function preloz_udaj(string $text, string $jazyk): string
+{
+    $pdo = $GLOBALS['pdo'] ?? null;
+    if ($jazyk === 'sk' || !$pdo instanceof PDO) {
+        return $text;
+    }
+    return preklady_nacitaj($pdo, [$text], $jazyk)[preklad_normalizuj($text)] ?? $text;
+}
+
+function preklad_ai_schema(): array
+{
+    return [
+        'type' => 'object',
+        'additionalProperties' => false,
+        'required' => ['preklady'],
+        'properties' => ['preklady' => ['type' => 'array', 'items' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['id', 'text'],
+            'properties' => ['id' => ['type' => 'integer'], 'text' => ['type' => 'string']],
+        ]]],
+    ];
+}
+
+function preklad_ai_pokyny(string $jazyk): string
+{
+    $nazov = $jazyk === 'cs' ? 'češtiny' : $jazyk;
+    return <<<TXT
+Si prekladateľ v rodinnej appke na recepty. Dostaneš očíslované texty v slovenčine a každý prelož do {$nazov} — prirodzene,
+ako by to napísal Čech: názvy receptov a jedál, suroviny, kategórie, postupy, poznámky, položky nákupu, texty appky.
+Pravidlá:
+- Zachovaj význam, množstvá, čísla, jednotky, riadky, odrážky a číslovanie krokov presne tak, ako sú.
+- Mená ľudí, názvy obchodov, reštaurácií a značiek nechaj tak (Pizzeria Roma, Kaufland, Wolt).
+- Text, ktorý už je po česky alebo sa neprekladá (meno, značka, skratka), vráť bez zmeny.
+- Názvy jedál prelož tak, ako sa v Česku hovoria (Bravčové výpečky → Vepřové výpečky, Palacinky → Palačinky).
+- Nič nepridávaj ani nevysvetľuj. Vráť JSON: preklady = zoznam {id, text} pre každý vstup s rovnakým id.
+TXT;
+}
+
+/** Preklad cez AI. $texty = [id => text]. Návrat: ['ok' => true, 'preklady' => [id => text]] alebo chyba. */
+function preklad_ai(array $texty, string $jazyk): array
+{
+    if (!function_exists('ai_dostupne') || !ai_dostupne()) {
+        return ['ok' => false, 'chyba' => 'V nastaveniach appky chýba kľúč k AI.'];
+    }
+    $uloha = "Texty na preklad (id: text):\n" . implode("\n", array_map(
+        static fn($id, $text) => $id . ': ' . str_replace("\n", ' ⏎ ', $text), array_keys($texty), $texty));
+    $chyby = [];
+    $zlyKluc = [];
+    foreach (ai_poradie() as $sluzba) {
+        foreach (ai_modely($sluzba) as $model) {
+            if (isset($zlyKluc[$sluzba])) {
+                continue;
+            }
+            $vysledok = ai_zavolaj($sluzba, $model, preklad_ai_pokyny($jazyk) . "\n- Znak ⏎ je koniec riadku, zachovaj ho.", null,
+                preklad_ai_schema(), AI_TIMEOUT_SEKUND, $uloha);
+            if ($vysledok['ok'] && is_array($vysledok['data']['preklady'] ?? null)) {
+                $preklady = [];
+                foreach ($vysledok['data']['preklady'] as $p) {
+                    $id = (int) ($p['id'] ?? -1);
+                    $text = trim((string) ($p['text'] ?? ''));
+                    if (isset($texty[$id]) && $text !== '') {
+                        $preklady[$id] = str_replace([' ⏎ ', '⏎ ', ' ⏎', '⏎'], "\n", $text);
+                    }
+                }
+                if ($preklady) {
+                    return ['ok' => true, 'preklady' => $preklady];
+                }
+            }
+            if (!empty($vysledok['zly_kluc'])) {
+                $zlyKluc[$sluzba] = true;
+            }
+            $chyby[] = AI_NAZVY[$sluzba] . ': ' . ($vysledok['chyba'] ?? $model . ' — odpoveď bez prekladov');
+        }
+    }
+    return ['ok' => false, 'chyba' => $chyby ? implode('; ', $chyby) : 'žiadna AI služba nie je nastavená'];
+}
+
+/**
+ * Preklady pre texty — uložené hneď, chýbajúce cez AI (po dávkach, najviac $davok otázok).
+ * Návrat: [normalizovaný slovenský text => preklad] pre všetko, čo sa podarilo.
+ */
+function preklady_doplnit(PDO $pdo, array $texty, string $jazyk, int $davok = 2): array
+{
+    if ($jazyk === 'sk' || !preklady_available($pdo)) {
+        return [];
+    }
+    $texty = array_values(array_unique(array_filter(array_map(
+        static fn($t) => is_string($t) ? preklad_normalizuj($t) : '', $texty), 'preklad_ma_zmysel')));
+    $mapa = preklady_nacitaj($pdo, $texty, $jazyk);
+    $chybajuce = array_values(array_filter($texty, static fn($t) => !isset($mapa[$t])));
+    if (!$chybajuce) {
+        return $mapa;
+    }
+    $dnes = (int) $pdo->query("SELECT COUNT(*) FROM preklady WHERE zdroj = 'ai' AND created_at >= CURDATE()")->fetchColumn();
+    if ($dnes >= PREKLAD_DENNY_LIMIT) {
+        return $mapa;
+    }
+    @set_time_limit(AI_TIMEOUT_SEKUND * 3 * $davok + 30);
+    $vloz = $pdo->prepare("INSERT INTO preklady (jazyk, kluc, sk, preklad, zdroj) VALUES (?, ?, ?, ?, 'ai')
+        ON DUPLICATE KEY UPDATE preklad = IF(zdroj = 'ai', VALUES(preklad), preklad)");
+    foreach (array_slice(array_chunk($chybajuce, PREKLAD_DAVKA), 0, $davok) as $davka) {
+        $vysledok = preklad_ai($davka, $jazyk);
+        if (!$vysledok['ok']) {
+            debug_log('PREKLAD: AI nepreložilo — ' . $vysledok['chyba']);
+            break;
+        }
+        foreach ($vysledok['preklady'] as $id => $preklad) {
+            $vloz->execute([$jazyk, preklad_kluc($davka[$id]), $davka[$id], $preklad]);
+            $mapa[$davka[$id]] = $preklad;
+        }
+    }
+    return $mapa;
+}
+
+/** Používa niekto appku v tomto jazyku? (inak sa vopred nič neprekladá) */
+function preklad_jazyk_pouzivany(PDO $pdo, string $jazyk): bool
+{
+    if (!users_maju_jazyk($pdo) || !preklady_available($pdo)) {
+        return false;
+    }
+    $stmt = $pdo->prepare('SELECT 1 FROM users WHERE jazyk = ? LIMIT 1');
+    $stmt->execute([$jazyk]);
+    return (bool) $stmt->fetchColumn();
+}
+
+/** Po uložení receptu (na pozadí): preloží jeho názov, poznámky a suroviny pre každý jazyk, ktorý niekto používa. */
+function preklad_receptu_vopred(PDO $pdo, int $receptId): void
+{
+    foreach (array_keys(JAZYKY) as $jazyk) {
+        if ($jazyk === 'sk' || !preklad_jazyk_pouzivany($pdo, $jazyk)) {
+            continue;
+        }
+        $recept = get_recipe($pdo, $receptId);
+        if (!$recept) {
+            return;
+        }
+        $texty = [(string) $recept['name'], (string) ($recept['ingredients'] ?? '')];
+        foreach (get_all_recipe_suroviny($pdo)[$receptId] ?? [] as $s) {
+            $texty[] = (string) ($s['nazov'] ?? '');
+            $texty[] = (string) ($s['poznamka'] ?? '');
+        }
+        preklady_doplnit($pdo, $texty, $jazyk, 2);
+    }
+}
+
+/** Cron: preklad receptov, ktoré ešte preložené nie sú (po kúskoch, aby to netrvalo dlho). */
+function preklad_cron(PDO $pdo, int $davok = 3): int
+{
+    $spolu = 0;
+    foreach (array_keys(JAZYKY) as $jazyk) {
+        if ($jazyk === 'sk' || !preklad_jazyk_pouzivany($pdo, $jazyk)) {
+            continue;
+        }
+        $texty = [];
+        foreach ($pdo->query('SELECT name, ingredients FROM recipes') as $r) {
+            $texty[] = (string) $r['name'];
+            $texty[] = (string) ($r['ingredients'] ?? '');
+        }
+        foreach ($pdo->query('SELECT nazov FROM suroviny') as $r) {
+            $texty[] = (string) $r['nazov'];
+        }
+        $pred = count(preklady_nacitaj($pdo, $texty, $jazyk));
+        $spolu += count(preklady_doplnit($pdo, $texty, $jazyk, $davok)) - $pred;
+    }
+    return $spolu;
+}
+
+/** Po uložení receptu: preklad na pozadí, až po odpovedi (nezdrží uloženie). */
+function preklad_receptu_po_odpovedi(PDO $pdo, int $receptId): void
+{
+    if ($receptId > 0 && function_exists('po_odpovedi') && function_exists('ai_dostupne') && ai_dostupne() && preklady_available($pdo)) {
+        po_odpovedi(static fn() => preklad_receptu_vopred($pdo, $receptId));
+    }
 }

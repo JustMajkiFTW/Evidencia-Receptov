@@ -172,6 +172,11 @@
         function keyedItems() {
             items.forEach((item) => {
                 if (item.key === undefined) item.key = normKey(item.nazov);
+                // 3.8: po česky aj český názov („mléko" nájde Mlieko); preloz() je z preklad.js
+                if (!item.keyCs && typeof global.preloz === 'function' && global.APP_JAZYK && global.APP_JAZYK !== 'sk') {
+                    const cs = normKey(global.preloz(item.nazov));
+                    if (cs !== item.key) item.keyCs = cs;
+                }
             });
             return items;
         }
@@ -233,12 +238,14 @@
             const scored = [];
             let exact = null;
             keyedItems().forEach((item) => {
-                if (item.key === query) exact = item;
-                if (!tokens.every((t) => item.key.includes(t)) || isTaken(item)) return;
+                if (item.key === query || item.keyCs === query) exact = item;
+                const kluc = tokens.every((t) => item.key.includes(t)) ? item.key
+                    : (item.keyCs && tokens.every((t) => item.keyCs.includes(t)) ? item.keyCs : null);
+                if (!kluc || isTaken(item)) return;
                 // Najprv názvy začínajúce hľadaným textom, potom slová, potom zhoda kdekoľvek.
                 let score = 2;
-                if (item.key.startsWith(query)) score = 0;
-                else if (item.key.split(' ').some((word) => word.startsWith(tokens[0]))) score = 1;
+                if (kluc.startsWith(query)) score = 0;
+                else if (kluc.split(' ').some((word) => word.startsWith(tokens[0]))) score = 1;
                 scored.push({ item, score });
             });
             scored.sort((a, b) => a.score - b.score

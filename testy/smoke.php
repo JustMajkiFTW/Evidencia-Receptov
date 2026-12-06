@@ -1496,6 +1496,9 @@ over($o->kod === 200 && str_contains($o->telo, '"Přidat recept"'), 'Slovník la
 $o = $babka->get('preklad.js');
 over($o->kod === 200 && str_contains($o->telo, 'MutationObserver'), 'Prekladač preklad.js sa dá stiahnuť', $o->popis());
 over(($babka->cookies['recepty_jazyk'] ?? '') === 'cs', 'Jazyk si zapamätá aj prihlasovacia stránka (cookie)');
+$o = akcia($babka, $csrfBabka, 'preklad_doplnit', ['texty' => json_encode(['Mlieko', 'Múka hladká', '15 min'])]);
+over(nespadla($o) && (!$plny || (($o->json()['preklady']['Mlieko'] ?? '') === 'Mléko' && ($o->json()['preklady']['Múka hladká'] ?? '') === 'Mouka hladká')),
+    $plny ? 'Suroviny majú český preklad vopred (Mlieko → Mléko)' : 'Preklad údajov bez migrácie nespadne', $o->popis());
 $o = akcia($babka, $csrfBabka, 'jazyk_nastav', ['jazyk' => 'xx']);
 over(($o->json()['success'] ?? null) === false, 'Neznámy jazyk sa odmietne', $o->popis());
 

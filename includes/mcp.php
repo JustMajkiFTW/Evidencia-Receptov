@@ -901,6 +901,7 @@ function mcp_pridaj_recept(PDO $pdo, array $pripojenie, array $a): array
     }
     $id = (int) $vysledok['id'];
     vyziva_dopln_recept($pdo, $id); // výživové hodnoty nových surovín, AI až po odpovedi (3.0)
+    preklad_receptu_po_odpovedi($pdo, $id); // česky pre tých, čo majú češtinu (3.8)
 
     // V histórii receptu bude vidno, že ho pridal asistent (pod menom používateľa).
     // 'poznamka' a 'cez' posiela AI asistent v appke (2.7), pri MCP sa skladajú z názvu pripojenia.
@@ -1208,6 +1209,7 @@ function mcp_uprav_recept(PDO $pdo, array $pripojenie, array $a): array
         return ['chyba' => $vysledok['error'] ?? 'Recept sa nepodarilo upraviť.'];
     }
     vyziva_dopln_recept($pdo, $id); // výživové hodnoty nových surovín (3.0)
+    preklad_receptu_po_odpovedi($pdo, $id); // česky pre tých, čo majú češtinu (3.8)
 
     // V histórii receptu bude vidno, čo sa zmenilo a že to bolo cez asistenta.
     $poznamka = 'Upravené cez ' . ($pripojenie['cez'] ?? 'AI asistenta (' . $pripojenie['nazov'] . ')') . ': '
