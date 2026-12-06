@@ -335,17 +335,28 @@ if (getenv('TEST_DB_NAME')) {
                 && ($kuch['kucharka'] ?? '') === 'Testovacia zeleninová kuchárka' && ($kuch['strana'] ?? 0) === 7 && count($kuch['suroviny'] ?? []) === 4
                 && ($kuch['suroviny'][0]['cena'] ?? null) !== null,
                 'Zásoba tipov: recept z appky aj z kuchárky (kniha, strana, suroviny s cenou)', json_encode($zasoba, JSON_UNESCAPED_UNICODE));
-            $opakovane = 0;
+            // 3.10: poradie zdrojov — weby, potom kuchárky, až potom appka. Tu z webov nič nie je, je jeden tip z kuchárky:
+            // ukáže sa vždy on (aj keď bol minule). Recepty z appky prídu na rad až bez kuchárok.
             $videne = [];
             $minule = null;
-            for ($i = 0; $i < 30; $i++) {
+            for ($i = 0; $i < 10; $i++) {
                 $t = letaky_tip_na_dnes($pdo, $akcieBilla, $minule);
-                $opakovane += ($t['kluc'] ?? '') === $minule ? 1 : 0;
                 $videne[$t['druh'] ?? '-'] = true;
                 $minule = $t['kluc'] ?? null;
             }
-            over($opakovane === 0 && isset($videne['recept'], $videne['kucharka']),
-                'Tip pri každom otvorení iný (nikdy dvakrát ten istý za sebou), chodia z appky aj z kuchárok', json_encode([$opakovane, array_keys($videne)]));
+            over(array_keys($videne) === ['kucharka'], 'Tip na obed najprv z kuchárky, keď z webov nič nie je (recept z appky až potom)', json_encode(array_keys($videne)));
+            $opakovane = 0;
+            $videne = [];
+            $minule = null;
+            $bezKucharok = array_values(array_filter(letaky_uvod_zasoba($pdo, $akcieBilla), static fn($t) => $t['druh'] !== 'kucharka'));
+            for ($i = 0; $i < 30; $i++) {
+                $t = letaky_tip_zo_zasoby($bezKucharok, $minule);
+                $opakovane += count($bezKucharok) > 1 && ($t['kluc'] ?? '') === $minule ? 1 : 0;
+                $videne[$t['druh'] ?? '-'] = true;
+                $minule = $t['kluc'] ?? null;
+            }
+            over($opakovane === 0 && array_keys($videne) === ['recept'],
+                'Bez kuchárok tip z appky, pri každom otvorení iný (nikdy dvakrát ten istý za sebou)', json_encode([$opakovane, array_keys($videne)]));
             @unlink(letaky_uvod_subor('billa'));
             over(in_array('billa', letaky_uvod_chybaju_kucharky($pdo, $akcieBilla), true) && letaky_uvod_priprav($pdo) >= 1
                 && (letaky_uvod_tip_kucharky($akcieBilla, 'billa')['nazov'] ?? '') === 'Ratatouille'

@@ -1,11 +1,13 @@
 <?php
 /**
- * weby.php — test receptov z kuchárskych webov (verzia 3.9), bez siete a bez databázy.
+ * weby.php — test receptov z kuchárskych webov (verzia 3.9, správa webov a poradie 3.10), bez siete a bez databázy.
  *
  * Overí: ktoré adresy appka otvorí (len Varecha.sk, Recepty.sk, Dobrú chuť), čistenie adries,
  * pravidlá robots.txt, čítanie receptu zo stránky (schema.org Recipe v JSON-LD), kmene slov
  * a párovanie surovín v akcii na riadky surovín receptu (aj v inom páde, s množstvom),
- * text upozornenia na tip z webu a že bez kľúča k AI sa na weboch nič nehľadá.
+ * text upozornenia na tip z webu a že bez kľúča k AI sa na weboch nič nehľadá; (3.10) adresa webu zo Správy,
+ * kľúč nového webu, web podľa názvu v inom páde, poradie tipu na obed (weby → kuchárky → appka) a hľadanie
+ * podľa priority webov s falošnou AI (FALOSNA_AI=adresa, voliteľné).
  *
  * Použitie: php testy/weby.php   (návratový kód 0 = všetko sedí)
  */
@@ -16,6 +18,12 @@ if (!defined('APP_HOST')) {
 require __DIR__ . '/../includes/functions.php';
 require __DIR__ . '/../includes/ai.php';
 require __DIR__ . '/../includes/mcp.php';
+if (!function_exists('debug_log')) { // záznam chýb je v config.php, test beží bez neho
+    function debug_log(string $sprava): void
+    {
+        $GLOBALS['zaznam'][] = $sprava;
+    }
+}
 
 $zlyhania = 0;
 function over(bool $podmienka, string $popis, string $detail = ''): void
@@ -108,6 +116,38 @@ putenv('RECEPTY_WEBY');
 over(weby_zapnute() && weby_ai_sluzby() === ['gemini'], 'S kľúčom Gemini je hľadanie zapnuté');
 over(isset(weby_nacitaj('https://zly-web.sk/recept')['chyba']), 'Recept z iného webu sa neotvorí');
 putenv('GEMINI_API_KEY=');
+
+echo "Správa webov a poradie (3.10)\n";
+over(array_keys(weby_zoznam()) === ['varecha', 'receptysk', 'dobruchut'] && weby_domeny() === ['varecha.pravda.sk', 'recepty.sk', 'dobruchut.aktuality.sk'],
+    'Bez databázy platia tri pôvodné weby v poradí Varecha, Recepty.sk, Dobrú chuť');
+over(weby_domena_zo_vstupu('https://www.DobruChut.aktuality.sk/recepty/?x=1') === 'dobruchut.aktuality.sk' && weby_domena_zo_vstupu('recepty.sk') === 'recepty.sk',
+    'Adresa webu zo Správy → doména bez www');
+$zle = ['localhost', 'http://127.0.0.1/', 'https://192.168.1.10', 'recepty.home', 'nas.local', 'https://user:heslo@web.sk', 'https://web.sk:8080/', 'sk', 'ftp://web.sk', 'javascript:alert(1)', ''];
+over(array_filter($zle, static fn($v) => weby_domena_zo_vstupu($v) !== null) === [], 'IP adresa, domáca sieť, port, heslo v adrese ani iný protokol neprejdú',
+    implode(', ', array_filter($zle, static fn($v) => weby_domena_zo_vstupu($v) !== null)));
+over(weby_novy_kluc('dobruchut.aktuality.sk', []) === 'dobruchut' && weby_novy_kluc('mojareceptar.sk', []) === 'mojareceptar'
+    && weby_novy_kluc('mojareceptar.cz', ['mojareceptar']) === 'mojareceptar2' && weby_novy_kluc('varecha.cz', []) === 'varecha2'
+    && strlen(weby_novy_kluc('velmidlhynazovkucharskehowebu.sk', [])) <= 20, 'Kľúč nového webu: pôvodný späť, inak z domény, jedinečný, krátky');
+over(weby_najdi_web('Dobrej chuti') === 'dobruchut' && weby_najdi_web('na Varechu') === 'varecha' && weby_najdi_web('recepty.sk') === 'receptysk'
+    && weby_najdi_web('dobruchut.aktuality.sk') === 'dobruchut' && weby_najdi_web('Toprecepty') === null, 'Web podľa názvu v inom páde alebo adresy');
+$zasoba = [['druh' => 'recept', 'kluc' => 'r1'], ['druh' => 'kucharka', 'kluc' => 'k1'], ['druh' => 'web', 'kluc' => 'w1'], ['druh' => 'web', 'kluc' => 'w2']];
+over(letaky_tip_zo_zasoby($zasoba, 'w1')['kluc'] === 'w2' && letaky_tip_zo_zasoby($zasoba, 'w2')['kluc'] === 'w1', 'Tip na obed najprv z webov (a nie ten istý ako minule)');
+over(letaky_tip_zo_zasoby(array_slice($zasoba, 0, 2), 'k1')['kluc'] === 'k1' && letaky_tip_zo_zasoby([$zasoba[0]])['kluc'] === 'r1'
+    && letaky_tip_zo_zasoby([]) === null, 'Bez webov kuchárky (aj keď je jediná), bez kuchárok recepty z appky');
+
+// Hľadanie podľa priority s falošnou AI: na každý web sa pýta zvlášť, appka nechá len adresy z toho webu
+$falosna = getenv('FALOSNA_AI') ?: '';
+if ($falosna !== '') {
+    putenv('GEMINI_API_KEY=test');
+    putenv('AI_ADRESA_GEMINI=' . $falosna . '/gemini');
+    putenv('AI_PORADIE=gemini');
+    over(weby_hladaj_na_webe('Nájdi recept „Perkelt test ' . getmypid() . '“.', 'dobruchut', 3) === [], 'Falošná AI: adresa z iného webu sa zahodí');
+    over(str_contains(mcp_hladaj_na_webe(['dotaz' => 'perkelt', 'web' => 'Toprecepty'])['chyba'] ?? '', 'Varecha.sk'), 'Varečka: neznámy web povie, na ktorých weboch vie hľadať');
+    $o = mcp_hladaj_na_webe(['dotaz' => 'perkelt ' . getmypid(), 'web' => 'Dobrej chuti']);
+    over(str_contains($o['text'] ?? '', 'Na Dobrú chuť') && ($o['data']['recepty'] ?? null) === [], 'Varečka: hľadanie len na Dobrej chuti', $o['text'] ?? '');
+    putenv('GEMINI_API_KEY=');
+    putenv('AI_PORADIE');
+}
 
 echo $zlyhania ? "\n$zlyhania zlyhaní\n" : "\nVšetko sedí.\n";
 exit($zlyhania ? 1 : 0);

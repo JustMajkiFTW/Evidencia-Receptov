@@ -422,6 +422,25 @@ CREATE TABLE IF NOT EXISTS `letaky_tipy` (
   KEY `idx_lt_obchod` (`obchod`, `vytvorene_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Kuchárske weby (3.10): kde appka hľadá recepty (tip na obed, tip týždňa, Varečka), v poradí priority.
+CREATE TABLE IF NOT EXISTS `kucharske_weby` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `kluc` varchar(20) NOT NULL,                  -- krátky kľúč (ukladá sa pri tipe týždňa), napr. varecha, dobruchut
+  `nazov` varchar(60) NOT NULL,                 -- ako sa web volá v appke, napr. Dobrú chuť
+  `domena` varchar(190) NOT NULL,               -- bez www, napr. dobruchut.aktuality.sk (aj jej subdomény)
+  `poradie` int(11) NOT NULL DEFAULT 0,         -- 1 = hľadá sa najprv
+  `zapnuty` tinyint(1) NOT NULL DEFAULT 1,
+  `vytvorene_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_kw_kluc` (`kluc`),
+  UNIQUE KEY `uniq_kw_domena` (`domena`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT IGNORE INTO `kucharske_weby` (`kluc`, `nazov`, `domena`, `poradie`) VALUES
+  ('varecha', 'Varecha.sk', 'varecha.pravda.sk', 1),
+  ('receptysk', 'Recepty.sk', 'recepty.sk', 2),
+  ('dobruchut', 'Dobrú chuť', 'dobruchut.aktuality.sk', 3);
+
 -- Kto si už suroviny z tipu pridal do nákupu (druhé ťuknutie ich nepridá znova).
 CREATE TABLE IF NOT EXISTS `letaky_tipy_nakup` (
   `tip_id` int(10) UNSIGNED NOT NULL,

@@ -1,6 +1,9 @@
 <?php
 /**
  * Recepty z kuchárskych webov (3.9): Varecha.sk, Recepty.sk a Dobrú chuť (dobruchut.aktuality.sk).
+ * Od 3.10 si admin weby spravuje sám (Správa → Kuchárske weby, tabuľka kucharske_weby): pridá ďalší,
+ * vypne ho alebo zmení poradie — appka hľadá najprv na prvom webe, potom na ďalších. Bez migrácie 3.10
+ * platia tri weby z WEBY_PREDVOLENE.
  *
  *  - Tip týždňa a tip na dnešný obed: AI na týchto weboch nájde recepty na hlavné jedlo, na ktoré sú
  *    suroviny v akcii v jednom obchode. Appka každý nájdený recept otvorí a z jeho údajov (schema.org
@@ -14,21 +17,78 @@
  * (Varecha.sk to vo svojich podmienkach pre AI vyžaduje). Vypnúť: RECEPTY_WEBY=0 v includes/.env.
  */
 
-const WEBY = [
-    'varecha'   => ['nazov' => 'Varecha.sk', 'domeny' => ['varecha.pravda.sk', 'varecha.sk'], 'hladat' => 'varecha.pravda.sk'],
-    'receptysk' => ['nazov' => 'Recepty.sk', 'domeny' => ['recepty.sk'], 'hladat' => 'recepty.sk'],
-    'dobruchut' => ['nazov' => 'Dobrú chuť', 'domeny' => ['dobruchut.aktuality.sk'], 'hladat' => 'dobruchut.aktuality.sk'],
+/** Weby bez migrácie 3.10 (a ako prvé tri v novej inštalácii), v poradí priority. */
+const WEBY_PREDVOLENE = [
+    'varecha'   => ['nazov' => 'Varecha.sk', 'domena' => 'varecha.pravda.sk'],
+    'receptysk' => ['nazov' => 'Recepty.sk', 'domena' => 'recepty.sk'],
+    'dobruchut' => ['nazov' => 'Dobrú chuť', 'domena' => 'dobruchut.aktuality.sk'],
 ];
 const WEBY_TIPY_MAX = 3;          // koľko receptov z webov na obchod (tip na obed aj tip týždňa)
 const WEBY_CACHE_DNI = 7;         // načítaný recept sa drží týždeň (nie hromadné sťahovanie)
-const WEBY_HLADANIE_HODIN = 24;   // rovnaké hľadanie sa do druhého dňa neopakuje
+const WEBY_HLADANIE_HODIN = 24;   // rovnaké hľadanie (s výsledkom) sa do druhého dňa neopakuje
 const WEBY_STRANKA_MAX = 3 * 1024 * 1024;
-const WEBY_AGENT = 'Mozilla/5.0 (compatible; EvidenciaReceptov/3.9; rodinna appka na recepty; +https://github.com/JustMajkiFTW/Evidencia-Receptov)';
+const WEBY_MAX_POCET = 20;        // najviac webov v Správe
+const WEBY_AGENT = 'Mozilla/5.0 (compatible; EvidenciaReceptov/3.10; rodinna appka na recepty; +https://github.com/JustMajkiFTW/Evidencia-Receptov)';
 
-/** Je hľadanie na kuchárskych weboch zapnuté? (cURL, kľúč Claude alebo Gemini, RECEPTY_WEBY nie je 0) */
+/** Je hľadanie na kuchárskych weboch zapnuté? (cURL, kľúč Claude alebo Gemini, aspoň jeden zapnutý web, RECEPTY_WEBY nie je 0) */
 function weby_zapnute(): bool
 {
-    return ai_env('RECEPTY_WEBY') !== '0' && function_exists('curl_init') && weby_ai_sluzby() !== [];
+    return ai_env('RECEPTY_WEBY') !== '0' && function_exists('curl_init') && weby_ai_sluzby() !== [] && weby_zoznam() !== [];
+}
+
+/** Pripojenie k databáze appky (premenná $pdo z config.php), alebo null (testy bez databázy). */
+function weby_pdo(): ?PDO
+{
+    $pdo = $GLOBALS['pdo'] ?? null;
+    return $pdo instanceof PDO ? $pdo : null;
+}
+
+/** Je tabuľka kucharske_weby? (migrácia 3.10) */
+function weby_v_db(PDO $pdo): bool
+{
+    static $je = [];
+    $kluc = spl_object_id($pdo);
+    if (!isset($je[$kluc])) {
+        try {
+            $pdo->query('SELECT 1 FROM kucharske_weby LIMIT 1');
+            $je[$kluc] = true;
+        } catch (Throwable $e) {
+            $je[$kluc] = false;
+        }
+    }
+    return $je[$kluc];
+}
+
+/**
+ * Všetky weby aj vypnuté, v poradí priority: kľúč => ['id', 'nazov', 'domena', 'poradie', 'zapnuty'].
+ * Z tabuľky kucharske_weby, bez nej WEBY_PREDVOLENE. $znova = načítať znova (po zmene v Správe).
+ */
+function weby_vsetky(bool $znova = false): array
+{
+    static $zoznam = null;
+    if ($zoznam !== null && !$znova) {
+        return $zoznam;
+    }
+    $pdo = weby_pdo();
+    $zoznam = [];
+    if ($pdo !== null && weby_v_db($pdo)) {
+        foreach ($pdo->query('SELECT id, kluc, nazov, domena, poradie, zapnuty FROM kucharske_weby ORDER BY poradie, id') as $r) {
+            $zoznam[(string) $r['kluc']] = ['id' => (int) $r['id'], 'nazov' => (string) $r['nazov'], 'domena' => (string) $r['domena'],
+                'poradie' => (int) $r['poradie'], 'zapnuty' => (bool) $r['zapnuty']];
+        }
+        return $zoznam;
+    }
+    $i = 0;
+    foreach (WEBY_PREDVOLENE as $kluc => $w) {
+        $zoznam[$kluc] = $w + ['id' => null, 'poradie' => ++$i, 'zapnuty' => true];
+    }
+    return $zoznam;
+}
+
+/** Zapnuté weby v poradí priority (najprv sa hľadá na prvom). */
+function weby_zoznam(): array
+{
+    return array_filter(weby_vsetky(), static fn($w) => $w['zapnuty']);
 }
 
 /** Služby, ktoré vedia hľadať na webe (Claude — web_search, Gemini — Google Search), v poradí z AI_PORADIE. */
@@ -37,13 +97,13 @@ function weby_ai_sluzby(): array
     return array_values(array_filter(ai_poradie(), static fn($s) => in_array($s, ['claude', 'gemini'], true)));
 }
 
-/** Názov webu („Varecha.sk") podľa kľúča. */
+/** Názov webu („Varecha.sk") podľa kľúča — aj vypnutého alebo zmazaného (staré tipy). */
 function weby_nazov(?string $web): ?string
 {
-    return $web !== null && isset(WEBY[$web]) ? WEBY[$web]['nazov'] : null;
+    return $web === null ? null : (weby_vsetky()[$web]['nazov'] ?? WEBY_PREDVOLENE[$web]['nazov'] ?? null);
 }
 
-/** Ktorý z webov je adresa (kľúč z WEBY), alebo null — iné weby appka neotvára. Len https a http. */
+/** Ktorý zo zapnutých webov je adresa (kľúč), alebo null — iné weby appka neotvára. Len https a http. */
 function weby_web_z_adresy(string $url): ?string
 {
     $casti = parse_url(trim($url));
@@ -51,14 +111,148 @@ function weby_web_z_adresy(string $url): ?string
         return null;
     }
     $host = strtolower($casti['host']);
-    foreach (WEBY as $kluc => $w) {
-        foreach ($w['domeny'] as $d) {
-            if ($host === $d || str_ends_with($host, '.' . $d)) {
-                return $kluc;
-            }
+    foreach (weby_zoznam() as $kluc => $w) {
+        $d = $w['domena'];
+        // varecha.pravda.sk: aj staršie adresy varecha.sk
+        if ($host === $d || str_ends_with($host, '.' . $d) || ($d === 'varecha.pravda.sk' && ($host === 'varecha.sk' || $host === 'www.varecha.sk'))) {
+            return $kluc;
         }
     }
     return null;
+}
+
+/** Domény zapnutých webov (pre odkazy v odpovediach Varečky). */
+function weby_domeny(): array
+{
+    return array_values(array_unique(array_column(weby_zoznam(), 'domena')));
+}
+
+/**
+ * Web podľa toho, ako ho povie človek alebo AI („Dobrej chuti", „varecha", „recepty.sk"): kľúč zapnutého webu, alebo null.
+ * Stačí názov v inom páde alebo doména.
+ */
+function weby_najdi_web(string $text): ?string
+{
+    $bezMedzier = str_replace(' ', '', surovina_key($text));
+    if ($bezMedzier === '') {
+        return null;
+    }
+    $kmene = weby_kmene($text);
+    foreach (weby_zoznam() as $kluc => $w) {
+        $kmeneNazvu = weby_kmene($w['nazov']);
+        if ($bezMedzier === $kluc || str_contains($w['domena'], $bezMedzier) || str_contains($bezMedzier, $w['domena'])
+                || ($kmeneNazvu && !array_diff($kmeneNazvu, $kmene))) {
+            return $kluc;
+        }
+    }
+    return null;
+}
+
+/* ----------------------------------------------------------------------
+   Správa → Kuchárske weby (3.10): pridať, poradie, zapnúť/vypnúť, zmazať
+   ---------------------------------------------------------------------- */
+
+/**
+ * Doména z toho, čo admin napíše („https://www.dobruchut.aktuality.sk/recepty/", „recepty.sk"): bez www,
+ * len verejné mená (nie IP adresa, localhost ani domáca sieť). Návrat: doména alebo null.
+ */
+function weby_domena_zo_vstupu(string $vstup): ?string
+{
+    $vstup = trim(mb_strtolower($vstup, 'UTF-8'));
+    if ($vstup === '') {
+        return null;
+    }
+    if (!preg_match('#^[a-z][a-z0-9+.-]*://#', $vstup)) {
+        $vstup = 'https://' . $vstup;
+    }
+    $c = parse_url($vstup);
+    if (!is_array($c) || !in_array($c['scheme'] ?? '', ['http', 'https'], true) || empty($c['host']) || isset($c['user']) || isset($c['port'])) {
+        return null;
+    }
+    $host = preg_replace('/^www\./', '', rtrim($c['host'], '.')) ?? '';
+    if (!preg_match('/^(?=.{4,190}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/', $host)
+            || preg_match('/\.(local|localhost|home|lan|internal|intranet|test|example|invalid|arpa|corp)$/', $host)) {
+        return null;
+    }
+    return $host;
+}
+
+/**
+ * Kľúč nového webu z domény („dobruchut.aktuality.sk" → „dobruchut"), jedinečný, najviac 20 znakov. Pôvodné tri weby
+ * dostanú späť svoj kľúč (staré tipy ho majú uložený), iný web kľúč pôvodného webu nedostane.
+ */
+function weby_novy_kluc(string $domena, array $obsadene): string
+{
+    foreach (WEBY_PREDVOLENE as $kluc => $w) {
+        if ($w['domena'] === $domena && !in_array($kluc, $obsadene, true)) {
+            return $kluc;
+        }
+    }
+    $obsadeny = static fn(string $k): bool => in_array($k, $obsadene, true) || isset(WEBY_PREDVOLENE[$k]);
+    $zaklad = substr(preg_replace('/[^a-z0-9]/', '', explode('.', $domena)[0]) ?: 'web', 0, 16);
+    $kluc = $zaklad;
+    for ($i = 2; $obsadeny($kluc); $i++) {
+        $kluc = $zaklad . $i;
+    }
+    return $kluc;
+}
+
+/** Pridá web na koniec poradia. Návrat: ['success'] alebo ['success' => false, 'error']. */
+function weby_pridaj(PDO $pdo, string $nazov, string $adresa): array
+{
+    $nazov = trim(preg_replace('/\s+/u', ' ', $nazov) ?? '');
+    $domena = weby_domena_zo_vstupu($adresa);
+    if ($nazov === '' || mb_strlen($nazov, 'UTF-8') > 60) {
+        return ['success' => false, 'error' => 'Napíš názov webu (najviac 60 znakov), napr. „Dobrú chuť".'];
+    }
+    if ($domena === null) {
+        return ['success' => false, 'error' => 'Adresa webu nie je správna. Napíš ju ako v prehliadači, napr. https://dobruchut.aktuality.sk/'];
+    }
+    $vsetky = weby_vsetky(true);
+    foreach ($vsetky as $w) {
+        if ($w['domena'] === $domena) {
+            return ['success' => false, 'error' => 'Web ' . $domena . ' už v zozname je (' . $w['nazov'] . ').'];
+        }
+    }
+    if (count($vsetky) >= WEBY_MAX_POCET) {
+        return ['success' => false, 'error' => 'Webov môže byť najviac ' . WEBY_MAX_POCET . '. Niektorý zmaž.'];
+    }
+    $poradie = (int) $pdo->query('SELECT COALESCE(MAX(poradie), 0) FROM kucharske_weby')->fetchColumn() + 1;
+    $pdo->prepare('INSERT INTO kucharske_weby (kluc, nazov, domena, poradie, zapnuty) VALUES (?, ?, ?, ?, 1)')
+        ->execute([weby_novy_kluc($domena, array_keys($vsetky)), $nazov, $domena, $poradie]);
+    weby_vsetky(true);
+    return ['success' => true];
+}
+
+/** Posunie web v poradí o jedno miesto vyššie (-1) alebo nižšie (+1). */
+function weby_posun(PDO $pdo, int $id, int $smer): void
+{
+    $idcka = array_values(array_filter(array_column(weby_vsetky(true), 'id')));
+    $i = array_search($id, $idcka, true);
+    $j = $i === false ? false : $i + ($smer < 0 ? -1 : 1);
+    if ($i === false || $j < 0 || $j >= count($idcka)) {
+        return;
+    }
+    [$idcka[$i], $idcka[$j]] = [$idcka[$j], $idcka[$i]];
+    $stmt = $pdo->prepare('UPDATE kucharske_weby SET poradie = ? WHERE id = ?');
+    foreach ($idcka as $poradie => $webId) {
+        $stmt->execute([$poradie + 1, $webId]);
+    }
+    weby_vsetky(true);
+}
+
+/** Zapne alebo vypne web (vypnutý sa nehľadá a jeho recepty appka neotvorí). */
+function weby_prepni(PDO $pdo, int $id): void
+{
+    $pdo->prepare('UPDATE kucharske_weby SET zapnuty = 1 - zapnuty WHERE id = ?')->execute([$id]);
+    weby_vsetky(true);
+}
+
+/** Zmaže web zo zoznamu (staré tipy si názov nechajú). */
+function weby_zmaz(PDO $pdo, int $id): void
+{
+    $pdo->prepare('DELETE FROM kucharske_weby WHERE id = ?')->execute([$id]);
+    weby_vsetky(true);
 }
 
 /** Adresa bez sledovacích parametrov a kotvy, vždy https (rovnaký recept = rovnaký kľúč v cache). */
@@ -331,30 +525,30 @@ function weby_text_stranky(string $html): string
  * 'nazov', 'autor', 'suroviny', 'postup', 'porcie', 'cas', 'text' (keď údaje receptu chýbajú)].
  * Pamätá sa WEBY_CACHE_DNI. Návrat: údaje alebo ['chyba' => text].
  */
-function weby_nacitaj(string $url): array
+function weby_nacitaj(string $url, bool $znova = false): array
 {
     $web = weby_web_z_adresy($url);
     if ($web === null) {
-        return ['chyba' => 'Recepty viem otvoriť len z webov ' . implode(', ', array_column(WEBY, 'nazov')) . '.'];
+        return ['chyba' => 'Recepty viem otvoriť len z webov ' . (implode(', ', array_column(weby_zoznam(), 'nazov')) ?: '(žiadny nie je zapnutý)') . '.'];
     }
     $url = weby_cista_adresa($url);
     $subor = weby_cache_priecinok() . '/recept-' . md5($url) . '.json';
-    if (is_file($subor) && filemtime($subor) > time() - WEBY_CACHE_DNI * 86400) {
+    if (!$znova && is_file($subor) && filemtime($subor) > time() - WEBY_CACHE_DNI * 86400) {
         $ulozene = json_decode((string) file_get_contents($subor), true);
         if (is_array($ulozene)) {
             return $ulozene;
         }
     }
     if (!weby_robots_povolene($url)) {
-        return ['chyba' => WEBY[$web]['nazov'] . ' túto stránku robotom nedovoľuje otvoriť (robots.txt), otvor ju v prehliadači.'];
+        return ['chyba' => weby_nazov($web) . ' túto stránku robotom nedovoľuje otvoriť (robots.txt), otvor ju v prehliadači.'];
     }
     [$kod, $html, $chyba] = weby_http_get($url);
     if ($kod !== 200 || $html === '') {
         debug_log('WEBY: ' . $url . ' sa nedá otvoriť (' . $kod . ($chyba !== '' ? ', ' . $chyba : '') . ')');
-        return ['chyba' => 'Recept na ' . WEBY[$web]['nazov'] . ' sa teraz nedá otvoriť' . ($kod === 404 ? ' (stránka už neexistuje)' : '') . '.'];
+        return ['chyba' => 'Recept na ' . weby_nazov($web) . ' sa teraz nedá otvoriť' . ($kod === 404 ? ' (stránka už neexistuje)' : '') . '.'];
     }
     $recept = weby_recept_z_html($html);
-    $vysledok = ['url' => $url, 'web' => $web, 'web_nazov' => WEBY[$web]['nazov']] + ($recept ?? [
+    $vysledok = ['url' => $url, 'web' => $web, 'web_nazov' => weby_nazov($web)] + ($recept ?? [
         'nazov' => preg_match('#<title[^>]*>(.*?)</title>#is', $html, $t) ? mb_substr(weby_text($t[1]), 0, 200, 'UTF-8') : '',
         'autor' => null, 'suroviny' => [], 'postup' => [], 'porcie' => null, 'cas' => null,
     ]);
@@ -370,57 +564,96 @@ function weby_nacitaj(string $url): array
    ---------------------------------------------------------------------- */
 
 /**
- * Nájde recepty na weboch. $uloha = čo hľadať (slovenská veta). Návrat: [['url', 'web', 'nazov']]
- * (len adresy z povolených webov, bez duplicít), prázdne pri chybe. Rovnaké hľadanie sa pamätá WEBY_HLADANIE_HODIN.
+ * Hľadá na jednom webe ($kluc). $uloha = čo hľadať (slovenská veta). Návrat: [['url', 'web', 'nazov']] — len adresy
+ * z toho webu, bez duplicít; prázdne, keď nič nenašla alebo AI zlyhala. Výsledok (nie prázdny) sa pamätá WEBY_HLADANIE_HODIN.
  */
-function weby_hladaj(string $uloha, int $max = 5): array
+function weby_hladaj_na_webe(string $uloha, string $kluc, int $max = 5): array
 {
-    if (!weby_zapnute()) {
+    $w = weby_zoznam()[$kluc] ?? null;
+    if ($w === null || !weby_zapnute()) {
         return [];
     }
-    $subor = weby_cache_priecinok() . '/hladanie-' . md5($uloha . '|' . $max) . '.json';
+    $subor = weby_cache_priecinok() . '/hladanie-' . md5($w['domena'] . '|' . $uloha . '|' . $max) . '.json';
     if (is_file($subor) && filemtime($subor) > time() - WEBY_HLADANIE_HODIN * 3600) {
         $ulozene = json_decode((string) file_get_contents($subor), true);
-        if (is_array($ulozene)) {
+        if (is_array($ulozene) && $ulozene) {
             return $ulozene;
         }
     }
-    $weby = implode(', ', array_map(static fn($w) => $w['nazov'] . ' (' . $w['hladat'] . ')', WEBY));
-    $pokyny = 'Si pomocník slovenskej rodinnej appky na recepty. Hľadáš recepty LEN na týchto kuchárskych weboch: ' . $weby . '. '
-        . 'Vyber konkrétne stránky receptov (nie kategórie, články ani diskusie), najviac ' . $max . ' rôznych jedál. '
+    $pokyny = 'Si pomocník slovenskej rodinnej appky na recepty. Hľadáš recepty LEN na kuchárskom webe ' . $w['nazov'] . ' (' . $w['domena'] . '). '
+        . 'Vyber konkrétne stránky receptov (nie kategórie, zoznamy, články ani diskusie), najviac ' . $max . '. '
         . 'Na konci vráť len JSON bez ďalšieho textu: {"recepty": [{"url": "celá adresa stránky receptu", "nazov": "názov receptu"}]}. '
         . 'Adresy ber len z výsledkov hľadania, nič si nevymýšľaj. Keď nič vhodné nenájdeš, vráť {"recepty": []}.';
-    $najdene = [];
+    $najdene = null;
     $chyby = [];
+    $sluzbaOk = '';
     foreach (weby_ai_sluzby() as $sluzba) {
-        $r = $sluzba === 'claude' ? weby_hladaj_claude($pokyny, $uloha) : weby_hladaj_gemini($pokyny, $uloha);
+        $r = $sluzba === 'claude' ? weby_hladaj_claude($pokyny, $uloha, $w['domena']) : weby_hladaj_gemini($pokyny, $uloha, $w['domena']);
         if ($r['ok']) {
             $najdene = $r['recepty'];
+            $sluzbaOk = AI_NAZVY[$sluzba];
             break;
         }
         $chyby[] = AI_NAZVY[$sluzba] . ': ' . $r['chyba'];
     }
-    if ($chyby && !$najdene) {
-        debug_log('WEBY: hľadanie zlyhalo — ' . implode('; ', $chyby));
+    if ($najdene === null) {
+        debug_log('WEBY: hľadanie na ' . $w['nazov'] . ' zlyhalo — ' . implode('; ', $chyby));
         return [];
     }
     $vysledok = [];
+    $ine = [];
     foreach ($najdene as $n) {
-        $url = is_array($n) ? (string) ($n['url'] ?? '') : '';
-        $web = weby_web_z_adresy($url);
-        if ($web === null) {
+        $url = is_array($n) ? trim((string) ($n['url'] ?? '')) : '';
+        if (weby_web_z_adresy($url) !== $kluc) {
+            if ($url !== '') {
+                $ine[] = $url;
+            }
             continue;
         }
         $url = weby_cista_adresa($url);
-        $vysledok[$url] ??= ['url' => $url, 'web' => $web, 'nazov' => mb_substr(weby_text($n['nazov'] ?? ''), 0, 200, 'UTF-8')];
+        $vysledok[$url] ??= ['url' => $url, 'web' => $kluc, 'nazov' => mb_substr(weby_text($n['nazov'] ?? ''), 0, 200, 'UTF-8')];
     }
     $vysledok = array_slice(array_values($vysledok), 0, $max);
-    @file_put_contents($subor, json_encode($vysledok, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    debug_log('WEBY: hľadanie na ' . $w['nazov'] . ' (' . $sluzbaOk . '): ' . count($vysledok) . ' adries'
+        . ($ine ? ', zahodené mimo webu: ' . implode(', ', array_slice($ine, 0, 3)) : '') . ' — ' . mb_substr($uloha, 0, 120, 'UTF-8'));
+    if ($vysledok) {
+        @file_put_contents($subor, json_encode($vysledok, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    }
     return $vysledok;
 }
 
-/** Claude s nástrojom web_search obmedzeným na povolené weby. Návrat: ['ok', 'recepty'] alebo ['ok' => false, 'chyba']. */
-function weby_hladaj_claude(string $pokyny, string $uloha): array
+/**
+ * Hľadá na weboch podľa priority (poradie v Správe → Kuchárske weby): najprv na prvom webe, potom na ďalších,
+ * kým nemá $max receptov. $len = len tento web (kľúč). Každý nájdený recept appka otvorí (overí, že stránka existuje
+ * a dá sa prečítať) a názov vezme zo stránky. Návrat: [['url', 'web', 'nazov']].
+ */
+function weby_hladaj(string $uloha, int $max = 5, ?string $len = null): array
+{
+    if (!weby_zapnute()) {
+        return [];
+    }
+    $vysledok = [];
+    foreach (weby_zoznam() as $kluc => $w) {
+        if ($len !== null && $kluc !== $len) {
+            continue;
+        }
+        foreach (weby_hladaj_na_webe($uloha, $kluc, $max) as $n) {
+            $r = weby_nacitaj($n['url']);
+            if (isset($r['chyba'])) {
+                debug_log('WEBY: ' . $n['url'] . ' — ' . $r['chyba']);
+                continue;
+            }
+            $vysledok[] = ['url' => $r['url'], 'web' => $kluc, 'nazov' => ($r['nazov'] ?? '') ?: $n['nazov']];
+            if (count($vysledok) >= $max) {
+                return $vysledok;
+            }
+        }
+    }
+    return $vysledok;
+}
+
+/** Claude s nástrojom web_search obmedzeným na jeden web. Návrat: ['ok', 'recepty'] alebo ['ok' => false, 'chyba']. */
+function weby_hladaj_claude(string $pokyny, string $uloha, string $domena): array
 {
     $sprava = [['role' => 'user', 'content' => $uloha]];
     $chyby = [];
@@ -430,8 +663,8 @@ function weby_hladaj_claude(string $pokyny, string $uloha): array
             [$kod, $telo, $chybaCurl] = ai_http_post(ai_adresa('claude') . '/messages',
                 ['x-api-key: ' . ai_env('ANTHROPIC_API_KEY'), 'anthropic-version: 2023-06-01'], [
                     'model' => $model, 'max_tokens' => 4000, 'system' => $pokyny, 'messages' => $spravy,
-                    'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => 4,
-                        'allowed_domains' => array_values(array_column(WEBY, 'hladat')),
+                    'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => 3,
+                        'allowed_domains' => [$domena],
                         'user_location' => ['type' => 'approximate', 'country' => 'SK', 'timezone' => 'Europe/Bratislava']]],
                 ], 120);
             if ($kod !== 200) {
@@ -444,11 +677,22 @@ function weby_hladaj_claude(string $pokyny, string $uloha): array
                 continue;
             }
             $json = ai_json_z_textu((string) ai_text_odpovede('claude', $data));
-            if (!is_array($json['recepty'] ?? null)) {
+            // aj výsledky hľadania samotné (keď AI v JSON niečo vynechá alebo ho nenapíše)
+            $zdroje = [];
+            foreach ($data['content'] ?? [] as $blok) {
+                if (($blok['type'] ?? '') === 'web_search_tool_result' && is_array($blok['content'] ?? null)) {
+                    foreach ($blok['content'] as $v) {
+                        if (is_string($v['url'] ?? null)) {
+                            $zdroje[] = ['url' => $v['url'], 'nazov' => (string) ($v['title'] ?? '')];
+                        }
+                    }
+                }
+            }
+            if (!is_array($json['recepty'] ?? null) && !$zdroje) {
                 $chyby[] = $model . ' — nečitateľná odpoveď';
                 break;
             }
-            return ['ok' => true, 'recepty' => $json['recepty']];
+            return ['ok' => true, 'recepty' => array_merge(is_array($json['recepty'] ?? null) ? $json['recepty'] : [], $zdroje)];
         }
         if ($chyby && str_contains(end($chyby), '(401)')) {
             break;
@@ -457,15 +701,18 @@ function weby_hladaj_claude(string $pokyny, string $uloha): array
     return ['ok' => false, 'chyba' => implode('; ', $chyby) ?: 'bez odpovede'];
 }
 
-/** Gemini s Google Search. Adresy z presmerovaní Google (grounding) sa rozbalia. */
-function weby_hladaj_gemini(string $pokyny, string $uloha): array
+/**
+ * Gemini s Google Search. Adresy berie zo zdrojov hľadania (groundingMetadata — presmerovania Google sa rozbalia)
+ * aj z JSON v odpovedi; text odpovede býva pri adresách nepresný, preto sa každá adresa potom overí otvorením.
+ */
+function weby_hladaj_gemini(string $pokyny, string $uloha, string $domena): array
 {
     $chyby = [];
     foreach (ai_modely('gemini') as $model) {
         [$kod, $telo, $chybaCurl] = ai_http_post(ai_adresa('gemini') . '/models/' . rawurlencode($model) . ':generateContent',
             ['x-goog-api-key: ' . ai_env('GEMINI_API_KEY')], [
                 'systemInstruction' => ['parts' => [['text' => $pokyny]]],
-                'contents' => [['role' => 'user', 'parts' => [['text' => $uloha . "\nHľadaj napr. site:" . implode(' OR site:', array_column(WEBY, 'hladat'))]]]],
+                'contents' => [['role' => 'user', 'parts' => [['text' => $uloha . "\nHľadaj len site:" . $domena]]]],
                 'tools' => [['google_search' => new stdClass()]],
             ], 120);
         if ($kod !== 200) {
@@ -477,16 +724,22 @@ function weby_hladaj_gemini(string $pokyny, string $uloha): array
         }
         $data = json_decode($telo, true);
         $json = ai_json_z_textu((string) ai_text_odpovede('gemini', $data));
-        if (!is_array($json['recepty'] ?? null)) {
-            $chyby[] = $model . ' — nečitateľná odpoveď';
-            continue;
-        }
         $recepty = [];
-        foreach ($json['recepty'] as $r) {
+        foreach (is_array($json['recepty'] ?? null) ? $json['recepty'] : [] as $r) {
             if (is_array($r) && is_string($r['url'] ?? null)) {
                 $r['url'] = weby_rozbal_presmerovanie($r['url']);
                 $recepty[] = $r;
             }
+        }
+        $zdroje = array_slice($data['candidates'][0]['groundingMetadata']['groundingChunks'] ?? [], 0, 8);
+        foreach ($zdroje as $z) {
+            if (is_string($z['web']['uri'] ?? null)) {
+                $recepty[] = ['url' => weby_rozbal_presmerovanie($z['web']['uri']), 'nazov' => ''];
+            }
+        }
+        if (!$recepty && !is_array($json['recepty'] ?? null)) {
+            $chyby[] = $model . ' — nečitateľná odpoveď';
+            continue;
         }
         return ['ok' => true, 'recepty' => $recepty];
     }
@@ -575,11 +828,30 @@ function weby_tipy_pre_obchod(string $obchod, array $akcie, int $max = WEBY_TIPY
     }
     $nazvy = array_slice(array_keys($vAkcii), 0, 40);
     $uloha = 'Tento týždeň sú v obchode ' . LETAKY_OBCHODY[$obchod]['nazov'] . ' v akcii tieto suroviny: ' . implode('; ', $nazvy) . '. '
-        . 'Nájdi na weboch ' . ($max + 3) . ' receptov na hlavné jedlo na obed (aj ľahké alebo fit, nie polievky, raňajky, dezerty, koláče, '
+        . 'Nájdi ' . ($max + 2) . ' receptov na hlavné jedlo na obed (aj ľahké alebo fit, nie polievky, raňajky, dezerty, koláče, '
         . 'pečivo ani nátierky), z ktorých každý použije aspoň ' . LETAKY_MIN_SUROVIN . ' z týchto surovín — čím viac, tým lepšie. '
         . 'Bežné slovenské rodinné jedlá, rôzne druhy mäsa a príloh.';
+    // 3.10: weby po jednom podľa priority — najprv prvý, ďalší až keď z predošlých nie je dosť tipov
+    $najdene = [];
+    foreach (array_keys(weby_zoznam()) as $kluc) {
+        if (count($najdene) >= $max) {
+            break;
+        }
+        $najdene = array_merge($najdene, weby_tipy_z_webu($uloha, $kluc, $obchod, $vAkcii, $max));
+    }
     $tipy = [];
-    foreach (weby_hladaj($uloha, $max + 3) as $n) {
+    foreach ($najdene as $t) {
+        $tipy[$t['url']] ??= $t;
+    }
+    // poradie: web s vyššou prioritou prvý, v rámci webu viac surovín v akcii
+    return array_slice(array_values($tipy), 0, $max);
+}
+
+/** Tipy z jedného webu: nájdené recepty, ktoré majú aspoň LETAKY_MIN_SUROVIN surovín v akcii (najviac surovín prvé). */
+function weby_tipy_z_webu(string $uloha, string $kluc, string $obchod, array $vAkcii, int $max): array
+{
+    $tipy = [];
+    foreach (weby_hladaj_na_webe($uloha, $kluc, $max + 2) as $n) {
         $r = weby_nacitaj($n['url']);
         if (isset($r['chyba']) || !$r['suroviny']) {
             // bez údajov receptu (zoznamu surovín) sa tip neodporučí
@@ -596,7 +868,7 @@ function weby_tipy_pre_obchod(string $obchod, array $akcie, int $max = WEBY_TIPY
     }
     $tipy = array_values($tipy);
     usort($tipy, static fn($a, $b) => count($b['suroviny']) <=> count($a['suroviny']));
-    return array_slice($tipy, 0, $max);
+    return $tipy;
 }
 
 /** Súbor so zásobou tipov z webov pre obchod (vybrané pre aktuálne akcie). */
@@ -605,12 +877,18 @@ function weby_uvod_subor(string $obchod): string
     return letaky_cache_priecinok() . '/uvod-web-' . preg_replace('/[^a-z]/', '', $obchod) . '.json';
 }
 
+/** Značka zásoby tipov z webov: aktuálne akcie obchodu a zapnuté weby v poradí (zmena v Správe = hľadať znova). */
+function weby_uvod_znacka(array $akcie, string $obchod): string
+{
+    return md5(letaky_uvod_znacka($akcie, $obchod) . '|' . implode(',', weby_domeny()));
+}
+
 /** Tipy z webov, ktoré platia pre aktuálne akcie obchodu (bez hľadania). */
 function weby_uvod_tipy(array $akcie, string $obchod): array
 {
     $subor = weby_uvod_subor($obchod);
     $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
-    return is_array($data) && ($data['znacka'] ?? '') === letaky_uvod_znacka($akcie, $obchod) ? ($data['tipy'] ?? []) : [];
+    return is_array($data) && ($data['znacka'] ?? '') === weby_uvod_znacka($akcie, $obchod) ? ($data['tipy'] ?? []) : [];
 }
 
 /** Obchody s akciami, pre ktoré ešte nie sú tipy z webov (alebo sa naposledy nenašli pred viac ako 12 hodinami). */
@@ -623,7 +901,7 @@ function weby_uvod_chybaju(array $akcie): array
     foreach (array_unique(array_column($akcie, 'obchod')) as $obchod) {
         $subor = weby_uvod_subor($obchod);
         $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
-        if (!is_array($data) || ($data['znacka'] ?? '') !== letaky_uvod_znacka($akcie, $obchod)
+        if (!is_array($data) || ($data['znacka'] ?? '') !== weby_uvod_znacka($akcie, $obchod)
                 || (!($data['tipy'] ?? []) && (int) ($data['cas'] ?? 0) < time() - 2 * LETAKY_KONTROLA_HODIN * 3600)) {
             $chybaju[] = $obchod;
         }
@@ -635,10 +913,10 @@ function weby_uvod_chybaju(array $akcie): array
 function weby_uvod_priprav_obchod(array $akcie, string $obchod): array
 {
     $tipy = weby_tipy_pre_obchod($obchod, $akcie);
-    @file_put_contents(weby_uvod_subor($obchod), json_encode(['znacka' => letaky_uvod_znacka($akcie, $obchod), 'cas' => time(),
+    @file_put_contents(weby_uvod_subor($obchod), json_encode(['znacka' => weby_uvod_znacka($akcie, $obchod), 'cas' => time(),
         'tipy' => $tipy], JSON_UNESCAPED_UNICODE), LOCK_EX);
     if ($tipy) {
-        debug_log('WEBY: tipy pre ' . $obchod . ': ' . implode(', ', array_map(static fn($t) => $t['nazov'] . ' (' . WEBY[$t['web']]['nazov'] . ')', $tipy)));
+        debug_log('WEBY: tipy pre ' . $obchod . ': ' . implode(', ', array_map(static fn($t) => $t['nazov'] . ' (' . weby_nazov($t['web']) . ')', $tipy)));
     }
     return $tipy;
 }

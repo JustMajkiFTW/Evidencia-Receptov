@@ -4111,11 +4111,11 @@ const asistent = (function initAsistent() {
     }
 
     /**
-     * 3.9: odkazy na recepty z kuchárskych webov (Varecha.sk, Recepty.sk, Dobrú chuť) v podrobnostiach sa dajú ťuknúť.
+     * 3.9: odkazy na recepty z kuchárskych webov (od 3.10 tie zo Správy → Kuchárske weby) v podrobnostiach sa dajú ťuknúť.
      * Iné adresy ostanú obyčajný text.
      */
     function textSOdkazmiNaWeby(text) {
-        const weby = ['varecha.pravda.sk', 'varecha.sk', 'recepty.sk', 'dobruchut.aktuality.sk'];
+        const weby = (window.APP_WEBY_DOMENY || []).concat(['varecha.sk']); // 3.10: weby zo Správy → Kuchárske weby
         const casti = [];
         let posledny = 0;
         for (const m of text.matchAll(/https:\/\/[^\s<>"')\]]+/g)) {

@@ -446,17 +446,20 @@ function mcp_nastroje(PDO $pdo): array
     }
 
     if (weby_zapnute()) { // 3.9: recepty z kuchárskych webov
-        $weby = implode(', ', array_column(WEBY, 'nazov'));
+        $weby = implode(', ', array_column(weby_zoznam(), 'nazov'));
         $nastroje[] = [
             'name'        => 'hladaj_na_webe',
             'title'       => 'Hľadaj recepty na webe',
-            'description' => 'Hľadá recepty na kuchárskych weboch ' . $weby . ' a vráti nájdené recepty (názov, web, odkaz). '
-                . 'Použi, keď chce recept z internetu („nájdi na internete recept na…", „čo je na Varechu na…"), alebo keď recept nie je v appke '
-                . 'ani v rodinných kuchárkach. Celý recept (suroviny a postup) potom prečítaj cez recept_z_webu. Pri recepte z webu vždy povedz, z ktorého webu je.',
+            'description' => 'Hľadá recepty na kuchárskych weboch v tomto poradí: ' . $weby . ' (najprv prvý, ďalší až keď tam nie je dosť receptov) '
+                . 'a vráti nájdené recepty (názov, web, odkaz). Použi, keď chce recept z internetu („nájdi na internete recept na…"), alebo keď recept '
+                . 'nie je v appke ani v rodinných kuchárkach. Keď spomenie konkrétny web („na Dobrej chuti", „na Varechu"), pošli ho v parametri web. '
+                . 'Keď povie presný názov receptu, pošli ho do dotaz celý. Celý recept (suroviny a postup) potom prečítaj cez recept_z_webu. '
+                . 'Pri recepte z webu vždy povedz, z ktorého webu je.',
             'inputSchema' => [
                 'type'       => 'object',
                 'properties' => [
-                    'dotaz' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 200, 'description' => 'Čo hľadať, napr. „kurací perkelt", „rýchla večera s cuketou".'],
+                    'dotaz' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 200, 'description' => 'Názov receptu alebo čo hľadať, napr. „Kurací perkelt s haluškami", „rýchla večera s cuketou".'],
+                    'web'   => ['type' => 'string', 'maxLength' => 100, 'description' => 'Len tento web, keď ho používateľ spomenul (názov alebo adresa): ' . $weby . '.'],
                     'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 5, 'description' => 'Koľko receptov vrátiť (predvolene 3).'],
                 ],
                 'required'   => ['dotaz'],
@@ -1543,21 +1546,31 @@ function mcp_hladaj_v_kucharkach(PDO $pdo, array $a): array
         'data' => ['pocet' => count($vysledky), 'strany' => $vysledky]];
 }
 
-/** 3.9: recepty na kuchárskych weboch (Varecha.sk, Recepty.sk, Dobrú chuť) — názov, web, odkaz. */
+/** 3.9: recepty na kuchárskych weboch — od 3.10 podľa priority webov zo Správy, aj len na jednom webe. */
 function mcp_hladaj_na_webe(array $a): array
 {
     $dotaz = is_string($a['dotaz'] ?? null) ? mb_substr(trim($a['dotaz']), 0, 200, 'UTF-8') : '';
     if (mb_strlen($dotaz, 'UTF-8') < 2) {
         return ['chyba' => 'Napíš, aký recept hľadať.'];
     }
+    $weby = implode(', ', array_column(weby_zoznam(), 'nazov'));
+    $len = null;
+    if (is_string($a['web'] ?? null) && trim($a['web']) !== '') {
+        $len = weby_najdi_web($a['web']);
+        if ($len === null) {
+            return ['chyba' => 'Web „' . trim($a['web']) . '" v appke nie je. Hľadať viem na: ' . $weby . '.'];
+        }
+    }
     $limit = mcp_cele_cislo($a['limit'] ?? null);
     $limit = $limit !== null && $limit >= 1 ? min($limit, 5) : 3;
-    $najdene = weby_hladaj('Nájdi recepty: ' . $dotaz . '. Bežné domáce recepty, rôzne varianty.', $limit);
+    $uloha = 'Nájdi recept „' . $dotaz . '“. Ak je na webe recept s presne takým alebo veľmi podobným názvom, daj ho prvý, potom podobné recepty.';
+    $najdene = weby_hladaj($uloha, $limit, $len);
+    $kde = $len !== null ? weby_nazov($len) : $weby;
     if (!$najdene) {
-        return ['text' => 'Na weboch ' . implode(', ', array_column(WEBY, 'nazov')) . ' som na „' . $dotaz . '" teraz nič nenašiel. '
-            . 'Skús iné slová alebo navrhni recept z vlastných vedomostí.', 'data' => ['recepty' => []]];
+        return ['text' => 'Na ' . $kde . ' som na „' . $dotaz . '" teraz nič nenašiel. Skús iné slová, iný web, alebo nech pošle odkaz na recept '
+            . '(ten prečítaš cez recept_z_webu).', 'data' => ['recepty' => []]];
     }
-    $recepty = array_map(static fn($n) => ['nazov' => $n['nazov'], 'web' => WEBY[$n['web']]['nazov'], 'url' => $n['url']], $najdene);
+    $recepty = array_map(static fn($n) => ['nazov' => $n['nazov'], 'web' => weby_nazov($n['web']), 'url' => $n['url']], $najdene);
     return ['text' => "Recepty na weboch:\n" . implode("\n", array_map(static fn($r) => '- ' . ($r['nazov'] ?: 'Recept') . ' (' . $r['web'] . '): ' . $r['url'], $recepty))
         . "\n(Celý recept prečítaš cez recept_z_webu. Pri recepte vždy povedz, z ktorého webu je.)",
         'data' => ['recepty' => $recepty]];

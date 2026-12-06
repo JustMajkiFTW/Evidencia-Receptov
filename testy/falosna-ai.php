@@ -150,20 +150,16 @@ function fotka_nakup_odpoved(string $pokyny): ?string
 }
 
 /**
- * Hľadanie receptov na kuchárskych weboch (3.9): appka musí hľadanie obmedziť na Varecha.sk, Recepty.sk a Dobrú chuť.
+ * Hľadanie receptov na kuchárskych weboch (3.9, od 3.10 po jednom webe podľa priority): pokyny musia menovať jeden web.
  * „Nájde" len recept z iného webu — appka ho musí zahodiť (a nič neotvára, test nejde na internet).
+ * Návrat: [text odpovede, doména webu z pokynov] alebo null.
  */
-function weby_odpoved(string $pokyny): ?string
+function weby_odpoved(string $pokyny): ?array
 {
-    if (!str_contains($pokyny, 'Hľadáš recepty LEN na týchto kuchárskych weboch')) {
+    if (!preg_match('/Hľadáš recepty LEN na kuchárskom webe .+? \(([a-z0-9.-]+)\)/u', $pokyny, $m)) {
         return null;
     }
-    foreach (['varecha.pravda.sk', 'recepty.sk', 'dobruchut.aktuality.sk'] as $web) {
-        if (!str_contains($pokyny, $web)) {
-            chyba(400, 'V pokynoch chýba web ' . $web);
-        }
-    }
-    return json_encode(['recepty' => [['url' => 'https://zly-web.sk/recept/perkelt', 'nazov' => 'Perkelt z iného webu']]], JSON_UNESCAPED_UNICODE);
+    return [json_encode(['recepty' => [['url' => 'https://zly-web.sk/recept/perkelt', 'nazov' => 'Perkelt z iného webu']]], JSON_UNESCAPED_UNICODE), $m[1]];
 }
 
 /** Prvý riadok výsledku nástroja do záverečnej odpovede. „tipy na obrazovke" (3.6.1): ako skutočná AI, ktorá zabudla na ===. */
@@ -258,10 +254,10 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
     }
     // Recepty z webov (3.9): s nástrojom Google Search
     if (($weby = weby_odpoved((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''))) !== null) {
-        if (!isset($telo['tools'][0]['google_search'])) {
-            chyba(400, 'Hľadanie na webe bez nástroja google_search.');
+        if (!isset($telo['tools'][0]['google_search']) || !str_contains((string) ($telo['contents'][0]['parts'][0]['text'] ?? ''), 'site:' . $weby[1])) {
+            chyba(400, 'Hľadanie na webe bez nástroja google_search alebo bez site:.');
         }
-        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => $weby]]], 'finishReason' => 'STOP']]]);
+        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => $weby[0]]]], 'finishReason' => 'STOP']]]);
     }
     $casti = $telo['contents'][0]['parts'] ?? [];
     $vyziva = vyziva_odpoved((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''),
@@ -358,11 +354,11 @@ if ($cesta === '/claude/messages') {
     // Recepty z webov (3.9): nástroj web_search obmedzený na tri kuchárske weby
     if (($weby = weby_odpoved(is_string($telo['system'] ?? null) ? $telo['system'] : '')) !== null) {
         $hladanie = $telo['tools'][0] ?? [];
-        if (($hladanie['type'] ?? '') !== 'web_search_20250305' || count($hladanie['allowed_domains'] ?? []) !== 3) {
-            chyba(400, 'Hľadanie na webe bez web_search obmedzeného na kuchárske weby.');
+        if (($hladanie['type'] ?? '') !== 'web_search_20250305' || ($hladanie['allowed_domains'] ?? []) !== [$weby[1]]) {
+            chyba(400, 'Hľadanie na webe bez web_search obmedzeného na jeden kuchársky web.');
         }
         odpovedz(200, ['id' => 'msg_w', 'type' => 'message', 'role' => 'assistant', 'stop_reason' => 'end_turn',
-            'content' => [['type' => 'text', 'text' => 'Našiel som: ' . $weby]]]);
+            'content' => [['type' => 'text', 'text' => 'Našiel som: ' . $weby[0]]]]);
     }
     $casti = is_array($telo['messages'][0]['content'] ?? null) ? $telo['messages'][0]['content'] : [];
     $vyziva = vyziva_odpoved(is_string($telo['system'] ?? null) ? $telo['system'] : '',

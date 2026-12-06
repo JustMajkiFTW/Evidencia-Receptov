@@ -195,6 +195,10 @@ asistent_s_falosnou_ai() { # $1 = databáza
         zastav_server
         kontrola_logov
     done
+    # Recepty z webov (3.10): hľadanie po jednom webe podľa priority s falošnou AI (bez internetu)
+    if ! (cd "$APP" && FALOSNA_AI="$ai" "$PHP" testy/weby.php >/dev/null); then
+        zlyhanie "Hľadanie na kuchárskych weboch s falošnou AI zlyhalo (php testy/weby.php s FALOSNA_AI)."
+    fi
     kill "$AI_PID" 2>/dev/null && wait "$AI_PID" 2>/dev/null
     AI_PID=""
 }

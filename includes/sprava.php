@@ -4,7 +4,7 @@
  *
  * Správa vyzerá rovnako ako zvyšok appky:
  *  - PC a tablet (od 768 px): bočná ponuka ako na stránke receptov, pod položkou
- *    Správa sú jej časti (Používatelia, Kategórie, Suroviny, Kuchárky, Zmeny, Prevod surovín),
+ *    Správa sú jej časti (Používatelia, Kategórie, Suroviny, Kuchárky, Kuchárske weby, Zmeny, Prevod surovín),
  *    vpravo veľký nadpis a obsah.
  *  - Telefón: veľký nadpis, štyri tlačidlá s časťami Správy a spodná lišta
  *    (Recepty, Pridať, Nákup, Viac). Lišta vedie späť do appky, kde sa cez
@@ -28,6 +28,7 @@ const SPRAVA_CASTI = [
     'kategorie'    => ['kategorie.php', 'bi-tags', 'Kategórie receptov', 'Kategórie'],
     'suroviny'     => ['suroviny.php', 'bi-basket', 'Suroviny', 'Suroviny'],
     'kucharky'     => ['kucharky.php', 'bi-book', 'Kuchárky v PDF', 'Kuchárky'],
+    'weby'         => ['weby.php', 'bi-globe2', 'Kuchárske weby', 'Weby'], // 3.10
     'zmeny'        => ['zmeny.php', 'bi-clock-history', 'Zmeny vo verziách', 'Zmeny'],
     'prevod'       => ['prevod-surovin.php', 'bi-arrow-left-right', 'Prevod surovín', 'Prevod'],
 ];
@@ -95,7 +96,7 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=70">
+    <link rel="stylesheet" href="../style.css?v=71">
 </head>
 <body class="ma-spodnu-listu sprava">
 

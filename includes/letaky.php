@@ -1627,17 +1627,32 @@ function letaky_uvod_zasoba(PDO $pdo, ?array $akcie = null): array
     return array_values($zasoba);
 }
 
+/** Poradie zdrojov tipu na dnešný obed (3.10): najprv kuchárske weby, potom rodinné kuchárky, až potom recepty z appky. */
+const LETAKY_UVOD_PORADIE = ['web', 'kucharka', 'recept'];
+
 /**
- * Tip na recept pri otvorení appky: náhodne zo zásoby, ale nie ten istý ako minule ($minule = kľúč tipu).
- * Návrat: prvok zásoby alebo null.
+ * Tip na recept pri otvorení appky (3.10): z prvého zdroja podľa LETAKY_UVOD_PORADIE, ktorý v zásobe niečo má,
+ * náhodne a nie ten istý ako minule ($minule = kľúč tipu), keď je z čoho vyberať. Návrat: prvok zásoby alebo null.
  */
 function letaky_tip_na_dnes(PDO $pdo, ?array $akcie = null, ?string $minule = null): ?array
 {
-    $zasoba = letaky_uvod_zasoba($pdo, $akcie);
-    if (count($zasoba) > 1 && $minule !== null) {
-        $zasoba = array_values(array_filter($zasoba, static fn($t) => $t['kluc'] !== $minule));
+    return letaky_tip_zo_zasoby(letaky_uvod_zasoba($pdo, $akcie), $minule);
+}
+
+/** Výber tipu zo zásoby (zvlášť kvôli testom): zdroj podľa LETAKY_UVOD_PORADIE, v ňom náhodne, nie minulý. */
+function letaky_tip_zo_zasoby(array $zasoba, ?string $minule = null): ?array
+{
+    foreach (LETAKY_UVOD_PORADIE as $druh) {
+        $tipy = array_values(array_filter($zasoba, static fn($t) => ($t['druh'] ?? '') === $druh));
+        if (!$tipy) {
+            continue;
+        }
+        if (count($tipy) > 1 && $minule !== null) {
+            $tipy = array_values(array_filter($tipy, static fn($t) => $t['kluc'] !== $minule));
+        }
+        return $tipy[random_int(0, count($tipy) - 1)];
     }
-    return $zasoba ? $zasoba[random_int(0, count($zasoba) - 1)] : null;
+    return null;
 }
 
 /** Tlačidlo Do nákupu pri tipe z kuchárky na úvode: suroviny v akcii do nákupu (zdroj = názov jedla). */
