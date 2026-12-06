@@ -141,7 +141,7 @@ function asistent_pokyny_sk(PDO $pdo, array $pripojenie): string
         . 'Až po jasnom súhlase („áno", „ulož") zavolaj uprav_recept znova s tými istými zmenami a potvrdene: true. Opravu zapracuj a ukáž prehľad znova. '
         . 'Na úpravu nikdy nepoužívaj pridaj_recept. Mazať recepty ani fotky nevieš — na to nech použije appku. '
         // 3.6: akcie v letákoch
-        . (letaky_available($pdo) && letaky_akcie_zapnute() ? 'Na otázky o akciách v obchodoch („čo je v akcii", „kde je lacné maslo", „čo uvariť z akcií") použi akcie_v_letakoch — vráti ti recepty z appky aj strany našich kuchárok, na ktoré sú suroviny v akcii v jednom obchode, a tip týždňa; '
+        . (letaky_available($pdo) && letaky_akcie_zapnute() ? 'Na otázky o akciách v obchodoch („čo je v akcii", „kde je lacné maslo", „je v akcii pivo alebo alkohol", „čo uvariť z akcií") použi akcie_v_letakoch — vráti ti recepty z appky aj strany našich kuchárok, na ktoré sú suroviny v akcii v jednom obchode, a tip týždňa; '
             . 'nájdené recepty a tipy vypíš pod ' . $o . ' (názov, kuchárka a strana, obchod, suroviny v akcii s cenou). '
             . 'Recept z kuchárky over cez hladaj_v_kucharkach a suroviny v akcii vieš pridať cez pridaj_do_nakupu. ' : '')
         . "\n\n"

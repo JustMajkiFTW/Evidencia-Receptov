@@ -87,6 +87,13 @@ $u = letaky_upozornenie_text(['obchod' => 'billa', 'nazov' => 'Ratatouille', 'ku
     ['nazov' => 'Cuketa'], ['nazov' => 'Baklažán'], ['nazov' => 'Rajčiny'], ['nazov' => 'Cesnak'], ['nazov' => 'Cibuľa']]]);
 over($u['text'] === 'Cuketa, baklažán, rajčiny, cesnak a ďalšie sú v akcii v Bille (Babkina kuchárka, str. 45). Ťukni a pridám ich do nákupu.',
     'Text upozornenia na recept z kuchárky (kniha a strana)', $u['text']);
+// 3.14: alkohol v akciách — druh na začiatku názvu alebo surovina, celé slová („Ocot vínny" ani „Rumová aróma" nie sú alkohol)
+over(letaky_je_alkohol('Pivo Zlatý Bažant 12 %') && letaky_je_alkohol('Frankovka modrá 0,75 l', 'Víno červené') && letaky_je_alkohol('Rum Božkov')
+    && letaky_je_alkohol('Nealko pivo Birell') && letaky_je_alkohol('Likér vaječný Kalnas') && letaky_je_alkohol('Šampanské Hubert')
+    && !letaky_je_alkohol('Ocot vínny', 'Ocot') && !letaky_je_alkohol('Rumová aróma Dr. Oetker') && !letaky_je_alkohol('Maslo 82 %', 'Maslo')
+    && !letaky_je_alkohol('Pivný syr'), 'Akcia je alkohol (pivo, víno, liehoviny), ocot ani aróma nie');
+over(letaky_dotaz_je_alkohol('alkohol') && letaky_dotaz_je_alkohol('Alkoholické nápoje') && letaky_dotaz_je_alkohol('liehoviny')
+    && !letaky_dotaz_je_alkohol('pivo') && !letaky_dotaz_je_alkohol('maslo'), 'Dotaz „alkohol" znamená všetok alkohol, „pivo" len pivo');
 over(letaky_kmen('kuracie') === 'kurac' && letaky_kmen('muka') === 'muk' && letaky_kmen('vajcia') === 'vajc',
     'Kmeň slova na hľadanie v kuchárkach', letaky_kmen('kuracie') . ' ' . letaky_kmen('muka'));
 $strana = surovina_key('Ratatouille: 2 cukety, 1 baklažán, 500 g rajčín, 3 strúčiky cesnaku. Cuketu nakrájame…');
@@ -255,6 +262,14 @@ if (getenv('TEST_DB_NAME')) {
             $pdo->prepare('INSERT INTO letaky_akcie (letak_id, obchod, produkt, surovina_id, cena) VALUES (?, ?, ?, ?, ?)')
                 ->execute([$letakId, 'billa', $nazov . ' (Billa)', $suroviny[$nazov], $cena]);
         }
+        // 3.14: alkohol v akciách má príznak alkohol (hľadanie „alkohol"), ocot nie — potom preč, aby neovplyvnil tipy
+        $vlozAkciu = $pdo->prepare('INSERT INTO letaky_akcie (letak_id, obchod, produkt, surovina_id, cena) VALUES (?, ?, ?, NULL, ?)');
+        $vlozAkciu->execute([$letakId, 'billa', 'Pivo Zlatý Bažant 12 % (test)', 0.79]);
+        $vlozAkciu->execute([$letakId, 'billa', 'Ocot vínny (test)', 0.59]);
+        $priznak = array_column(array_filter(letaky_aktualne_akcie($pdo, 'billa'), static fn($a) => str_ends_with($a['produkt'], '(test)')), 'alkohol', 'produkt');
+        over(($priznak['Pivo Zlatý Bažant 12 % (test)'] ?? null) === true && ($priznak['Ocot vínny (test)'] ?? null) === false,
+            'Akcie z databázy majú príznak alkohol (pivo áno, ocot vínny nie)', json_encode($priznak, JSON_UNESCAPED_UNICODE));
+        $pdo->prepare("DELETE FROM letaky_akcie WHERE letak_id = ? AND produkt LIKE '%(test)'")->execute([$letakId]);
         $pdo->prepare("INSERT INTO kucharky (subor, nazov, pocet_stran, stav) VALUES (?, ?, 1, 'ok')")
             ->execute(['test-tip-' . getmypid() . '.pdf', 'Testovacia zeleninová kuchárka']);
         $kucharkaId = (int) $pdo->lastInsertId();

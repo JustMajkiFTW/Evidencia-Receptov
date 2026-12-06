@@ -490,14 +490,15 @@ function mcp_nastroje(PDO $pdo): array
         $nastroje[] = [
             'name'        => 'akcie_v_letakoch',
             'title'       => 'Akcie v letákoch',
-            'description' => 'Čo je teraz v akcii v letákoch obchodov Kaufland, Tesco, Lidl a Billa (potraviny, ceny, do kedy platí). '
-                . 'S dotazom („maslo", „kuracie mäso") vráti len zodpovedajúce akcie, najlacnejšie prvé. Bez dotazu vráti recepty z appky '
+            'description' => 'Čo je teraz v akcii v letákoch obchodov Kaufland, Tesco, Lidl a Billa (potraviny aj alkohol, ceny, do kedy platí). '
+                . 'S dotazom („maslo", „kuracie mäso", „pivo", „alkohol" = všetko pivo, víno a liehoviny) vráti len zodpovedajúce akcie, najlacnejšie prvé. '
+                . 'Drogériu, sladené nápoje a nepotraviny appka z letákov nesleduje. Bez dotazu vráti recepty z appky '
                 . 'a strany rodinných kuchárok, na ktoré sú v jednom obchode v akcii aspoň tri suroviny. Použi na „čo je v akcii", „kde je lacné maslo", „čo uvariť z akcií". '
                 . 'Ceny ber ako z letáka (môžu platiť len s kartou obchodu — to je v podmienke).',
             'inputSchema' => [
                 'type'       => 'object',
                 'properties' => [
-                    'dotaz'  => ['type' => 'string', 'maxLength' => 100, 'description' => 'Potravina alebo surovina, napr. „maslo".'],
+                    'dotaz'  => ['type' => 'string', 'maxLength' => 100, 'description' => 'Potravina, surovina alebo alkohol, napr. „maslo", „pivo", „alkohol".'],
                     'obchod' => ['type' => 'string', 'enum' => array_keys(LETAKY_OBCHODY), 'description' => 'Len tento obchod.'],
                 ],
                 'additionalProperties' => false,
@@ -1283,7 +1284,11 @@ function mcp_akcie_v_letakoch(PDO $pdo, array $a): array
     $dotaz = is_string($a['dotaz'] ?? null) ? surovina_key($a['dotaz']) : '';
     if ($dotaz !== '') {
         $slova = array_filter(explode(' ', $dotaz));
-        $najdene = array_values(array_filter($akcie, static function (array $x) use ($slova): bool {
+        $alkohol = letaky_dotaz_je_alkohol($dotaz); // 3.14: „alkohol", „liehoviny" = všetko pivo, víno, liehoviny
+        $najdene = array_values(array_filter($akcie, static function (array $x) use ($slova, $alkohol): bool {
+            if ($alkohol) {
+                return $x['alkohol'];
+            }
             $text = surovina_key($x['produkt'] . ' ' . ($x['surovina'] ?? ''));
             foreach ($slova as $slovo) {
                 if (!hladanie_zhoda($slovo, $text, false) && !str_contains($text, $slovo)) {
@@ -1293,7 +1298,7 @@ function mcp_akcie_v_letakoch(PDO $pdo, array $a): array
             return true;
         }));
         usort($najdene, static fn($x, $y) => ($x['cena'] ?? 1e9) <=> ($y['cena'] ?? 1e9));
-        $najdene = array_slice($najdene, 0, 20);
+        $najdene = array_slice($najdene, 0, $alkohol ? 30 : 20);
         return ['text' => $najdene ? 'V akcii (' . count($najdene) . "):\n" . implode("\n", array_map($riadok, $najdene))
             : 'Na „' . trim((string) $a['dotaz']) . '" teraz v letákoch akciu nevidím.', 'data' => ['akcie' => $najdene]];
     }

@@ -7,7 +7,8 @@
  *   leták priamo z webu obchodu (do vlastnej stránky ho obchody vložiť nedovolia).
  *   Ochranu webu proti robotom (napr. overenie Cloudflare) appka neobchádza —
  *   keď stránka nepustí, leták sa len otvára odkazom a akcie sa hľadajú inak.
- * - AI (Gemini, od 3.10.3 pri jej zlyhaní alebo minutom limite Claude) z letáka vytiahne potraviny v akcii: z PDF alebo fotky, ktorú nahrá admin,
+ * - AI (Gemini, od 3.10.3 pri jej zlyhaní alebo minutom limite Claude) z letáka vytiahne potraviny v akcii
+ *   (od 3.14 aj alkohol — pivo, víno, liehoviny): z PDF alebo fotky, ktorú nahrá admin,
  *   z textu stránky toho istého letáka na AkčnéLetáky.sk (produkty a ceny, krátka požiadavka,
  *   ich robots.txt ju nezakazuje), z PDF obchodu do 45 MB (Lidl má aj 100 MB, Gemini berie
  *   do 50 MB), až nakoniec vyhľadávaním Google. Leták sa neukladá, len zoznam akcií.
@@ -47,6 +48,17 @@ const LETAKY_STIAHNUT_MAX = 45 * 1024 * 1024;   // Gemini prijme PDF do 50 MB (L
 const LETAKY_AI_TIMEOUT = 300;
 /** Suroviny, ktoré sa do „aspoň 3 v akcii" nerátajú (sú vždy doma). */
 const LETAKY_NERATAT = ['sol', 'voda', 'korenie', 'korenie cierne', 'cierne korenie', 'korenie mlete cierne'];
+/**
+ * Alkohol v akciách (3.14): AI ho z letáka vypíše tiež (pivo, víno, liehoviny — sú aj v receptoch)
+ * a názov začne druhom („Pivo Zlatý Bažant 12 %"). Podľa týchto slov (celé slová, bez diakritiky)
+ * ho appka spozná, keď sa niekto pýta na „alkohol". Celé slovo, aby „Ocot vínny" či „Rumová aróma" neboli alkohol.
+ */
+const LETAKY_ALKOHOL_SLOVA = ['pivo', 'piva', 'vino', 'vina', 'sekt', 'sampanske', 'prosecco', 'rum', 'vodka', 'gin', 'whisky', 'whiskey',
+    'brandy', 'konak', 'borovicka', 'slivovica', 'hruskovica', 'marhulovica', 'palenka', 'destilat', 'liker', 'fernet', 'becherovka',
+    'jagermeister', 'tequila', 'vermut', 'martini', 'aperol', 'medovina', 'cider', 'radler', 'absint', 'griotka', 'tatratea', 'demanovka',
+    'metaxa', 'calvados'];
+/** Verzia pokynov na čítanie letáka — po zvýšení sa aktuálne letáky prečítajú znova (2 = aj alkohol, 3.14). */
+const LETAKY_POKYNY_VERZIA = 2;
 
 function letaky_available(PDO $pdo): bool
 {
@@ -548,8 +560,10 @@ function letaky_pokyny(PDO $pdo, string $obchod): string
     $nazvy = array_map(static fn($s) => $s['nazov'], get_all_suroviny($pdo));
     return 'AKCIOVÝ LETÁK: Si pomocník rodinnej appky na recepty na Slovensku. Dostaneš akciový leták obchodu ' . LETAKY_OBCHODY[$obchod]['nazov'] . '. '
         . 'Vypíš všetky potraviny a suroviny na varenie a pečenie, ktoré sú v letáku v akcii: mäso, ryby, údeniny, mliečne výrobky, syry, vajcia, '
-        . 'zelenina, ovocie, pečivo, múka, cukor, oleje, maslo, cestoviny, ryža, strukoviny, konzervy, koreniny, omáčky, sladkosti na pečenie. '
-        . 'Drogériu, kozmetiku, čistiace prostriedky, oblečenie, hračky, náradie, elektroniku, krmivo pre zvieratá, alkohol a sladené nápoje vynechaj. '
+        . 'zelenina, ovocie, pečivo, múka, cukor, oleje, maslo, cestoviny, ryža, strukoviny, konzervy, koreniny, omáčky, sladkosti na pečenie, '
+        . 'a aj všetok alkohol: pivo (aj nealko), víno, šumivé víno, liehoviny a likéry. Alkohol pomenuj najprv druhom, potom značkou '
+        . '(„Pivo Zlatý Bažant 12 %", „Víno Frankovka modrá", „Rum Božkov", „Likér vaječný Kalnas"). '
+        . 'Drogériu, kozmetiku, čistiace prostriedky, oblečenie, hračky, náradie, elektroniku, krmivo pre zvieratá a sladené nápoje vynechaj. '
         . 'Ku každej položke: produkt = názov ako v letáku, krátko aj so značkou („Kuracie prsné rezne Vodňanské"); cena = akciová cena v eurách ako číslo; '
         . 'povodna_cena = pôvodná cena, ak je uvedená, inak 0; mnozstvo = balenie („500 g", „1 kg", „1 ks"); podmienka = keď cena platí len s kartou '
         . 'alebo aplikáciou, či pri kúpe viac kusov („s Lidl Plus", „s Clubcard", „s Kaufland Card", „pri kúpe 2 ks"), inak prázdne; '
@@ -836,14 +850,14 @@ function letaky_precitaj(PDO $pdo, int $letakId, ?string $subor = null, ?string 
             $vyhladavanie = true;
         }
         if ($textStranky !== null) {
-            $ulohaText = "Toto je text stránky s letákom (produkty a ceny). Vypíš z neho potraviny v akcii podľa pokynov a vráť JSON.\n\n" . $textStranky;
+            $ulohaText = "Toto je text stránky s letákom (produkty a ceny). Vypíš z neho potraviny a alkohol v akcii podľa pokynov a vráť JSON.\n\n" . $textStranky;
         } elseif ($vyhladavanie) {
             $ulohaText = 'Vyhľadaj na internete aktuálny akciový leták ' . LETAKY_OBCHODY[$obchod]['nazov'] . ' Slovensko'
                 . ($l['platne_od'] ? ' platný od ' . format_sk_date($l['platne_od']) . ($l['platne_do'] ? ' do ' . format_sk_date($l['platne_do']) : '') : '')
-                . ' a vypíš potraviny v akcii podľa pokynov. Odpovedz len JSON objektom {"platne_od": "", "platne_do": "", "akcie": [{"produkt": "", '
+                . ' a vypíš potraviny a alkohol v akcii podľa pokynov. Odpovedz len JSON objektom {"platne_od": "", "platne_do": "", "akcie": [{"produkt": "", '
                 . '"surovina": "", "cena": 0, "povodna_cena": 0, "mnozstvo": "", "podmienka": "", "platne_od": "", "platne_do": ""}]}.';
         } else {
-            $ulohaText = 'Vypíš potraviny v akcii z tohto letáka podľa pokynov a vráť JSON.';
+            $ulohaText = 'Vypíš potraviny a alkohol v akcii z tohto letáka podľa pokynov a vráť JSON.';
         }
         // 3.10.3: najprv Gemini (zadarmo), keď zlyhá alebo má minutý limit, Claude
         $chyby = [];
@@ -972,12 +986,48 @@ function letaky_limit_minuty(bool $zapisat = false, bool $denny = true): bool
     return is_file($den) || (is_file($minuta) && filemtime($minuta) > time() - 15 * 60);
 }
 
+/**
+ * Po zmene pokynov (LETAKY_POKYNY_VERZIA, napr. 3.14 — aj alkohol) raz označí aktuálne prečítané letáky
+ * z webu obchodov na nové prečítanie. Staré akcie ostanú, kým sa leták neprečíta znova (prepíšu sa až po úspechu).
+ */
+function letaky_pokyny_zmenene(PDO $pdo): void
+{
+    $znacka = letaky_cache_priecinok() . '/pokyny-' . LETAKY_POKYNY_VERZIA;
+    if (is_file($znacka)) {
+        return;
+    }
+    @touch($znacka);
+    $stmt = $pdo->prepare("UPDATE letaky SET stav = 'novy', chyba = NULL, pokusy = 0
+        WHERE stav = 'precitany' AND pridal IS NULL AND (platne_do IS NULL OR platne_do >= ?)");
+    $stmt->execute([app_today()]);
+    debug_log('LETÁKY: nové pokyny (verzia ' . LETAKY_POKYNY_VERZIA . '), letáky na nové prečítanie: ' . $stmt->rowCount());
+}
+
+/** Je akcia alkohol? Podľa druhu na začiatku názvu alebo suroviny (Pivo, Víno, Rum…). */
+function letaky_je_alkohol(string $produkt, ?string $surovina = null): bool
+{
+    $slova = preg_split('/[^a-z0-9]+/', surovina_key($produkt . ' ' . (string) $surovina), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    return (bool) array_intersect($slova, LETAKY_ALKOHOL_SLOVA);
+}
+
+/** Pýta sa niekto na alkohol celkovo („alkohol", „alkoholické nápoje", „liehoviny")? */
+function letaky_dotaz_je_alkohol(string $dotaz): bool
+{
+    foreach (preg_split('/[^a-z0-9]+/', surovina_key($dotaz), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $slovo) {
+        if (preg_match('/^(alkohol|liehovin|chlast)/', $slovo)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** Prečíta letáky, ktoré ešte nemajú akcie (aktuálne aj budúce), najviac $max naraz. Návrat: [id => výsledok]. */
 function letaky_precitaj_nove(PDO $pdo, int $max = 4): array
 {
     if (!letaky_ai_dostupne() || (letaky_limit_minuty() && !letaky_claude_dostupny())) {
         return [];
     }
+    letaky_pokyny_zmenene($pdo);
     $stmt = $pdo->prepare("SELECT id FROM letaky WHERE stav IN ('novy', 'chyba') AND pokusy < ? AND (platne_do IS NULL OR platne_do >= ?)
         AND pridal IS NULL ORDER BY platne_od, id LIMIT " . max(1, $max));
     $stmt->execute([LETAKY_MAX_POKUSOV, app_today()]);
@@ -1076,6 +1126,7 @@ function letaky_aktualne_akcie(PDO $pdo, ?string $obchod = null): array
         'surovina_id' => $r['surovina_id'] !== null ? (int) $r['surovina_id'] : null, 'surovina' => $r['surovina'],
         'cena' => $r['cena'] !== null ? (float) $r['cena'] : null, 'povodna_cena' => $r['povodna_cena'] !== null ? (float) $r['povodna_cena'] : null,
         'mnozstvo' => $r['mnozstvo'], 'podmienka' => $r['podmienka'], 'platne_od' => $r['platne_od'], 'platne_do' => $r['platne_do'],
+        'alkohol' => letaky_je_alkohol((string) $r['produkt'], $r['surovina']), // 3.14: hľadanie „alkohol"
     ], $stmt->fetchAll(PDO::FETCH_ASSOC));
 }
 
@@ -1780,7 +1831,7 @@ function letaky_kucharka_do_nakupu(PDO $pdo, int $userId, string $kto, string $o
 
 function letaky_znacka_kontroly(): string
 {
-    return letaky_cache_priecinok() . '/kontrola-7'; // -7: po pridaní tipov z kuchárok skontrolovať (a vytvoriť tip) hneď
+    return letaky_cache_priecinok() . '/kontrola-8'; // -8 (3.14): po pridaní alkoholu prečítať letáky znova hneď pri otvorení Letákov
 }
 
 /** Treba skontrolovať obchody? (automatika zapnutá a od poslednej kontroly ubehlo LETAKY_KONTROLA_HODIN) */

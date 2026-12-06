@@ -5209,11 +5209,13 @@ const letaky = (function initLetaky() {
     function renderAkcie() {
         const zoznam = $('letakyAkcieZoznam');
         const hladane = S.normKey($('letakyHladaj').value);
+        // 3.14: „alkohol", „liehoviny" ukáže všetko pivo, víno a liehoviny (server ich označí v a.alkohol)
+        const alkohol = /(^|[^a-z0-9])(alkohol|liehovin|chlast)/.test(hladane);
         zoznam.replaceChildren();
         let pocet = 0;
         data.obchody.forEach((o) => {
             const akcie = data.akcie.filter((a) => a.obchod === o.kluc
-                && (!hladane || S.normKey(a.produkt + ' ' + (a.surovina || '')).includes(hladane)));
+                && (!hladane || (alkohol ? !!a.alkohol : S.normKey(a.produkt + ' ' + (a.surovina || '')).includes(hladane))));
             if (!akcie.length) return;
             const skupina = document.createElement('details');
             skupina.className = 'letaky-skupina';
