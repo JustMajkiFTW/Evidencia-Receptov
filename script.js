@@ -4229,14 +4229,17 @@ const asistent = (function initAsistent() {
     function hovor(text, rucne = false, bezZalohy = false) {
         text = preloz(text); // 3.8: hlásenia appky po česky (odpovede AI už sú v jazyku používateľa)
         if (!vieCitat || (!citatNahlas && !rucne)) {
+            zapisHlasu('čítanie nejde alebo je vypnuté');
             dohovoril(false);
             return;
         }
         const cisty = naCitanie(text);
         if (aiHlas && volbaHlasu === 'ai' && cisty.length <= 2000) {
+            zapisHlasu('AI hlas');
             hovorAi(cisty, text, rucne, bezZalohy);
             return;
         }
+        zapisHlasu('hlas telefónu', hlas ? hlas.name : '(predvolený)');
         hovorTelefonom(text, rucne);
     }
 
@@ -4259,6 +4262,7 @@ const asistent = (function initAsistent() {
         // tiché „odomknutie" z ťuknutia (data:…) nechať dohrať — po jeho prerušení by ďalší zvuk iPhone nepustil
         if (!tichyZvuk || prehravac.src !== tichyZvuk) prehravac.pause();
         nastavStav('hovori', 'Chystám hlas…');
+        const zacalo = performance.now();
         const plati = () => ziadostHlasu === ziadost && !ziadost.signal.aborted && stav === 'hovori';
         try {
             const formData = new FormData();
@@ -4284,9 +4288,27 @@ const asistent = (function initAsistent() {
                 if (ziadostHlasu === ziadost && stav === 'hovori') nastavStav('caka');
                 dohovoril(true);
             };
-            await prehravac.play();
+            zapisHlasu('AI hlas načítaný za', Math.round(performance.now() - zacalo), 'ms');
+            try {
+                await prehravac.play();
+            } catch (err) {
+                // 3.19: iPhone prvé play() občas odmietne (ešte dohráva tiché odomknutie), zvuk sa však rozbehne
+                // o chvíľu sám — alebo ho pustí druhý pokus. Predtým to sprievodca vzal ako „hlas nejde"
+                // a išiel ďalej, kým Varečka ešte hovorila.
+                zapisHlasu('play() zlyhalo:', err && err.name);
+                if (!plati()) return;
+                await new Promise((hotovo) => setTimeout(hotovo, 350));
+                if (!plati()) return;
+                if (prehravac.src === mojZvuk && !prehravac.paused) {
+                    zapisHlasu('hrá aj tak');
+                } else {
+                    await prehravac.play(); // keď zlyhá aj teraz, rieši to catch nižšie
+                    zapisHlasu('druhý pokus hrá');
+                }
+            }
             if (plati()) stavEl.textContent = POPIS.hovori();
         } catch (err) {
+            zapisHlasu('AI hlas nejde:', err && err.name, err && err.message);
             if (!plati()) return;
             if (err && err.name === 'NotAllowedError') {
                 // iPhone nepustil zvuk bez ťuknutia
@@ -4359,6 +4381,9 @@ const asistent = (function initAsistent() {
 
     /** Sprievodca (3.7): čo spraviť, keď Varečka dohovorí (true) alebo keď sa zvuk nepustil (false). */
     let poHovore = null;
+    // 3.19: záznam ladenia sprievodcu — ktorý hlas išiel, ako dlho sa načítaval, prečo nehral
+    const bezZapisu = () => {};
+    let zapisHlasu = bezZapisu;
     function dohovoril(ok) {
         const f = poHovore;
         poHovore = null;
@@ -4367,6 +4392,7 @@ const asistent = (function initAsistent() {
 
     function prestanHovorit() {
         poHovore = null; // zastavené zvonka — sprievodca už ide inam
+        zapisHlasu = bezZapisu;
         clearTimeout(kontrolaStartu);
         if (ziadostHlasu) {
             ziadostHlasu.abort();
@@ -4812,9 +4838,10 @@ const asistent = (function initAsistent() {
             }
         },
         /** Sprievodca appkou (3.7): povie text AI hlasom (inak hlasom telefónu), aj keď okno asistenta nie je otvorené. */
-        povedz(text, naKoniec = null) {
+        povedz(text, naKoniec = null, zapis = null) {
             odomkniHlas();
             poHovore = naKoniec;
+            zapisHlasu = zapis || bezZapisu;
             hovor(text, true, true);
         },
         /**
@@ -5554,7 +5581,8 @@ const prehliadka = (function initPrehliadka() {
     const KROKY = [
         { pozdrav: true, text: () => 'Ahoj' + (nastavenia.meno ? ' ' + nastavenia.meno : '') + '! Som ' + meno + ', tvoja pomocníčka v kuchyni. '
             + 'Prejdeme si appku spolu. Keď ťa poprosím, ťukni na miesto, ktoré ti ukážem.' },
-        { kapitola: 'hladanie', ciel: ['.uvod-tip', '.uvod-tip'],
+        // 3.19: na telefóne len text a tlačidlá tipu — celý tip (aj s fotkou) bol vysoký a bublina stála cez neho
+        { kapitola: 'hladanie', ciel: [['.uvod-tip-telo', '.uvod-tip'], '.uvod-tip'],
             text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky je iný.' },
         // 3.16: tip z kuchárskeho webu (len keď je na úvode a dá sa uložiť)
         { od: '3.16', upravy: true, ciel: ['.uvod-tip [data-uvod="web-ulozit"]', '.uvod-tip [data-uvod="web-ulozit"]'],
@@ -5592,7 +5620,9 @@ const prehliadka = (function initPrehliadka() {
             text: () => 'A keď ste jedlo uvarili, ťukni na Uvarené. Zapíše sa dátum, môžeš pridať fotku, ostatným príde upozornenie a o pár mesiacov ti recept pripomeniem.' },
         { kapitola: 'pridat', upravy: true, ciel: ['.horna-lista-pridat', '.app-bocna-pridat'], tukni: true, okno: true,
             text: () => 'Tu pridáš nový recept. Skús to, ťukni naň.' },
-        { vOkne: true, upravy: true, ciel: ['.modal.show .modal-body', ['#recipeModal.show #aiVyplnitWrap', '.modal.show .modal-body']], zavri: true,
+        // 3.19: na telefóne veľké tlačidlo Odfotiť (celé okno svietilo cez celú obrazovku a bublina stála na ňom)
+        { vOkne: true, upravy: true, ciel: [['#aiModal.show .ai-odfotit', '#recipeModal.show #aiVyplnitWrap', '.modal.show .modal-body'],
+            ['#recipeModal.show #aiVyplnitWrap', '.modal.show .modal-body']], zavri: true,
             text: () => 'Recept môžeš odfotiť z kuchárky alebo z taniera a umelá inteligencia ho vyplní za teba, alebo ho napíšeš ručne. Teraz nič neukladáme, len sa pozeráme.' },
         { kapitola: 'nakup', ciel: ['#spodnaLista [data-lista="nakup"]', '.app-bocna-polozka[onclick="openShoppingModal()"]'], tukni: true, okno: true,
             text: () => 'Tu je nákupný zoznam. Ťukni naň.' },
@@ -5910,7 +5940,7 @@ const prehliadka = (function initPrehliadka() {
             return;
         }
         if (asistent) {
-            asistent.povedz(text, naKoniec);
+            asistent.povedz(text, naKoniec, ladenie.zapnute() ? (...casti) => ladenie.zapis('  hlas', ...casti) : null);
         } else if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function') {
             speechSynthesis.cancel();
             const rec = new SpeechSynthesisUtterance(text);
@@ -5991,6 +6021,14 @@ const prehliadka = (function initPrehliadka() {
         if (Math.abs(posun) < 2) return;
         if (o.posuvna === window) window.scrollBy({ top: posun, behavior: 'instant' });
         else o.posuvna.scrollTop += posun;
+    }
+
+    /**
+     * Pole s ukážkou na stránke trochu pod stred, aby nad ním bola bublina a pod ním výsledky.
+     * 3.19: okamžite — Bootstrap má scroll-behavior: smooth, stránka sa posúvala 0,4 s a svetlo ju dobiehalo.
+     */
+    function posunNaUkazku(el) {
+        window.scrollTo({ top: Math.max(0, window.scrollY + el.getBoundingClientRect().top - window.innerHeight * 0.38), behavior: 'instant' });
     }
 
     /** Po otvorení okna: kroky v ňom, ktoré tento recept nemá (napr. bez fotky), sa vynechajú — aj z počítadla. */
@@ -6262,7 +6300,10 @@ const prehliadka = (function initPrehliadka() {
         });
         bublina.querySelector('.prehliadka-pauza').addEventListener('click', () => nastavPauzu(!pauza));
         bublina.querySelector('.prehliadka-preskocit').addEventListener('click', () => skonci());
-        bublina.querySelector('.prehliadka-spat').addEventListener('click', () => spat());
+        bublina.querySelector('.prehliadka-spat').addEventListener('click', () => {
+            ladenie.zapis('ŤUKNUTIE', 'Späť', 'na kroku', index + 1); // 3.19
+            spat();
+        });
         // 3.16: Zapnúť upozornenia a pod. — spustí sa rovno z ťuknutia (prehliadač pýta povolenie len po ťuknutí)
         bublina.querySelector('.prehliadka-akcia').addEventListener('click', (e) => {
             const akcia = akciaKroku(kroky[index]);
@@ -6282,6 +6323,7 @@ const prehliadka = (function initPrehliadka() {
             else ukaz(0);
         });
         bublina.querySelector('.prehliadka-dalej').addEventListener('click', () => {
+            ladenie.zapis('ŤUKNUTIE', cakaNaPlay ? '▶ Pustiť' : 'Ďalej', 'na kroku', index + 1, stavKroku.hovori ? '(hlas ešte hral)' : ''); // 3.19
             if (cakaNaPlay) { // iPhone: ▶ Pustiť — hovoriť začne priamo z tohto ťuknutia
                 cakaNaPlay = false;
                 hlasZapnuty = true;
@@ -6458,6 +6500,8 @@ const prehliadka = (function initPrehliadka() {
             return;
         }
         const b = aktivny.getBoundingClientRect();
+        // 3.19: cieľ sa práve skryl (zatvára sa okno) — svetlo a bublina ostanú, kde sú, neskáču do rohu
+        if (!b.width && !b.height) return;
         const r = { top: b.top, left: b.left, width: b.width, height: b.height, bottom: b.bottom };
         const o = oblast(aktivny);
         svetlo.classList.remove('je-skryte');
@@ -6566,6 +6610,17 @@ const prehliadka = (function initPrehliadka() {
                     if (novy) aktivny = novy;
                     // ťuknutie mohlo cieľ zväčšiť (prepočet porcií pridá riadok) — znova celý do viditeľnej časti
                     if (aktivny && aktivny.closest('.modal-body')) ukazCiel(aktivny);
+                    // 3.19: kategória posunie stránku k receptom a kategórie odišli z obrazovky — vrátiť ich
+                    // (hneď aj o chvíľu, keby sa stránka ešte posúvala)
+                    const naspat = () => {
+                        if (moj !== token || !aktivny || aktivny.closest('.modal') || !d.pod) return;
+                        const pred = aktivny.getBoundingClientRect().top;
+                        posunNaUkazku(aktivny);
+                        if (Math.abs(aktivny.getBoundingClientRect().top - pred) > 1) ladenie.zapis('  vrátené po ťuknutí', Math.round(pred), '→', Math.round(aktivny.getBoundingClientRect().top));
+                        poloz();
+                    };
+                    naspat();
+                    cas(naspat, 350);
                     poloz();
                     if (d.klik === '#viewServingsPlus') cas(() => {
                         if (moj !== token) return;
@@ -6675,8 +6730,7 @@ const prehliadka = (function initPrehliadka() {
                 '| okno', otvoreneOkno() ? '#' + otvoreneOkno().id : '—', '|', ladenie.obrazovka());
         }
         if (aktivny && krok.demo && krok.demo.pod && !aktivny.closest('.modal')) {
-            // pole s ukážkou trochu pod stred, aby nad ním bola bublina a pod ním výsledky
-            window.scrollTo(0, Math.max(0, window.scrollY + aktivny.getBoundingClientRect().top - window.innerHeight * 0.38));
+            posunNaUkazku(aktivny);
         } else if (aktivny) {
             ukazCiel(aktivny, !aktivny.closest('.modal')); // na stránke do stredu, v okne len toľko, aby bol celý vidno
         }
@@ -6823,6 +6877,9 @@ const prehliadka = (function initPrehliadka() {
             kroky = [UVOD_NOVINKY, ...novinkyKroky(), KONIEC_NOVINKY];
         } else {
             kroky = [MENU];
+            // 3.19: spustené z ponuky — vety sa vopred pripravovali len pri prvom otvorení appky. Kým si človek
+            // vyberie časť, server ich AI hlasom pripraví a pozdrav potom na iPhone hrá hneď po ▶ Pustiť.
+            if (asistent && navigator.onLine !== false) asistent.pripravHlas(vety());
         }
         novinkyRezim = rezim === 'novinky';
         if (ladenie.zapnute()) ladenie.zapis('KROKY', kroky.length + ':', kroky.map((k, i) => (i + 1) + '=' + popisKroku(k)).join(' | '));
