@@ -164,6 +164,11 @@ window.APP_PREKLAD = {
   "Hotovo, túto časť už poznáš.": "Hotovo, tuhle část už znáš.",
   "Hľadanie receptov": "Hledání receptů",
   "Letáky a objednané jedlo": "Letáky a objednané jídlo",
+  "Ladenie sprievodcu": "Ladění průvodce",
+  "Záznam sprievodcu": "Záznam průvodce",
+  "Ladenie: zapnuté": "Ladění: zapnuto",
+  "Ladenie: vypnuté": "Ladění: vypnuto",
+  "Skopírované": "Zkopírováno",
   "V appke pribudlo niečo nové.": "V appce přibylo něco nového.",
   "To je všetko nové. Dobrú chuť!": "To je všechno nové. Dobrou chuť!",
   "Sem napíšeš, čo treba kúpiť, aj s množstvom, napríklad 2 l mlieko. V obchode položku odškrtneš a ostatní to hneď uvidia.": "Sem napíšeš, co je potřeba koupit, i s množstvím, například 2 l mléko. V obchodě položku odškrtneš a ostatní to hned uvidí.",
@@ -1366,6 +1371,10 @@ window.APP_PREKLAD = {
   [
    "{x} ti to ukáže, zaberie to chvíľu.",
    "{x} ti to ukáže, zabere to chvilku."
+  ],
+  [
+   "{n} riadkov",
+   "{n} řádků"
   ],
   [
    "Ďalej je: {t}.",

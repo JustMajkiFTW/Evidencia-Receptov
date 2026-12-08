@@ -5697,6 +5697,168 @@ const prehliadka = (function initPrehliadka() {
         text: () => 'Hotovo, túto časť už poznáš.' });
 
     /*
+     * Režim ladenia (3.18): záznam o každom kroku — čo sprievodca hľadal, čo našiel, kde to bolo, kam dal
+     * svetlo a bublinu, ako sa to potom posúvalo a prečo krok preskočil. Na obrazovke je navyše tyrkysový
+     * obrys skutočného prvku (svetlo môže byť inde) a tlačidlo Záznam (Kopírovať / Zdieľať).
+     * Zapne sa adresou ?prehliadka=ladenie alebo v ponuke Prehliadka appky (len admin), pamätá si ho zariadenie.
+     * Vypne sa ?prehliadka=normal alebo tým istým tlačidlom.
+     */
+    const ladenie = (function initLadenie() {
+        let zapnute = false;
+        try {
+            const q = new URLSearchParams(location.search).get('prehliadka');
+            if (q === 'ladenie') localStorage.setItem('prehliadkaLadenie', '1');
+            if (q === 'normal') localStorage.removeItem('prehliadkaLadenie');
+            zapnute = localStorage.getItem('prehliadkaLadenie') === '1';
+        } catch (err) { /* súkromný režim */ }
+        const zaznam = [];
+        let start = performance.now();
+        let polohy = { krok: -1, kluc: '', pocet: 0 };
+        let obrys = null;
+        let tlacidlo = null;
+        let panel = null;
+        const cislo = (x) => Math.round(x);
+        const prvok = (el) => {
+            if (!el) return '—';
+            const triedy = Array.from(el.classList || []).filter((t) => !/^(d-|m[tbsexy]?-|p[tbsexy]?-|btn-sm|small)/.test(t)).slice(0, 3);
+            return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (triedy.length ? '.' + triedy.join('.') : '');
+        };
+        const obdlznik = (b) => (b ? cislo(b.left) + ',' + cislo(b.top) + ' ' + cislo(b.width) + '×' + cislo(b.height) : '—');
+        const obrazovka = () => {
+            const vv = window.visualViewport;
+            return window.innerWidth + '×' + window.innerHeight
+                + (vv ? ' vv ' + cislo(vv.width) + '×' + cislo(vv.height) + (vv.offsetTop ? ' +' + cislo(vv.offsetTop) : '') : '')
+                + ' scroll ' + cislo(window.scrollY);
+        };
+        function zapis(...casti) {
+            if (!zapnute) return;
+            const riadok = ((performance.now() - start) / 1000).toFixed(2) + 's ' + casti.join(' ');
+            zaznam.push(riadok);
+            if (zaznam.length > 3000) zaznam.splice(0, zaznam.length - 3000);
+            try { console.log('[prehliadka]', riadok); } catch (err) { /* nič */ }
+            if (tlacidlo) tlacidlo.querySelector('span').textContent = String(zaznam.length);
+        }
+        const udalosti = {
+            resize: () => zapis('OBRAZOVKA', obrazovka()),
+            vv: () => zapis('VIEWPORT', obrazovka()),
+            fokus: (e) => {
+                if (e.target.matches && e.target.matches('input, textarea, select')) zapis('FOKUS', prvok(e.target), '(klávesnica?)', obrazovka());
+            },
+            okno: (e) => zapis('OKNO', e.type.replace('.bs.modal', ''), '#' + (e.target.id || '?'), obrazovka()),
+        };
+        function zaciatok(rezim, vrstva) {
+            if (!zapnute) return;
+            zaznam.length = 0;
+            start = performance.now();
+            polohy = { krok: -1, kluc: '', pocet: 0 };
+            const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+            zapis('ZAČIATOK', rezim, '| verzia', (document.querySelector('script[src^="script.js"]')?.getAttribute('src') || '?'));
+            zapis('ZARIADENIE', navigator.userAgent);
+            zapis('ZARIADENIE', 'obrazovka', obrazovka(), 'dpr', window.devicePixelRatio, standalone ? 'appka na ploche' : 'prehliadač',
+                'telefón-rozloženie', window.matchMedia('(max-width: 767.98px)').matches ? 'áno' : 'nie');
+            window.addEventListener('resize', udalosti.resize);
+            window.visualViewport?.addEventListener('resize', udalosti.vv);
+            document.addEventListener('focusin', udalosti.fokus, true);
+            ['show.bs.modal', 'shown.bs.modal', 'hide.bs.modal', 'hidden.bs.modal'].forEach((u) => document.addEventListener(u, udalosti.okno));
+            obrys = document.createElement('div');
+            obrys.className = 'prehliadka-ladenie-obrys';
+            obrys.innerHTML = '<span></span>';
+            tlacidlo = document.createElement('button');
+            tlacidlo.type = 'button';
+            tlacidlo.className = 'prehliadka-ladenie-tlacidlo';
+            tlacidlo.setAttribute('aria-label', 'Záznam sprievodcu');
+            tlacidlo.innerHTML = '<i class="bi bi-bug" aria-hidden="true"></i><span>0</span>';
+            tlacidlo.addEventListener('click', () => ukazPanel(true));
+            vrstva.append(obrys, tlacidlo);
+        }
+        function koniec() {
+            if (!zapnute) return;
+            zapis('KONIEC', obrazovka());
+            window.removeEventListener('resize', udalosti.resize);
+            window.visualViewport?.removeEventListener('resize', udalosti.vv);
+            document.removeEventListener('focusin', udalosti.fokus, true);
+            ['show.bs.modal', 'shown.bs.modal', 'hide.bs.modal', 'hidden.bs.modal'].forEach((u) => document.removeEventListener(u, udalosti.okno));
+            obrys = null;
+            tlacidlo = null;
+            ukazPanel(false);
+        }
+        /** Poloha cieľa, svetla a bubliny — zapíše sa pri prvom zobrazení kroku a pri každej zmene (posun = skákanie). */
+        function poloha(index, el, b, svetlo, bublina, strana) {
+            if (!zapnute) return;
+            if (obrys) {
+                obrys.hidden = !b;
+                if (b) {
+                    Object.assign(obrys.style, { top: b.top + 'px', left: b.left + 'px', width: b.width + 'px', height: b.height + 'px' });
+                    obrys.querySelector('span').textContent = String(index + 1);
+                }
+            }
+            const kluc = obdlznik(b) + '|' + obdlznik(svetlo) + '|' + (bublina ? cislo(bublina.top) + ',' + cislo(bublina.left) + ',' + cislo(bublina.height) : '') + '|' + strana;
+            if (polohy.krok === index && polohy.kluc === kluc) return;
+            const prvyRaz = polohy.krok !== index;
+            polohy = { krok: index, kluc, pocet: prvyRaz ? 0 : polohy.pocet + 1 };
+            if (polohy.pocet > 40) return; // nekonečné skákanie — stačí vedieť, že trvá
+            zapis(prvyRaz ? 'POLOHA' : 'POSUN#' + polohy.pocet, 'krok', index + 1, 'cieľ', obdlznik(b), 'svetlo', obdlznik(svetlo),
+                'bublina', bublina ? cislo(bublina.left) + ',' + cislo(bublina.top) + ' v' + cislo(bublina.height) : 'v strede', strana || '',
+                polohy.pocet === 40 ? '(ďalšie posuny sa nezapisujú)' : '');
+        }
+        function ukazPanel(otvor) {
+            if (!otvor) {
+                if (!zaznam.length) return;
+            }
+            panel?.remove();
+            panel = document.createElement('div');
+            panel.className = 'prehliadka-ladenie-panel';
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', 'Ladenie sprievodcu');
+            panel.innerHTML = '<div class="prehliadka-ladenie-hlava"><strong>Ladenie sprievodcu</strong><span></span></div>'
+                + '<textarea readonly spellcheck="false"></textarea>'
+                + '<div class="prehliadka-ladenie-tlacidla"><button type="button" class="btn btn-primary" data-akcia="kopiruj">Kopírovať</button>'
+                + (navigator.share ? '<button type="button" class="btn btn-outline-secondary" data-akcia="zdielaj">Zdieľať</button>' : '')
+                + '<button type="button" class="btn btn-outline-secondary" data-akcia="zavri">Zavrieť</button></div>';
+            const text = zaznam.join('\n');
+            panel.querySelector('textarea').value = text;
+            panel.querySelector('.prehliadka-ladenie-hlava span').textContent = zaznam.length + ' riadkov';
+            panel.addEventListener('click', (e) => {
+                const akcia = e.target.closest('[data-akcia]')?.dataset.akcia;
+                if (akcia === 'zavri') { panel.remove(); panel = null; }
+                if (akcia === 'zdielaj') navigator.share({ title: 'Ladenie sprievodcu', text }).catch(() => { /* zrušené */ });
+                if (akcia === 'kopiruj') {
+                    const pole = panel.querySelector('textarea');
+                    const hotovo = () => { e.target.textContent = 'Skopírované'; };
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(text).then(hotovo).catch(() => { pole.select(); document.execCommand('copy'); hotovo(); });
+                    } else {
+                        pole.focus();
+                        pole.select();
+                        document.execCommand('copy');
+                        hotovo();
+                    }
+                }
+            });
+            document.body.append(panel);
+        }
+        return {
+            zapnute: () => zapnute,
+            prepni() {
+                zapnute = !zapnute;
+                try {
+                    if (zapnute) localStorage.setItem('prehliadkaLadenie', '1');
+                    else localStorage.removeItem('prehliadkaLadenie');
+                } catch (err) { /* nič */ }
+            },
+            zapis, prvok, obdlznik, obrazovka, zaciatok, koniec, poloha,
+        };
+    })();
+    /** Krátky popis kroku do záznamu: poradie v KROKY, časť, typ a selektor. */
+    const popisKroku = (k) => {
+        if (!k) return '—';
+        const typ = k.uvod ? 'úvod' : k.menu ? 'ponuka' : k.predel ? 'predel' : k.koniec ? 'koniec' : k.pozdrav ? 'pozdrav' : '';
+        const sel = k.ciel ? JSON.stringify(selektor(k)) : '(v strede)';
+        return (KROKY.includes(k) ? '#' + (KROKY.indexOf(k) + 1) + ' ' : '') + (k.kapitola || typ)
+            + (k.vOkne ? ' [v okne]' : '') + (k.tukni ? ' [ťukni]' : '') + (k.volitelne ? ' [voliteľný]' : '') + ' ' + sel;
+    };
+
+    /*
      * Tlačidlo v bubline, ktoré rovno niečo zapne (3.16, krok.akcia). Ukáže sa, len keď to má zmysel
      * (treba); kým je vidno, krok nejde ďalej sám — človek sa rozhodne a ťukne Ďalej.
      */
@@ -5835,7 +5997,10 @@ const prehliadka = (function initPrehliadka() {
     function vynechajChybajuce(od) {
         let i = od;
         while (kroky[i] && kroky[i].vOkne) {
-            if (kroky[i].volitelne && !maCiel(kroky[i])) kroky.splice(i, 1);
+            if (kroky[i].volitelne && !maCiel(kroky[i])) {
+                ladenie.zapis('VYNECHANÝ', popisKroku(kroky[i]), '— v otvorenom okne nie je');
+                kroky.splice(i, 1);
+            }
             else i++;
         }
     }
@@ -5925,17 +6090,19 @@ const prehliadka = (function initPrehliadka() {
     function vyberKroky() {
         const vysledok = [];
         let bezOkna = false;
+        const vynechaj = (k, dovod) => ladenie.zapis('VYNECHANÝ', popisKroku(k), '—', dovod); // 3.18
         KROKY.forEach((k) => {
-            if (k.ai && !nastavenia.ai) return;
-            if (nastavenia.pozeratel ? k.upravy : k.pozeratel) return; // pozerateľ (3.8) nič nepridáva ani neupravuje
+            if (k.ai && !nastavenia.ai) return vynechaj(k, 'bez AI');
+            if (nastavenia.pozeratel ? k.upravy : k.pozeratel) return vynechaj(k, 'rola'); // pozerateľ (3.8) nič nepridáva ani neupravuje
             if (k.vOkne) {
                 if (!bezOkna && selektor(k) !== null) vysledok.push(k);
+                else vynechaj(k, bezOkna ? 'jeho okno sa neotvorí' : 'nie je na tomto zariadení');
                 return;
             }
             bezOkna = false;
             if (k.ciel && (selektor(k) === null || !cielKroku(k))) {
                 if (k.okno) bezOkna = true; // ani kroky v jeho okne
-                return;
+                return vynechaj(k, selektor(k) === null ? 'nie je na tomto zariadení' : 'prvok nie je na stránke alebo nie je vidno');
             }
             vysledok.push(k);
         });
@@ -6049,6 +6216,13 @@ const prehliadka = (function initPrehliadka() {
         tlacidlo(!rozpracovana, 'bi-collection-play', 'Celá prehliadka', false, () => zacni([MENU, ...zaSebou(casti, true)]));
         casti.forEach((k) => tlacidlo(false, k.ikona, k.nazov(), hotove.has(k.id),
             () => zacni([MENU, ...poKapitolach[k.id], koniecCasti(k)])));
+        if (window.APP_IS_ADMIN) { // 3.18: režim ladenia (záznam o krokoch na kopírovanie)
+            tlacidlo(false, 'bi-bug', ladenie.zapnute() ? 'Ladenie: zapnuté' : 'Ladenie: vypnuté', false, () => {
+                ladenie.prepni();
+                skonci();
+                spusti('menu');
+            });
+        }
     }
 
     function vytvor() {
@@ -6199,6 +6373,8 @@ const prehliadka = (function initPrehliadka() {
         const dalsi = index + 1;
         const moj = token;
         ruka.classList.remove('je-videt');
+        const tukZaciatok = performance.now();
+        ladenie.zapis('ŤUKOL', ladenie.prvok(ciel), ladenie.obdlznik(ciel?.getBoundingClientRect()));
         if (krok.okno) {
             prechod = true;
             clearTimeout(cakaNaOkno);
@@ -6206,6 +6382,7 @@ const prehliadka = (function initPrehliadka() {
                 clearTimeout(cakaNaOkno);
                 document.removeEventListener('shown.bs.modal', otvorene);
                 if (moj !== token) return;
+                ladenie.zapis('ŤUKOL', 'okno otvorené', '#' + (otvoreneOkno()?.id || '?'), 'po', Math.round(performance.now() - tukZaciatok), 'ms');
                 vynechajChybajuce(dalsi);
                 setTimeout(() => { if (moj === token) ukaz(dalsi); }, 200);
             };
@@ -6215,6 +6392,7 @@ const prehliadka = (function initPrehliadka() {
                 if (moj !== token) return;
                 let mimo = dalsi;
                 while (kroky[mimo] && kroky[mimo].vOkne) mimo++;
+                ladenie.zapis('PRESKOČENÉ', 'okno sa do 3 s neotvorilo, kroky', dalsi + 1, '–', mimo, 'vynechané');
                 ukaz(mimo);
             }, 3000);
         }
@@ -6272,6 +6450,7 @@ const prehliadka = (function initPrehliadka() {
         // cieľ sa medzitým prekreslil (napr. nákupný zoznam po obnove) — nájsť ho znova
         if (aktivny && !aktivny.isConnected) aktivny = cielKroku(krok);
         if (!aktivny) {
+            ladenie.poloha(index, null, null, null, null, 'v strede');
             svetlo.classList.add('je-skryte');
             ruka.classList.remove('je-videt');
             bublina.classList.add('v-strede');
@@ -6327,6 +6506,11 @@ const prehliadka = (function initPrehliadka() {
         Object.assign(svetlo.style, { top: (r.top - okraj) + 'px', left: (r.left - okraj) + 'px',
             width: (r.width + 2 * okraj) + 'px', height: (r.height + 2 * okraj) + 'px' });
         Object.assign(bublina.style, { width: sirka + 'px', left: left + 'px', top: Math.max(12, Math.min(window.innerHeight - vyska - 12, top)) + 'px' });
+        if (ladenie.zapnute()) { // 3.18
+            const bTop = Math.max(12, Math.min(window.innerHeight - vyska - 12, top));
+            ladenie.poloha(index, aktivny, b, { left: r.left - okraj, top: r.top - okraj, width: r.width + 2 * okraj, height: r.height + 2 * okraj },
+                { top: bTop, left, height: vyska }, bTop >= r.bottom ? 'pod' : bTop + vyska <= r.top ? 'nad' : 'CEZ CIEĽ');
+        }
         // ruka ukazuje na stred tlačidla (pri krokoch s ťuknutím)
         if (krok.tukni) {
             Object.assign(ruka.style, { left: (b.left + b.width / 2) + 'px', top: (b.top + b.height / 2) + 'px' });
@@ -6339,6 +6523,7 @@ const prehliadka = (function initPrehliadka() {
     /** Ukážky: písanie do poľa písmeno po písmene, alebo ťuknutie appky samej (kategória, porcie). */
     function demo(krok, moj) {
         const d = krok.demo;
+        ladenie.zapis('UKÁŽKA', d.pole ? 'píše do ' + d.pole + ' „' + d.text + '“ (focus → klávesnica)' : 'ťuká ' + d.klik, d.pod !== undefined ? '| svetlo +' + d.pod + ' px pod cieľ' : '');
         if (d.pole) {
             const pole = document.querySelector(d.pole);
             if (!pole) return hotovoDemo(moj);
@@ -6427,6 +6612,7 @@ const prehliadka = (function initPrehliadka() {
             || krok.predel || krok.menu || !hlasZapnuty) return; // 3.15: po časti sa čaká na Pokračovať / Stačilo
         if (akciaKroku(krok)) return; // 3.16: ponúka Zapnúť upozornenia — počká na Ďalej
         bublina.classList.add('ide-dalej');
+        ladenie.zapis('AUTO', 'krok', index + 1, 'ide ďalej sám o', AUTO_PAUZA, 'ms');
         cas(() => {
             if (moj === token && !pauza) dalej();
         }, AUTO_PAUZA);
@@ -6447,6 +6633,8 @@ const prehliadka = (function initPrehliadka() {
             const trvalo = Date.now() - zaciatok;
             const naozaj = ok && trvalo >= textKroku.length * 30;
             const naCitanie = naozaj ? 0 : Math.max(0, Math.max(4500, textKroku.length * 65) - trvalo);
+            ladenie.zapis('HLAS', 'krok', index + 1, ok ? 'dohral' : 'NEHRAL', trvalo, 'ms, text', textKroku.length, 'znakov',
+                naozaj ? '' : '→ čas na čítanie ' + naCitanie + ' ms' + (ok ? ' (podozrivo krátko)' : ''));
             cas(() => {
                 if (moj !== token) return;
                 stavKroku.hovori = false;
@@ -6466,20 +6654,41 @@ const prehliadka = (function initPrehliadka() {
         let krok = kroky[index];
         // voliteľný krok v okne, ktorý tento recept nemá — preskočiť ďalej (alebo späť)
         while (krok.vOkne && krok.volitelne && otvoreneOkno() && !maCiel(krok) && kroky[index + smer]) {
+            ladenie.zapis('VYNECHANÝ', popisKroku(krok), '— v okne nie je');
             index += smer;
             krok = kroky[index];
         }
         // krok mimo okna, ale okno je otvorené (Späť, preskočené) → najprv zavrieť
         if (!krok.vOkne && otvoreneOkno()) {
+            ladenie.zapis('ZATVÁRAM', '#' + otvoreneOkno().id, 'pred krokom', index + 1);
             zavriOkno(() => ukaz(index));
             return;
         }
         aktivny = krok.ciel ? cielKroku(krok) : null;
+        // 3.18: ladenie — čo krok hľadal a čo našiel (aj keď našiel len celé okno namiesto prvku)
+        const pred = aktivny ? aktivny.getBoundingClientRect() : null;
+        const posuvnaPred = aktivny?.closest('.modal-body')?.scrollTop;
+        ladenie.zapis('KROK', (index + 1) + '/' + kroky.length, popisKroku(krok), smer < 0 ? '(späť)' : '');
+        if (krok.ciel) {
+            const presny = najdi(selektor(krok));
+            ladenie.zapis('  cieľ', ladenie.prvok(aktivny), ladenie.obdlznik(pred), presny ? '' : '— PRVOK NENÁJDENÝ, svieti náhradný (celé okno)',
+                '| okno', otvoreneOkno() ? '#' + otvoreneOkno().id : '—', '|', ladenie.obrazovka());
+        }
         if (aktivny && krok.demo && krok.demo.pod && !aktivny.closest('.modal')) {
             // pole s ukážkou trochu pod stred, aby nad ním bola bublina a pod ním výsledky
             window.scrollTo(0, Math.max(0, window.scrollY + aktivny.getBoundingClientRect().top - window.innerHeight * 0.38));
         } else if (aktivny) {
             ukazCiel(aktivny, !aktivny.closest('.modal')); // na stránke do stredu, v okne len toľko, aby bol celý vidno
+        }
+        if (aktivny && ladenie.zapnute()) {
+            const po = aktivny.getBoundingClientRect();
+            if (Math.abs(po.top - pred.top) > 1 || Math.abs(po.left - pred.left) > 1) {
+                ladenie.zapis('  posunuté', ladenie.obdlznik(pred), '→', ladenie.obdlznik(po), '| stránka', Math.round(window.scrollY),
+                    posuvnaPred !== undefined ? '| okno ' + posuvnaPred + '→' + aktivny.closest('.modal-body').scrollTop : '');
+            }
+            const o = oblast(aktivny);
+            ladenie.zapis('  viditeľná časť', Math.round(o.top) + '–' + Math.round(o.bottom), o.posuvna === window ? '(stránka)' : o.posuvna ? '(okno)' : '(nič sa neposúva)',
+                po.height > o.bottom - o.top ? '— CIEĽ JE VYŠŠÍ AKO VIDITEĽNÁ ČASŤ' : '');
         }
         // 3.15: koniec časti — zapamätať, že ju prešiel (aj keď appku potom zavrie bez Ukončiť)
         if (krok.hotova && smer === 1 && !hotove.has(krok.hotova)) {
@@ -6564,6 +6773,7 @@ const prehliadka = (function initPrehliadka() {
         if (okno) bootstrap.Modal.getInstance(okno)?.hide();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         odstranUkazkovyRecept(); // 3.16
+        ladenie.koniec(); // 3.18: v režime ladenia ukáže záznam
         if (novinkyRezim) { // 3.17: novinky sa ponúkajú len raz (aj „Teraz nie")
             novinkyRezim = false;
             zapamatajNovinky();
@@ -6601,6 +6811,7 @@ const prehliadka = (function initPrehliadka() {
         cakaNaPlay = false;
         pauza = false;
         vytvor();
+        ladenie.zaciatok(rezim, vrstva); // 3.18
         if (auto) {
             // 3.15: kto minule skončil v polovici, pokračuje od prvej neprejdenej časti
             const zostava = neprejdene();
@@ -6614,6 +6825,7 @@ const prehliadka = (function initPrehliadka() {
             kroky = [MENU];
         }
         novinkyRezim = rezim === 'novinky';
+        if (ladenie.zapnute()) ladenie.zapis('KROKY', kroky.length + ':', kroky.map((k, i) => (i + 1) + '=' + popisKroku(k)).join(' | '));
         ukaz(0);
     }
 

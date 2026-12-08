@@ -3882,3 +3882,22 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .prehliadka-rada-ok { min-height: 50px; min-width: 140px; font-weight: 700; border-radius: 14px; }
 @keyframes prehliadka-rada-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .prehliadka-rada { animation: none; } }
+
+/* Sprievodca — režim ladenia (3.18): obrys skutočného cieľa, tlačidlo Záznam a panel so záznamom */
+.prehliadka-ladenie-obrys { position: fixed; z-index: 2; pointer-events: none; outline: 2px dashed #00c2d1; outline-offset: 0; }
+.prehliadka-ladenie-obrys[hidden] { display: none; }
+.prehliadka-ladenie-obrys span { position: absolute; left: 0; top: -1.3rem; padding: 0 .35rem; border-radius: 6px;
+    background: #00c2d1; color: #000; font: 700 .75rem/1.3rem monospace; }
+.prehliadka-ladenie-tlacidlo { position: fixed; z-index: 3; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; pointer-events: auto;
+    display: flex; align-items: center; gap: .3rem; min-width: 56px; height: 44px; padding: 0 .6rem; border: 0; border-radius: 12px;
+    background: #00c2d1; color: #000; font: 700 .9rem monospace; }
+.prehliadka-ladenie-tlacidlo .bi { font-size: 1.2rem; }
+.prehliadka-ladenie-panel { position: fixed; inset: calc(8px + env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 2300;
+    display: flex; flex-direction: column; gap: .5rem; padding: .75rem; border-radius: 16px;
+    background: var(--app-surface); color: var(--app-text); border: 2px solid #00c2d1; box-shadow: 0 12px 32px rgba(0, 0, 0, .4); }
+.prehliadka-ladenie-hlava { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.prehliadka-ladenie-hlava span { color: var(--app-muted-text, var(--app-muted)); font-size: .85rem; }
+.prehliadka-ladenie-panel textarea { flex: 1; min-height: 0; width: 100%; resize: none; padding: .5rem; border-radius: 10px;
+    border: 1px solid var(--app-border); background: var(--app-bg, #fff); color: var(--app-text); font: .72rem/1.35 monospace; white-space: pre; }
+.prehliadka-ladenie-tlacidla { display: flex; gap: .5rem; flex-wrap: wrap; }
+.prehliadka-ladenie-tlacidla .btn { flex: 1; min-height: 50px; font-weight: 700; border-radius: 14px; }
