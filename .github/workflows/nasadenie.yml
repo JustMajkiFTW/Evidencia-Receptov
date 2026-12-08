@@ -170,6 +170,7 @@ jobs:
             install.php
             README.md
             CLAUDE.md
+            .graphifyignore
             LICENSE
             composer.json
             composer.lock

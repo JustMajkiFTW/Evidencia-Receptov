@@ -16,3 +16,6 @@ docker/.env
 docker/homelab/.env
 nasadene.txt
 includes/cache/
+
+# graphify (lokálny graf kódu)
+graphify-out/
