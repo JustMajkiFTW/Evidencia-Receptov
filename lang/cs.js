@@ -161,6 +161,19 @@ window.APP_PREKLAD = {
   "Hore sú fotky jedla. Keď ich je viac, prepneš si ich šípkami.": "Nahoře jsou fotky jídla. Když jich je víc, přepneš si je šipkami.",
   "Hore sú fotky jedla. Keď ich je viac, prepneš si ich šípkami. Novú fotku pridáš, keď jedlo uvaríte.": "Nahoře jsou fotky jídla. Když jich je víc, přepneš si je šipkami. Novou fotku přidáš, až jídlo uvaříte.",
   "Hotovo": "Hotovo",
+  "Hotovo, túto časť už poznáš.": "Hotovo, tuhle část už znáš.",
+  "Hľadanie receptov": "Hledání receptů",
+  "Letáky a ďalšie": "Letáky a další",
+  "Celá prehliadka": "Celá prohlídka",
+  "Od začiatku": "Od začátku",
+  "Stačilo": "Stačí",
+  "Iná časť": "Jiná část",
+  "prejdené": "prošlé",
+  "Čo ti mám ukázať? Vyber si časť appky.": "Co ti mám ukázat? Vyber si část appky.",
+  "Výborne, táto časť je hotová.": "Výborně, tahle část je hotová.",
+  "Pokračujeme?": "Pokračujeme?",
+  "Zapni si zvuk.": "Zapni si zvuk.",
+  "Minule sme spolu prešli časť appky.": "Minule jsme spolu prošli část appky.",
   "Hotovo, appka je na ploche.": "Hotovo, appka je na ploše.",
   "Hotovo, kuchárky sú spracované.": "Hotovo, kuchařky jsou zpracované.",
   "Hotovo, teraz už vieš všetko podstatné. Dobrú chuť!": "Hotovo, teď už víš všechno podstatné. Dobrou chuť!",
@@ -1321,8 +1334,24 @@ window.APP_PREKLAD = {
    "Ahoj! Jsem {x}, tvoje pomocnice v kuchyni. Projdeme si appku spolu. Když tě poprosím, klepni na místo, které ti ukážu."
   ],
   [
-   "{x} ti ukáže, čo kde v appke nájdeš. Bude pri tom hovoriť, tak si zapni zvuk. Trvá to asi tri minúty.",
-   "{x} ti ukáže, co kde v appce najdeš. Bude u toho mluvit, tak si zapni zvuk. Trvá to asi tři minuty."
+   "{x} ti ukáže, čo kde v appke nájdeš. Bude pri tom hovoriť, tak si zapni zvuk. Je to niekoľko krátkych častí, po každej môžeš prestať.",
+   "{x} ti ukáže, co kde v appce najdeš. Bude u toho mluvit, tak si zapni zvuk. Je to několik krátkých částí, po každé můžeš přestat."
+  ],
+  [
+   "Ďalej je: {t}.",
+   "Dále je: {t}."
+  ],
+  [
+   "Ďalšia časť: {t}.",
+   "Další část: {t}."
+  ],
+  [
+   "Pokračovať: {t}",
+   "Pokračovat: {t}"
+  ],
+  [
+   "{t} · krok {n} z {n}",
+   "{t} · krok {n} z {n}"
   ],
   [
    "Tlačidlo AI znamená umelá inteligencia. To som ja, {x}. Ťukni na mňa.",

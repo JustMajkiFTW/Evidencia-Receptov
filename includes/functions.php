@@ -360,6 +360,76 @@ function prehliadka_hotova(PDO $pdo, int $userId): void
     }
 }
 
+// 3.15: sprievodca po častiach. Rovnaké id má KAPITOLY v script.js (kontroluje testy/prehliadka.php).
+const PREHLIADKA_KAPITOLY = ['hladanie', 'recept', 'pridat', 'nakup', 'varecka', 'ostatne'];
+// Koľkokrát sa sprievodca ponúkne sám („Teraz nie" alebo zavretie v polovici ho len odloží)
+const PREHLIADKA_PONUK_NAJVIAC = 3;
+
+/** Sú v tabuľke users stĺpce prehliadka_kapitoly a prehliadka_ponuky (sql/migracia-3.15.sql)? */
+function prehliadka_kapitoly_available(PDO $pdo): bool
+{
+    static $available = null;
+    if ($available === null) {
+        try {
+            $pdo->query('SELECT prehliadka_kapitoly, prehliadka_ponuky FROM users LIMIT 1');
+            $available = true;
+        } catch (Throwable $e) {
+            debug_log('PREHLIADKA: chýbajú stĺpce users.prehliadka_kapitoly / prehliadka_ponuky, spusti sql/migracia-3.15.sql');
+            $available = false;
+        }
+    }
+    return $available;
+}
+
+/** Prejdené časti sprievodcu (len známe id, v poradí PREHLIADKA_KAPITOLY). */
+function prehliadka_kapitoly(PDO $pdo, ?int $userId): array
+{
+    if ($userId === null || !prehliadka_kapitoly_available($pdo)) {
+        return [];
+    }
+    $stmt = $pdo->prepare('SELECT prehliadka_kapitoly FROM users WHERE id = ?');
+    $stmt->execute([$userId]);
+    return prehliadka_kapitoly_cisti((string) $stmt->fetchColumn());
+}
+
+/** „recept,xyz,hladanie,recept" → ['hladanie', 'recept'] (neznáme a dvojité preč). */
+function prehliadka_kapitoly_cisti(string $text): array
+{
+    $zadane = array_map('trim', explode(',', $text));
+    return array_values(array_filter(PREHLIADKA_KAPITOLY, fn ($id) => in_array($id, $zadane, true)));
+}
+
+/**
+ * Stav sprievodcu od appky (3.15, akcia prehliadka_stav). $kapitoly = prejdené časti (zapíšu sa vždy).
+ *   ponuknuta — sprievodca sa práve sám ukázal; po PREHLIADKA_PONUK_NAJVIAC ponukách sa už sám neukáže,
+ *   priebeh   — dokončená časť (ak appku zavrie, nabudúce pokračuje od ďalšej),
+ *   zatvorena — Teraz nie / Ukončiť / Stačilo: len odložený (bez migrácie 3.15 ako predtým hotový),
+ *   hotova    — prešiel všetky časti.
+ * Vráti, či sa má sprievodca pri ďalšom otvorení ešte sám ukázať.
+ */
+function prehliadka_stav(PDO $pdo, int $userId, string $stav, string $kapitoly): bool
+{
+    if (!prehliadka_available($pdo)) {
+        return false;
+    }
+    if (!prehliadka_kapitoly_available($pdo)) {
+        if ($stav === 'hotova' || $stav === 'zatvorena') {
+            prehliadka_hotova($pdo, $userId);
+        }
+        return prehliadka_ukazat($pdo, $userId);
+    }
+    $pdo->prepare('UPDATE users SET prehliadka_kapitoly = ? WHERE id = ?')
+        ->execute([implode(',', prehliadka_kapitoly_cisti($kapitoly)) ?: null, $userId]);
+    if ($stav === 'ponuknuta') {
+        $pdo->prepare('UPDATE users SET prehliadka_ponuky = LEAST(prehliadka_ponuky + 1, 255) WHERE id = ?')->execute([$userId]);
+        $pdo->prepare('UPDATE users SET prehliadka_at = NOW() WHERE id = ? AND prehliadka_at IS NULL AND prehliadka_ponuky >= ?')
+            ->execute([$userId, PREHLIADKA_PONUK_NAJVIAC]);
+    } elseif ($stav === 'hotova') {
+        prehliadka_hotova($pdo, $userId);
+    }
+    return prehliadka_ukazat($pdo, $userId);
+}
+
 function recipe_categories_available(PDO $pdo): bool
 {
     static $available = null;

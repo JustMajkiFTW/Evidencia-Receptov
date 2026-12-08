@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   `active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `prehliadka_at` datetime DEFAULT NULL,         -- sprievodca appkou (3.7): kedy ho prešiel alebo preskočil, NULL = ukázať
+  `prehliadka_kapitoly` varchar(120) DEFAULT NULL, -- sprievodca (3.15): prejdené časti, čiarkami (hladanie,recept,…)
+  `prehliadka_ponuky` tinyint(3) UNSIGNED NOT NULL DEFAULT 0, -- sprievodca (3.15): koľkokrát sa sám ponúkol (najviac 3)
   `jazyk` varchar(5) DEFAULT NULL,               -- jazyk appky (3.8): sk, cs, NULL = podľa jazyka telefónu
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`)

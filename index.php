@@ -40,7 +40,7 @@ $action = $_POST['action'] ?? $_GET['action'] ?? null;
 /* AJAX akcie nad receptami — všetky vyžadujú platný CSRF token         */
 /* ------------------------------------------------------------------ */
 if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recipe', 'delete_photo', 'get_logs', 'rate_recipe', 'save_push_subscription',
-        'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'prehliadka_hotova',
+        'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'prehliadka_hotova', 'prehliadka_stav',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
         'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'hlas_priprav', 'letaky_get', 'letaky_kontrola', 'letak_nahraj', 'letak_precitaj',
         'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu', 'letak_web_do_nakupu', 'web_recept', 'letaky_uvod_priprav', 'jazyk_nastav', 'preklad_doplnit', 'preklad_vopred'], true)
@@ -428,6 +428,11 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         case 'prehliadka_hotova':
             prehliadka_hotova($pdo, (int) $userId);
             $result = ['success' => true];
+            break;
+
+        case 'prehliadka_stav': // 3.15: prejdené časti sprievodcu, odloženie, ponuka (includes/functions.php)
+            $result = ['success' => true, 'ukazat' => prehliadka_stav($pdo, (int) $userId,
+                (string) ($_POST['stav'] ?? ''), (string) ($_POST['kapitoly'] ?? ''))];
             break;
 
         /* ---------------- Nákupný zoznam ---------------- */
@@ -836,7 +841,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=74">
+    <link rel="stylesheet" href="style.css?v=75">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2529,6 +2534,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_IS_ADMIN = <?= is_admin() ? 'true' : 'false' ?>;
     // Sprievodca appkou (3.7): ukáže sa sám, kým ho používateľ neprejde alebo nepreskočí (users.prehliadka_at)
     window.APP_PREHLIADKA = <?= json_encode(['ukazat' => prehliadka_ukazat($pdo, $currentUserId), 'pouzivatel' => (int) $currentUserId,
+        'kapitoly' => prehliadka_kapitoly($pdo, $currentUserId), // 3.15: prejdené časti
         'meno' => $menoOslovenie, 'asistentka' => ASISTENT_MENO, 'ai' => $asistentVidno, 'pozeratel' => $pozeratel], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
     window.APP_POZERATEL = <?= $pozeratel ? 'true' : 'false' ?>; // 3.8: len pozerá — tlačidlá na úpravy sa neukážu
     window.APP_AI = <?= $aiEnabled ? 'true' : 'false' ?>; // recept z fotky (includes/ai.php)
@@ -2543,7 +2549,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=81"></script>
+<script src="script.js?v=82"></script>
 </body>
 </html>
 <?php

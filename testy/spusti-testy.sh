@@ -12,6 +12,7 @@
 #      výživové hodnoty — prepočet, ukladanie, text pre asistenta (testy/vyziva.php),
 #      slovník češtiny a akcie pozerateľa (testy/preklad.php, 3.8),
 #      recepty z kuchárskych webov — robots.txt, údaje receptu, suroviny v akcii (testy/weby.php, 3.9),
+#      sprievodca appkou — miesta, ktoré zvýrazňuje, v appke sú, časti sedia (testy/prehliadka.php, 3.15),
 #   5. databázu z predchádzajúcej verzie BEZ migrácie — appka na nej musí bežať,
 #   6. migrácie na tej istej databáze (aj dvakrát po sebe), znova priechod appkou
 #      a či sa štruktúra po migrácii zhoduje s novou inštaláciou.
@@ -111,6 +112,12 @@ fi
 nadpis "Recepty z kuchárskych webov (testy/weby.php)"
 if ! "$PHP" testy/weby.php; then
     zlyhanie "Recepty z webov majú zlyhané kontroly (výpis vyššie)."
+fi
+
+# ---------------------------------------------------------------------------------------
+nadpis "Sprievodca appkou (testy/prehliadka.php)"
+if ! "$PHP" testy/prehliadka.php; then
+    zlyhanie "Sprievodca ukazuje na miesto, ktoré v appke nie je, alebo časti nesedia (výpis vyššie)."
 fi
 
 # ---------------------------------------------------------------------------------------

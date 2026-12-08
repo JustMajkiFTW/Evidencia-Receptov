@@ -215,6 +215,27 @@ if (getenv('TEST_DB_NAME')) {
             prehliadka_hotova($pdo, $novy);
             over($pred && !prehliadka_ukazat($pdo, $novy) && !prehliadka_ukazat($pdo, null),
                 'Sprievodca sa ukáže novému používateľovi, kým ho neprejde, potom už nie');
+            if (prehliadka_kapitoly_available($pdo)) {
+                // 3.15: po častiach — odloženie, pokračovanie, najviac PREHLIADKA_PONUK_NAJVIAC ponúk
+                $pdo->prepare('UPDATE users SET prehliadka_at = NULL WHERE id = ?')->execute([$novy]);
+                $prvaPonuka = prehliadka_stav($pdo, $novy, 'ponuknuta', '');
+                $poCasti = prehliadka_stav($pdo, $novy, 'priebeh', 'recept,xyz,hladanie,recept');
+                $poZavreti = prehliadka_stav($pdo, $novy, 'zatvorena', 'hladanie,recept');
+                over($prvaPonuka && $poCasti && $poZavreti && prehliadka_kapitoly($pdo, $novy) === ['hladanie', 'recept'],
+                    'Sprievodca: Stačilo / Teraz nie ho len odloží a prejdené časti ostanú (neznáme a dvojité preč)',
+                    json_encode(prehliadka_kapitoly($pdo, $novy)));
+                $ponuky = [];
+                for ($i = 2; $i <= PREHLIADKA_PONUK_NAJVIAC; $i++) {
+                    $ponuky[] = prehliadka_stav($pdo, $novy, 'ponuknuta', 'hladanie,recept');
+                }
+                over(!end($ponuky) && !prehliadka_ukazat($pdo, $novy) && prehliadka_kapitoly($pdo, $novy) === ['hladanie', 'recept'],
+                    'Sprievodca sa sám ponúkne najviac ' . PREHLIADKA_PONUK_NAJVIAC . '×, časti si pamätá aj potom', json_encode($ponuky));
+                $pdo->prepare('UPDATE users SET prehliadka_at = NULL, prehliadka_ponuky = 0 WHERE id = ?')->execute([$novy]);
+                over(!prehliadka_stav($pdo, $novy, 'hotova', implode(',', PREHLIADKA_KAPITOLY)) && !prehliadka_ukazat($pdo, $novy)
+                    && prehliadka_kapitoly($pdo, $novy) === PREHLIADKA_KAPITOLY, 'Sprievodca: po všetkých častiach sa už sám neukáže');
+            } else {
+                over(prehliadka_kapitoly($pdo, $novy) === [], 'Bez migrácie 3.15 sprievodca nemá prejdené časti (appka beží ďalej)');
+            }
         } finally {
             $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$novy]);
         }
