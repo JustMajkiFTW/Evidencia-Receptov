@@ -3864,3 +3864,21 @@ a.letaky-tip-hlava .letaky-tip-odkial { text-decoration: underline; text-underli
 body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 /* Ukážkový recept v prázdnej appke (len na obrazovke) */
 .recipe-row.je-ukazka-receptu { border-style: dashed; }
+
+/* Sprievodca (3.17): rada pri prvom otvorení okna — bublina bez stmavenia, raz pre každého */
+.prehliadka-rada {
+    position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 1065; transform: translateX(-50%);
+    display: flex; align-items: flex-start; gap: .7rem; width: min(420px, calc(100vw - 24px)); padding: .9rem 1rem;
+    border-radius: 20px; background: var(--app-surface); color: var(--app-text);
+    border: var(--app-okraj, 2px) solid var(--app-accent); box-shadow: 0 12px 32px rgba(0, 0, 0, .28);
+    animation: prehliadka-rada-in .25s ease-out;
+}
+@media (max-width: 767.98px) {
+    /* na stránke (Letáky, Objednané) nad spodnou lištou */
+    .prehliadka-rada.na-stranke { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+}
+.prehliadka-rada-telo { flex: 1; min-width: 0; }
+.prehliadka-rada-text { margin: .2rem 0 .75rem; font-size: 1.05rem; line-height: 1.4; }
+.prehliadka-rada-ok { min-height: 50px; min-width: 140px; font-weight: 700; border-radius: 14px; }
+@keyframes prehliadka-rada-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .prehliadka-rada { animation: none; } }

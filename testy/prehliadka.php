@@ -8,7 +8,9 @@
  *     premenuje, krok by inak potichu zmizol a nikto by si to nevšimol,
  *   - časti sprievodcu (KAPITOLY v script.js) sú tie isté ako PREHLIADKA_KAPITOLY v includes/functions.php,
  *   - každý krok patrí do známej časti a každá časť má aspoň jeden krok,
- *   - názvy častí sú v slovníku češtiny (lang/cs.js).
+ *   - názvy častí sú v slovníku češtiny (lang/cs.js),
+ *   - (3.17) verzia obsahu PREHLIADKA_OBSAH sedí v JS aj PHP a s najnovším od v krokoch,
+ *     rady pri prvom otvorení okna sú rovnaké v JS aj PHP a ich okná a stránky v appke sú.
  *
  * Použitie: php testy/prehliadka.php   (návratový kód 0 = všetko sedí)
  */
@@ -101,6 +103,41 @@ over(array_diff($pouzite, $kapitolyJs) === [], 'Kroky patria do známych častí
 over(array_diff($kapitolyJs, $pouzite) === [], 'Každá časť má kroky', implode(',', array_diff($kapitolyJs, $pouzite)));
 over(preg_match("/^\s*\{ (pozdrav: true|kapitola: '[a-z]+')/", substr($kroky, strpos($kroky, '[') + 1)) === 1,
     'Prvý krok je pozdrav alebo začína časť (inak by nepatril nikam)');
+
+/* ---------- Novinky a rady (3.17) ---------- */
+echo "\nNovinky a rady\n";
+preg_match("/const PREHLIADKA_OBSAH = '([\d.]+)'/", $blok, $m);
+$obsahJs = $m[1] ?? '';
+preg_match("/const PREHLIADKA_OBSAH = '([\d.]+)'/", $funkcie, $m);
+$obsahPhp = $m[1] ?? '';
+preg_match_all("/\bod: '([\d.]+)'/", $kroky, $m);
+$verzie = array_unique($m[1]);
+usort($verzie, 'version_compare');
+$najnovsia = end($verzie) ?: '';
+over($obsahJs !== '' && $obsahJs === $obsahPhp && $obsahJs === $najnovsia,
+    'PREHLIADKA_OBSAH v script.js a includes/functions.php = najnovšie od v krokoch', "$obsahJs / $obsahPhp / $najnovsia");
+
+preg_match_all("/\{ id: '([a-z]+)', kapitola: '([a-z]+)', (okna: \[([^\]]*)\]|stranka: '([a-z]+)')/", $blok, $rady, PREG_SET_ORDER);
+preg_match("/const PREHLIADKA_RADY = \[([^\]]*)\]/", $funkcie, $m);
+preg_match_all("/'([a-z]+)'/", $m[1] ?? '', $m2);
+over(count($rady) >= 3 && array_column($rady, 1) === $m2[1], 'Rady v script.js a v includes/functions.php sú rovnaké',
+    implode(',', array_column($rady, 1)) . ' ≠ ' . implode(',', $m2[1]));
+$zleRady = [];
+foreach ($rady as $r) {
+    if (!in_array($r[2], $kapitolyJs, true)) {
+        $zleRady[] = "{$r[1]}: časť {$r[2]}";
+    }
+    preg_match_all("/'([\w-]+)'/", $r[4] ?? '', $okna);
+    foreach ($okna[1] as $okno) {
+        if (!str_contains($index, 'id="' . $okno . '"')) {
+            $zleRady[] = "{$r[1]}: okno #$okno";
+        }
+    }
+    if (($r[5] ?? '') !== '' && !str_contains($index, 'data-stranka="' . $r[5] . '"')) {
+        $zleRady[] = "{$r[1]}: stránka {$r[5]}";
+    }
+}
+over($zleRady === [], 'Rady patria k známym častiam a ich okná a stránky v appke sú', implode('; ', $zleRady));
 
 echo "\nČeština\n";
 $cs = (string) file_get_contents($koren . '/lang/cs.js');

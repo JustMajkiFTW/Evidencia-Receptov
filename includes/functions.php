@@ -427,7 +427,66 @@ function prehliadka_stav(PDO $pdo, int $userId, string $stav, string $kapitoly):
     } elseif ($stav === 'hotova') {
         prehliadka_hotova($pdo, $userId);
     }
+    if ($stav === 'hotova' || $stav === 'novinky') {
+        prehliadka_verzia_uloz($pdo, $userId); // 3.17: videl všetko až po PREHLIADKA_OBSAH
+    }
     return prehliadka_ukazat($pdo, $userId);
+}
+
+// 3.17: verzia obsahu sprievodcu = najnovšie „od" pri krokoch v KROKY (script.js, rovnaké PREHLIADKA_OBSAH).
+// Kto videl staršiu, tomu sa raz ukážu len novinky. Pri nových krokoch s od: 'X.Y' ju zvýš.
+const PREHLIADKA_OBSAH = '3.16';
+// Rady pri prvom otvorení okna (RADY v script.js)
+const PREHLIADKA_RADY = ['nakup', 'pridat', 'varecka', 'letaky', 'objednane'];
+
+/** Sú v tabuľke users stĺpce prehliadka_verzia a prehliadka_rady (sql/migracia-3.17.sql)? */
+function prehliadka_novinky_available(PDO $pdo): bool
+{
+    static $available = null;
+    if ($available === null) {
+        try {
+            $pdo->query('SELECT prehliadka_verzia, prehliadka_rady FROM users LIMIT 1');
+            $available = true;
+        } catch (Throwable $e) {
+            debug_log('PREHLIADKA: chýbajú stĺpce users.prehliadka_verzia / prehliadka_rady, spusti sql/migracia-3.17.sql');
+            $available = false;
+        }
+    }
+    return $available;
+}
+
+/** Pre appku: ['novinky' => dajú sa uložiť, 'verzia' => videná verzia sprievodcu (null = pred 3.16), 'rady' => ukázané rady]. */
+function prehliadka_novinky(PDO $pdo, ?int $userId): array
+{
+    if ($userId === null || !prehliadka_novinky_available($pdo)) {
+        return ['novinky' => false, 'verzia' => null, 'rady' => []];
+    }
+    $stmt = $pdo->prepare('SELECT prehliadka_verzia, prehliadka_rady FROM users WHERE id = ?');
+    $stmt->execute([$userId]);
+    $riadok = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $rady = array_map('trim', explode(',', (string) ($riadok['prehliadka_rady'] ?? '')));
+    return ['novinky' => true, 'verzia' => ($riadok['prehliadka_verzia'] ?? null) ?: null,
+        'rady' => array_values(array_intersect(PREHLIADKA_RADY, $rady))];
+}
+
+/** Videl sprievodcu (celého alebo novinky) až po PREHLIADKA_OBSAH. */
+function prehliadka_verzia_uloz(PDO $pdo, int $userId): void
+{
+    if (prehliadka_novinky_available($pdo)) {
+        $pdo->prepare('UPDATE users SET prehliadka_verzia = ? WHERE id = ?')->execute([PREHLIADKA_OBSAH, $userId]);
+    }
+}
+
+/** Rada pri prvom otvorení okna sa ukázala — viac sa neukáže (ani na inom zariadení). */
+function prehliadka_rada(PDO $pdo, int $userId, string $rada): void
+{
+    if (!prehliadka_novinky_available($pdo) || !in_array($rada, PREHLIADKA_RADY, true)) {
+        return;
+    }
+    $rady = prehliadka_novinky($pdo, $userId)['rady'];
+    $rady[] = $rada;
+    $pdo->prepare('UPDATE users SET prehliadka_rady = ? WHERE id = ?')
+        ->execute([implode(',', array_values(array_intersect(PREHLIADKA_RADY, $rady))), $userId]);
 }
 
 function recipe_categories_available(PDO $pdo): bool

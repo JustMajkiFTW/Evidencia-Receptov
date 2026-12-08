@@ -5548,6 +5548,8 @@ const prehliadka = (function initPrehliadka() {
      *       pridaj = napísané pridať do nákupu ako ukážku (len na obrazovke, ostatní ju neuvidia).
      * volitelne: krok v okne, ktorý sa vynechá, keď to recept nemá (fotka, hodnotenie, výživa, postup).
      * upravy: krok o pridávaní a úpravách — pozerateľ (3.8) ho nevidí; pozeratel: krok len pre pozerateľa.
+     * od: verzia, v ktorej krok pribudol (3.17) — kto videl sprievodcu pred ňou, tomu ho ukážu Novinky.
+     *     Pri novom kroku daj od: 'X.Y' a zvýš PREHLIADKA_OBSAH (tu aj v includes/functions.php).
      */
     const KROKY = [
         { pozdrav: true, text: () => 'Ahoj' + (nastavenia.meno ? ' ' + nastavenia.meno : '') + '! Som ' + meno + ', tvoja pomocníčka v kuchyni. '
@@ -5555,7 +5557,7 @@ const prehliadka = (function initPrehliadka() {
         { kapitola: 'hladanie', ciel: ['.uvod-tip', '.uvod-tip'],
             text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky je iný.' },
         // 3.16: tip z kuchárskeho webu (len keď je na úvode a dá sa uložiť)
-        { upravy: true, ciel: ['.uvod-tip [data-uvod="web-ulozit"]', '.uvod-tip [data-uvod="web-ulozit"]'],
+        { od: '3.16', upravy: true, ciel: ['.uvod-tip [data-uvod="web-ulozit"]', '.uvod-tip [data-uvod="web-ulozit"]'],
             text: () => 'Tento tip je z kuchárskeho webu. Tlačidlom Uložiť do appky ho pridáš medzi vaše recepty, aj so surovinami a postupom.' },
         { ciel: ['#recipeSearch', '#recipeSearch'], demo: { pole: '#recipeSearch', text: 'kur', pod: 340 },
             text: () => 'Tu hľadáš recepty. Pozri, napíšem sem kur a hneď sa ukážu recepty s kuracím mäsom.' },
@@ -5608,34 +5610,34 @@ const prehliadka = (function initPrehliadka() {
                 ? 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, poviem ti, čo v ňom je a kedy ste ho varili, alebo poradím, čo uvariť. Odpoviem aj nahlas.'
                 : 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, pridám suroviny do nákupu alebo zapíšem, že ste varili. Odpoviem aj nahlas.' },
         // 3.16: príklady otázok a recepty z kuchárskych webov
-        { vOkne: true, volitelne: true, ciel: ['#asistentModal .asistent-navrhy', '#asistentModal .asistent-navrhy'], ai: true, zavri: true,
+        { od: '3.16', vOkne: true, volitelne: true, ciel: ['#asistentModal .asistent-navrhy', '#asistentModal .asistent-navrhy'], ai: true, zavri: true,
             text: () => 'Tu sú príklady, čo sa ma môžeš opýtať. Recept ti nájdem aj na kuchárskych weboch, stačí povedať: nájdi na internete recept na perkelt.' },
         { kapitola: 'ostatne', ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,
             text: () => 'V ponuke Viac je zvyšok appky. Ťukni na ňu.' },
         { vOkne: true, ciel: ['#viacModal button[onclick="openLetaky()"]', null],
             text: () => 'Tu sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.' },
-        { vOkne: true, volitelne: true, ciel: ['#viacModal button[onclick="openObjednane()"]', null], zavri: true,
+        { od: '3.16', vOkne: true, volitelne: true, ciel: ['#viacModal button[onclick="openObjednane()"]', null], zavri: true,
             text: () => 'Tu si zapíšete jedlo, ktoré ste si objednali domov, napríklad z Woltu. Appka spočíta, koľko ste za mesiac minuli.' },
         { ciel: [null, '.app-bocna-polozka[data-stranka="letaky"]'],
             text: () => 'Vľavo sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.' },
-        { ciel: [null, '.app-bocna-polozka[data-stranka="objednane"]'],
+        { od: '3.16', ciel: [null, '.app-bocna-polozka[data-stranka="objednane"]'],
             text: () => 'Tu si zapíšete jedlo, ktoré ste si objednali domov, napríklad z Woltu. Appka spočíta, koľko ste za mesiac minuli.' },
         // 3.16: Nastavenia — upozornenia (aj s tlačidlom na zapnutie), odtlačok prsta, jazyk, prehliadka znova
-        { kapitola: 'nastavenia', ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,
+        { od: '3.16', kapitola: 'nastavenia', ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,
             text: () => 'Nastavenia sú tiež v ponuke Viac. Ťukni na ňu.' },
-        { vOkne: true, ciel: ['#viacModal button[onclick="enablePushNotifications()"]', null], akcia: 'upozornenia',
+        { od: '3.16', vOkne: true, ciel: ['#viacModal button[onclick="enablePushNotifications()"]', null], akcia: 'upozornenia',
             text: () => 'Tu zapneš upozornenia. Telefón ti dá vedieť, keď niekto pridá recept, niečo uvarí alebo pridá do nákupu.' },
-        { vOkne: true, ciel: ['#viacModal button[onclick="setupPasskeyFromApp()"]', null],
+        { od: '3.16', vOkne: true, ciel: ['#viacModal button[onclick="setupPasskeyFromApp()"]', null],
             text: () => 'Tu si nastavíš prihlásenie odtlačkom prsta alebo tvárou. Potom nemusíš písať heslo.' },
-        { vOkne: true, volitelne: true, ciel: ['#viacModal .viac-jazyk', null],
+        { od: '3.16', vOkne: true, volitelne: true, ciel: ['#viacModal .viac-jazyk', null],
             text: () => 'Tu si vyberieš jazyk appky, slovenčinu alebo češtinu.' },
         { vOkne: true, ciel: ['#viacModal button[onclick="spustiPrehliadku()"]', null], zavri: true,
             text: () => 'A tu si túto prehliadku kedykoľvek pustíš znova.' },
-        { kapitola: 'nastavenia', ciel: [null, '.app-bocna-nastavenie[onclick="enablePushNotifications()"]'], akcia: 'upozornenia',
+        { od: '3.16', kapitola: 'nastavenia', ciel: [null, '.app-bocna-nastavenie[onclick="enablePushNotifications()"]'], akcia: 'upozornenia',
             text: () => 'Tu zapneš upozornenia. Prehliadač ti dá vedieť, keď niekto pridá recept, niečo uvarí alebo pridá do nákupu.' },
-        { ciel: [null, '.app-bocna-nastavenie[onclick="setupPasskeyFromApp()"]'],
+        { od: '3.16', ciel: [null, '.app-bocna-nastavenie[onclick="setupPasskeyFromApp()"]'],
             text: () => 'Tu si nastavíš prihlásenie odtlačkom prsta alebo tvárou. Potom nemusíš písať heslo.' },
-        { ciel: [null, '.app-bocna-jazyk'],
+        { od: '3.16', ciel: [null, '.app-bocna-jazyk'],
             text: () => 'Tu si vyberieš jazyk appky, slovenčinu alebo češtinu.' },
         { ciel: [null, '.app-bocna-nastavenie[onclick="spustiPrehliadku()"]'],
             text: () => 'A tu dole si túto prehliadku kedykoľvek pustíš znova.' },
@@ -5659,6 +5661,26 @@ const prehliadka = (function initPrehliadka() {
         { id: 'nastavenia', ikona: 'bi-gear', nazov: () => 'Nastavenia' }, // 3.16
     ];
     const hotove = new Set(Array.isArray(nastavenia.kapitoly) ? nastavenia.kapitoly : []);
+
+    /*
+     * Novinky (3.17): kto videl sprievodcu pred verziou PREHLIADKA_OBSAH, tomu sa raz ukážu len kroky s novším od.
+     * Kto sprievodcu prešiel pred 3.16, nemá v účte verziu — videl obsah 3.15 (ZAKLAD).
+     */
+    const PREHLIADKA_OBSAH = '3.16'; // rovnaké v includes/functions.php, = najnovšie od v KROKY
+    const PREHLIADKA_ZAKLAD = '3.15';
+    /** '3.9' < '3.16' (po číslach, nie ako text). */
+    const porovnajVerzie = (a, b) => {
+        const x = String(a).split('.').map(Number);
+        const y = String(b).split('.').map(Number);
+        for (let i = 0; i < Math.max(x.length, y.length); i++) {
+            if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
+        }
+        return 0;
+    };
+    const videnaVerzia = () => nastavenia.verzia || PREHLIADKA_ZAKLAD;
+    const UVOD_NOVINKY = { uvod: true, novinky: true, nehovor: true,
+        text: () => 'V appke pribudlo niečo nové. ' + meno + ' ti to ukáže, zaberie to chvíľu. Zapni si zvuk.' };
+    const KONIEC_NOVINKY = { koniec: true, text: () => 'To je všetko nové. Dobrú chuť!' };
 
     // Kroky, ktoré sa skladajú podľa toho, ako sprievodca beží (3.15)
     const UVOD = { uvod: true, nehovor: true, text: () => meno + ' ti ukáže, čo kde v appke nájdeš. Bude pri tom hovoriť, tak si zapni zvuk. '
@@ -5712,6 +5734,7 @@ const prehliadka = (function initPrehliadka() {
     // posunulo sprievodcu o dva kroky a ten potom zvýrazňoval veci z iného okna.
     let prechod = false;
     let stavKroku = { hovori: false, demo: false, pridane: false };
+    let novinkyRezim = false;   // 3.17: beží len Novinky (pri skončení sa zapíše videná verzia)
     let ukazkovyRecept = false; // 3.16: v appke nie je recept — sprievodca ukáže ukážkový (len na obrazovke)
     let strazca = null;      // pravidelná kontrola polohy (3.8): cieľ sa posunie aj bez scrollu (fotka, písmo, prekreslenie)
     let poslednaPoloha = '';
@@ -5936,6 +5959,34 @@ const prehliadka = (function initPrehliadka() {
     const neprejdene = () => dostupne().filter((k) => !hotove.has(k.id));
     const vsetkoHotove = () => dostupne().every((k) => hotove.has(k.id));
 
+    /**
+     * Novinky (3.17): kroky s od novším ako videná verzia, v poradí častí. Ku kroku v okne patrí aj krok,
+     * ktorým sa okno otvára (ťuknutie), inak by nebolo kde ho ukázať.
+     */
+    function novinkyKroky() {
+        const zaklad = videnaVerzia();
+        const vysledok = [];
+        dostupne().forEach((cast) => {
+            const zoznam = poKapitolach[cast.id];
+            zoznam.forEach((k, i) => {
+                if (!k.od || porovnajVerzie(k.od, zaklad) <= 0) return;
+                if (k.vOkne) {
+                    let j = i;
+                    while (j > 0 && zoznam[j].vOkne) j--;
+                    if (!zoznam[j].vOkne && !vysledok.includes(zoznam[j])) vysledok.push(zoznam[j]);
+                }
+                if (!vysledok.includes(k)) vysledok.push(k);
+            });
+        });
+        return vysledok;
+    }
+    const novinkyKluc = () => String(nastavenia.pouzivatel || 1) + ':' + PREHLIADKA_OBSAH;
+    /** Novinky videl (alebo celého sprievodcu) — v zariadení, aby sa offline neukázali znova. */
+    function zapamatajNovinky() {
+        nastavenia.verzia = PREHLIADKA_OBSAH;
+        try { localStorage.setItem('prehliadkaNovinky', novinkyKluc()); } catch (err) { /* súkromný režim */ }
+    }
+
     /** Viac častí za sebou: medzi nimi Stačilo / Pokračovať, na konci záver. */
     function zaSebou(casti, sPozdravom) {
         const zoznam = sPozdravom && pozdrav ? [pozdrav] : [];
@@ -5948,6 +5999,7 @@ const prehliadka = (function initPrehliadka() {
     /** Zapamätať v zariadení, že sa sprievodca už sám neukáže (offline kópia stránky). */
     function zapamataj() {
         nastavenia.ukazat = false;
+        if (vsetkoHotove()) zapamatajNovinky(); // 3.17: videl všetko, aj nové kroky
         try { localStorage.setItem('prehliadkaHotova', String(nastavenia.pouzivatel || 1)); } catch (err) { /* súkromný režim */ }
     }
 
@@ -6512,19 +6564,26 @@ const prehliadka = (function initPrehliadka() {
         if (okno) bootstrap.Modal.getInstance(okno)?.hide();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         odstranUkazkovyRecept(); // 3.16
+        if (novinkyRezim) { // 3.17: novinky sa ponúkajú len raz (aj „Teraz nie")
+            novinkyRezim = false;
+            zapamatajNovinky();
+            posliStav('novinky');
+            return;
+        }
         // 3.15: všetky časti prejdené → viac sa sám neukáže (v účte aj v zariadení). Inak len odložený:
         // pri ďalšom otvorení sa ponúkne pokračovať (najviac PREHLIADKA_PONUK_NAJVIAC ponúk, rozhodne server).
         if (vsetkoHotove()) zapamataj();
         posliStav(vsetkoHotove() ? 'hotova' : 'zatvorena');
     }
 
-    /** auto = sám pri otvorení appky (úvod, pokračovanie), inak ponuka častí (Viac → Prehliadka appky). */
-    function spusti(auto) {
+    /** rezim: auto = sám pri otvorení appky (úvod, pokračovanie), novinky (3.17), inak ponuka častí (Viac → Prehliadka appky). */
+    function spusti(rezim) {
+        const auto = rezim === 'auto';
         if (vrstva) return;
         // Prehliadka je na stránke receptov — zavrieť otvorené okno a prepnúť na Recepty
         const otvorene = otvoreneOkno();
         if (otvorene) {
-            otvorene.addEventListener('hidden.bs.modal', () => setTimeout(() => spusti(auto), 150), { once: true });
+            otvorene.addEventListener('hidden.bs.modal', () => setTimeout(() => spusti(rezim), 150), { once: true });
             bootstrap.Modal.getInstance(otvorene)?.hide();
             return;
         }
@@ -6549,9 +6608,12 @@ const prehliadka = (function initPrehliadka() {
                 ? [uvodPokracuj(zostava[0]), ...zaSebou(zostava, false)]
                 : [UVOD, ...zaSebou(dostupne(), true)];
             posliStav('ponuknuta');
+        } else if (rezim === 'novinky') {
+            kroky = [UVOD_NOVINKY, ...novinkyKroky(), KONIEC_NOVINKY];
         } else {
             kroky = [MENU];
         }
+        novinkyRezim = rezim === 'novinky';
         ukaz(0);
     }
 
@@ -6564,12 +6626,86 @@ const prehliadka = (function initPrehliadka() {
         return texty.map((t) => preloz(t));
     }
 
+    /*
+     * Rady pri prvom otvorení okna (3.17): krátka bublina bez stmavenia a bez hlasu, každá raz
+     * (users.prehliadka_rady, akcia prehliadka_rada). Len kým človek príslušnú časť sprievodcu neprešiel
+     * a kým sprievodca nebeží. Rovnaké id má PREHLIADKA_RADY v includes/functions.php.
+     */
+    const RADY = [
+        { id: 'nakup', kapitola: 'nakup', okna: ['shoppingModal'], upravy: true,
+            text: () => 'Sem napíšeš, čo treba kúpiť, aj s množstvom, napríklad 2 l mlieko. V obchode položku odškrtneš a ostatní to hneď uvidia.' },
+        { id: 'pridat', kapitola: 'pridat', okna: ['recipeModal', 'aiModal'], upravy: true,
+            text: () => 'Recept môžeš odfotiť a umelá inteligencia ho vyplní za teba, alebo ho napíšeš ručne. Uloží sa až tlačidlom Uložiť.' },
+        { id: 'varecka', kapitola: 'varecka', okna: ['asistentModal'],
+            text: () => 'Ťukni na mikrofón a povedz, čo potrebuješ, napríklad: čo uvariť na obed? Odpoviem aj nahlas.' },
+        { id: 'letaky', kapitola: 'ostatne', stranka: 'letaky',
+            text: () => 'Tu sú letáky obchodov. Ťukni na Akcie pri obchode a uvidíš, čo je v zľave. Pri receptoch ti appka ukáže suroviny v akcii.' },
+        { id: 'objednane', kapitola: 'ostatne', stranka: 'objednane', upravy: true,
+            text: () => 'Sem si zapíšete jedlo, ktoré ste si objednali domov, aj s cenou. Appka spočíta, koľko ste za mesiac minuli.' },
+    ];
+    function rady() {
+        if (!nastavenia.novinky) return; // bez migrácie 3.17 by sa ukazovali stále
+        const videne = new Set(Array.isArray(nastavenia.rady) ? nastavenia.rady : []);
+        let aktivna = null; // { el, okno }
+
+        const zavri = () => {
+            if (!aktivna) return;
+            aktivna.el.remove();
+            aktivna = null;
+        };
+        const ukaz = (rada, okno) => {
+            zavri();
+            if (vrstva || videne.has(rada.id) || hotove.has(rada.kapitola)
+                || (rada.upravy && nastavenia.pozeratel)) return;
+            videne.add(rada.id);
+            const formData = new FormData();
+            formData.append('action', 'prehliadka_rada');
+            formData.append('rada', rada.id);
+            formData.append('csrf_token', csrfToken());
+            fetch('index.php', { method: 'POST', body: formData }).catch(() => { /* bez internetu — ukáže sa nabudúce znova */ });
+
+            const el = document.createElement('div');
+            el.className = 'prehliadka-rada' + (okno ? '' : ' na-stranke');
+            el.setAttribute('role', 'status');
+            el.innerHTML = '<span class="prehliadka-avatar" aria-hidden="true"><i class="bi bi-stars"></i></span>'
+                + '<div class="prehliadka-rada-telo"><strong class="prehliadka-meno"></strong><p class="prehliadka-rada-text"></p>'
+                + '<button type="button" class="btn btn-primary prehliadka-rada-ok">Rozumiem</button></div>';
+            el.querySelector('.prehliadka-meno').textContent = meno;
+            el.querySelector('.prehliadka-rada-text').textContent = preloz(rada.text());
+            el.querySelector('.prehliadka-rada-ok').addEventListener('click', zavri);
+            // v okne priamo do neho (fokus okna by tlačidlo mimo neho nepustil), inak na stránku
+            (okno ? okno.querySelector('.modal-content') || okno : document.body).append(el);
+            aktivna = { el, okno };
+        };
+
+        document.addEventListener('shown.bs.modal', (e) => {
+            const rada = RADY.find((r) => r.okna && r.okna.includes(e.target.id));
+            if (rada) setTimeout(() => { if (e.target.classList.contains('show')) ukaz(rada, e.target); }, 300);
+        });
+        document.addEventListener('hidden.bs.modal', (e) => { if (aktivna && aktivna.okno === e.target) zavri(); });
+        document.addEventListener('stranka-zmenena', (e) => {
+            if (aktivna && !aktivna.okno) zavri();
+            const rada = RADY.find((r) => r.stranka && r.stranka === e.detail?.stranka);
+            if (rada) setTimeout(() => ukaz(rada, null), 300);
+        });
+    }
+
+    // 3.17: čakajú Novinky? (stĺpce z migrácie 3.17, sprievodcu už videl, ale starší obsah, a nie v tomto zariadení)
+    let videlNovinky = false;
+    try { videlNovinky = localStorage.getItem('prehliadkaNovinky') === novinkyKluc(); } catch (err) { /* nič */ }
+    const cakajuNovinky = !!nastavenia.novinky && !nastavenia.ukazat && !videlNovinky
+        && porovnajVerzie(videnaVerzia(), PREHLIADKA_OBSAH) < 0;
+
     // Pozdrav Varečky a vety sprievodcu (ak sa ešte ukáže) vopred AI hlasom, aby hrali hneď
     if (asistent) {
         window.addEventListener('load', () => setTimeout(() => {
             if (navigator.onLine === false || (typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny())) return;
             const texty = [document.getElementById('asistentPozdrav')?.textContent || ''];
             if (nastavenia.ukazat) texty.push(...vety());
+            else if (cakajuNovinky) { // 3.17: len vety noviniek
+                pripravKapitoly();
+                texty.push(...novinkyKroky().map((k) => preloz(k.text())), preloz(KONIEC_NOVINKY.text()));
+            }
             asistent.pripravHlas(texty.filter(Boolean));
         }, 1500));
     }
@@ -6577,14 +6713,29 @@ const prehliadka = (function initPrehliadka() {
     // Prvé otvorenie appky: po načítaní úvodu (nie offline a nie pri príchode z upozornenia na konkrétnu vec)
     let hotovo = false;
     try { hotovo = localStorage.getItem('prehliadkaHotova') === String(nastavenia.pouzivatel || 1); } catch (err) { /* nič */ }
-    if (nastavenia.ukazat && !hotovo && !Number(window.APP_OPEN_RECIPE) && !Number(window.APP_OPEN_TIP)
-            && !Number(window.APP_OPEN_OBJEDNAVKA) && !new URLSearchParams(location.search).has('otvor')) {
+    const bezCiela = !Number(window.APP_OPEN_RECIPE) && !Number(window.APP_OPEN_TIP)
+        && !Number(window.APP_OPEN_OBJEDNAVKA) && !new URLSearchParams(location.search).has('otvor');
+    const offline = () => typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny();
+    if (nastavenia.ukazat && !hotovo && bezCiela) {
         window.addEventListener('load', () => setTimeout(() => {
-            if (!otvoreneOkno() && !(typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny())) spusti(true);
+            if (!otvoreneOkno() && !offline()) spusti('auto');
+        }, 900));
+    } else if (cakajuNovinky && bezCiela) {
+        // 3.17: po aktualizácii raz Novinky — len keď na tomto zariadení je čo ukázať
+        window.addEventListener('load', () => setTimeout(() => {
+            if (otvoreneOkno() || offline() || vrstva) return;
+            pripravKapitoly();
+            if (novinkyKroky().length) spusti('novinky');
+            else {
+                zapamatajNovinky();
+                posliStav('novinky');
+            }
         }, 900));
     }
 
-    return { spusti: () => spusti(false), bezi: () => !!vrstva };
+    rady(); // 3.17: rady pri prvom otvorení okna
+
+    return { spusti: () => spusti('menu'), bezi: () => !!vrstva };
 })();
 
 /** Viac → Prehliadka appky, bočná ponuka (PC). */

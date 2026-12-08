@@ -233,6 +233,21 @@ if (getenv('TEST_DB_NAME')) {
                 $pdo->prepare('UPDATE users SET prehliadka_at = NULL, prehliadka_ponuky = 0 WHERE id = ?')->execute([$novy]);
                 over(!prehliadka_stav($pdo, $novy, 'hotova', implode(',', PREHLIADKA_KAPITOLY)) && !prehliadka_ukazat($pdo, $novy)
                     && prehliadka_kapitoly($pdo, $novy) === PREHLIADKA_KAPITOLY, 'Sprievodca: po všetkých častiach sa už sám neukáže');
+                if (prehliadka_novinky_available($pdo)) {
+                    // 3.17: po celom sprievodcovi videl aktuálny obsah, novinky ho zapíšu tiež; rady len známe a raz
+                    $poCelom = prehliadka_novinky($pdo, $novy)['verzia'];
+                    $pdo->prepare('UPDATE users SET prehliadka_verzia = NULL WHERE id = ?')->execute([$novy]);
+                    prehliadka_stav($pdo, $novy, 'novinky', implode(',', PREHLIADKA_KAPITOLY));
+                    prehliadka_rada($pdo, $novy, 'nakup');
+                    prehliadka_rada($pdo, $novy, 'nakup');
+                    prehliadka_rada($pdo, $novy, 'xyz');
+                    prehliadka_rada($pdo, $novy, 'letaky');
+                    $stav = prehliadka_novinky($pdo, $novy);
+                    over($poCelom === PREHLIADKA_OBSAH && $stav['novinky'] && $stav['verzia'] === PREHLIADKA_OBSAH
+                        && $stav['rady'] === ['nakup', 'letaky'], 'Sprievodca: videná verzia (novinky) a rady pri prvom otvorení okna', json_encode([$poCelom, $stav]));
+                } else {
+                    over(prehliadka_novinky($pdo, $novy)['novinky'] === false, 'Bez migrácie 3.17 sa novinky a rady neukazujú (appka beží ďalej)');
+                }
             } else {
                 over(prehliadka_kapitoly($pdo, $novy) === [], 'Bez migrácie 3.15 sprievodca nemá prejdené časti (appka beží ďalej)');
             }

@@ -164,6 +164,13 @@ window.APP_PREKLAD = {
   "Hotovo, túto časť už poznáš.": "Hotovo, tuhle část už znáš.",
   "Hľadanie receptov": "Hledání receptů",
   "Letáky a objednané jedlo": "Letáky a objednané jídlo",
+  "V appke pribudlo niečo nové.": "V appce přibylo něco nového.",
+  "To je všetko nové. Dobrú chuť!": "To je všechno nové. Dobrou chuť!",
+  "Sem napíšeš, čo treba kúpiť, aj s množstvom, napríklad 2 l mlieko. V obchode položku odškrtneš a ostatní to hneď uvidia.": "Sem napíšeš, co je potřeba koupit, i s množstvím, například 2 l mléko. V obchodě položku odškrtneš a ostatní to hned uvidí.",
+  "Recept môžeš odfotiť a umelá inteligencia ho vyplní za teba, alebo ho napíšeš ručne. Uloží sa až tlačidlom Uložiť.": "Recept můžeš vyfotit a umělá inteligence ho vyplní za tebe, nebo ho napíšeš ručně. Uloží se až tlačítkem Uložit.",
+  "Ťukni na mikrofón a povedz, čo potrebuješ, napríklad: čo uvariť na obed? Odpoviem aj nahlas.": "Klepni na mikrofon a řekni, co potřebuješ, například: co uvařit k obědu? Odpovím i nahlas.",
+  "Tu sú letáky obchodov. Ťukni na Akcie pri obchode a uvidíš, čo je v zľave. Pri receptoch ti appka ukáže suroviny v akcii.": "Tady jsou letáky obchodů. Klepni na Akce u obchodu a uvidíš, co je ve slevě. U receptů ti appka ukáže suroviny v akci.",
+  "Sem si zapíšete jedlo, ktoré ste si objednali domov, aj s cenou. Appka spočíta, koľko ste za mesiac minuli.": "Sem si zapíšete jídlo, které jste si objednali domů, i s cenou. Appka spočítá, kolik jste za měsíc utratili.",
   "Zapnúť upozornenia": "Zapnout upozornění",
   "Tento tip je z kuchárskeho webu. Tlačidlom Uložiť do appky ho pridáš medzi vaše recepty, aj so surovinami a postupom.": "Tento tip je z kuchařského webu. Tlačítkem Uložit do appky ho přidáš mezi vaše recepty, i se surovinami a postupem.",
   "Takto vyzerá recept. Zatiaľ tu žiadny nie je, tak som pripravila ukážku. Ťukni naň a pozrieme sa dovnútra.": "Takhle vypadá recept. Zatím tu žádný není, tak jsem připravila ukázku. Klepni na něj a podíváme se dovnitř.",
@@ -1355,6 +1362,10 @@ window.APP_PREKLAD = {
   [
    "{x} ti ukáže, čo kde v appke nájdeš. Bude pri tom hovoriť, tak si zapni zvuk. Je to niekoľko krátkych častí, po každej môžeš prestať.",
    "{x} ti ukáže, co kde v appce najdeš. Bude u toho mluvit, tak si zapni zvuk. Je to několik krátkých částí, po každé můžeš přestat."
+  ],
+  [
+   "{x} ti to ukáže, zaberie to chvíľu.",
+   "{x} ti to ukáže, zabere to chvilku."
   ],
   [
    "Ďalej je: {t}.",
