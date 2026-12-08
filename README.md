@@ -305,7 +305,7 @@ Po vydaní verzie (Release) na GitHube spraví `.github/workflows/nasadenie.yml`
 2. cez šifrované FTP nahrá len zmenené súbory a zmaže tie, ktoré v novej verzii už nie sú,
 3. overí, že appka na serveri beží a že súbory s heslami nie sú dostupné z internetu.
 
-Nikdy nenahrá ani nezmaže `includes/.env`, `vendor/`, `uploads/`, PDF v `kucharky/`, `sql/`, `install.php`, `testy/`, `ukazky/`, `nastroje/`, súbory pre Docker (`docker/`, `docker-compose.yml`, `.claude/`), `README.md`, `LICENSE` a `composer.json` / `composer.lock`. Release označený ako pre-release sa nenahráva. Súbor `includes/.ftp-deploy-sync-state.json` na serveri nemaž, podľa neho sa nahrávajú len zmeny.
+Nikdy nenahrá ani nezmaže `includes/.env`, `vendor/`, `uploads/`, PDF v `kucharky/`, `sql/`, `install.php`, `testy/`, `ukazky/`, `nastroje/`, súbory pre Docker (`docker/`, `docker-compose.yml`, `.claude/`), `README.md`, `CLAUDE.md`, `LICENSE` a `composer.json` / `composer.lock`. Release označený ako pre-release sa nenahráva. Súbor `includes/.ftp-deploy-sync-state.json` na serveri nemaž, podľa neho sa nahrávajú len zmeny.
 
 **Jednorazové nastavenie:** v repozitári otvor **Settings → Secrets and variables → Actions** a pridaj:
 

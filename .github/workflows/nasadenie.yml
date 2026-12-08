@@ -169,6 +169,7 @@ jobs:
             debug-log.txt
             install.php
             README.md
+            CLAUDE.md
             LICENSE
             composer.json
             composer.lock
