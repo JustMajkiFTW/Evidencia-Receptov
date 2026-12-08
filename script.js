@@ -4285,6 +4285,7 @@ const asistent = (function initAsistent() {
             prehravac.onended = () => {
                 if (prehravac.src !== mojZvuk) return; // koniec iného zvuku (ticho na odomknutie)
                 poslednaRec = Date.now();
+                uvolniPrehravac();
                 if (ziadostHlasu === ziadost && stav === 'hovori') nastavStav('caka');
                 dohovoril(true);
             };
@@ -4310,6 +4311,7 @@ const asistent = (function initAsistent() {
         } catch (err) {
             zapisHlasu('AI hlas nejde:', err && err.name, err && err.message);
             if (!plati()) return;
+            uvolniPrehravac();
             if (err && err.name === 'NotAllowedError') {
                 // iPhone nepustil zvuk bez ťuknutia
                 nastavStav('caka', 'Ťukni na reproduktor pri odpovedi a prečítam ju.');
@@ -4402,11 +4404,30 @@ const asistent = (function initAsistent() {
             prehravac.pause();
             poslednyCancel = Date.now();
         }
+        uvolniPrehravac();
         if (mozeHovorit && (speechSynthesis.speaking || speechSynthesis.pending)) {
             speechSynthesis.cancel();
             poslednyCancel = Date.now();
         }
         if (stav === 'hovori') nastavStav('caka');
+    }
+
+    /**
+     * 3.20: iPhone po dohratí (aj po chybe alebo zastavení) ukazoval na zamknutej obrazovke a v ovládacom centre
+     * prehrávač „Evidencia receptov" s tlačidlom ▶ — kým má prehrávač v sebe zvuk, berie ho ako rozohrané médium.
+     * Zastavený prehrávač sa vyprázdni. Odomknutie ťuknutím mu ostáva (iPhone si ho pamätá pre prehrávač, nie pre zvuk).
+     */
+    function uvolniPrehravac() {
+        if (!prehravac || !prehravac.paused || !prehravac.getAttribute('src')) return;
+        prehravac.onended = null;
+        prehravac.removeAttribute('src');
+        prehravac.load();
+        if ('mediaSession' in navigator) {
+            try {
+                navigator.mediaSession.metadata = null;
+                navigator.mediaSession.playbackState = 'none';
+            } catch (e) { /* starší prehliadač */ }
+        }
     }
 
     /** iPhone: prvé čítanie musí začať priamo pri ťuknutí, potom už ide aj samo. Tiché „odomknutie" sa neruší. */
@@ -4432,7 +4453,7 @@ const asistent = (function initAsistent() {
         // takže sa prehrávač neodomkol a pomalší AI hlas hral až po ťuknutí na reproduktor.
         if (prehravac && !prehravacOdomknuty) {
             prehravacOdomknuty = true;
-            prehravac.onended = null;
+            prehravac.onended = () => { if (prehravac.src === tichyZvuk) uvolniPrehravac(); }; // 3.20
             prehravac.src = tichoAdresa();
             const pokus = prehravac.play();
             // 3.7: ticho musí dohrať, kým sa do prehrávača dá naozajstný zvuk — inak ho iPhone preruší
@@ -4461,6 +4482,7 @@ const asistent = (function initAsistent() {
             prehravac.pause();
             poslednyCancel = Date.now();
         }
+        uvolniPrehravac();
         if (mozeHovorit && (speechSynthesis.speaking || speechSynthesis.pending)) {
             speechSynthesis.cancel();
             poslednyCancel = Date.now();
@@ -5581,8 +5603,9 @@ const prehliadka = (function initPrehliadka() {
     const KROKY = [
         { pozdrav: true, text: () => 'Ahoj' + (nastavenia.meno ? ' ' + nastavenia.meno : '') + '! Som ' + meno + ', tvoja pomocníčka v kuchyni. '
             + 'Prejdeme si appku spolu. Keď ťa poprosím, ťukni na miesto, ktoré ti ukážem.' },
-        // 3.19: na telefóne len text a tlačidlá tipu — celý tip (aj s fotkou) bol vysoký a bublina stála cez neho
-        { kapitola: 'hladanie', ciel: [['.uvod-tip-telo', '.uvod-tip'], '.uvod-tip'],
+        // 3.19: na telefóne užší cieľ — celý tip bol vysoký a bublina stála cez neho.
+        // 3.20: ani text s tlačidlami (377 px) sa s bublinou medzi lišty nezmestil — len fotka so štítkom „N surovín v akcii"
+        { kapitola: 'hladanie', ciel: [['.uvod-tip-foto', '.uvod-tip'], '.uvod-tip'],
             text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky je iný.' },
         // 3.16: tip z kuchárskeho webu (len keď je na úvode a dá sa uložiť)
         { od: '3.16', upravy: true, ciel: ['.uvod-tip [data-uvod="web-ulozit"]', '.uvod-tip [data-uvod="web-ulozit"]'],
