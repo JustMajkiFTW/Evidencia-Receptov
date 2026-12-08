@@ -5554,6 +5554,9 @@ const prehliadka = (function initPrehliadka() {
             + 'Prejdeme si appku spolu. Keď ťa poprosím, ťukni na miesto, ktoré ti ukážem.' },
         { kapitola: 'hladanie', ciel: ['.uvod-tip', '.uvod-tip'],
             text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky je iný.' },
+        // 3.16: tip z kuchárskeho webu (len keď je na úvode a dá sa uložiť)
+        { upravy: true, ciel: ['.uvod-tip [data-uvod="web-ulozit"]', '.uvod-tip [data-uvod="web-ulozit"]'],
+            text: () => 'Tento tip je z kuchárskeho webu. Tlačidlom Uložiť do appky ho pridáš medzi vaše recepty, aj so surovinami a postupom.' },
         { ciel: ['#recipeSearch', '#recipeSearch'], demo: { pole: '#recipeSearch', text: 'kur', pod: 340 },
             text: () => 'Tu hľadáš recepty. Pozri, napíšem sem kur a hneď sa ukážu recepty s kuracím mäsom.' },
         { ciel: ['.kategoria-cipy', '.kategoria-cipy'],
@@ -5561,7 +5564,9 @@ const prehliadka = (function initPrehliadka() {
             text: () => 'Kategóriami si recepty roztriedíš, napríklad na polievky alebo dezerty. Všetko ťa vráti späť.' },
         // recept s fotkou, výživou a surovinami vyberie vyberRecept(), aby bolo čo ukázať
         { kapitola: 'recept', ciel: ['.recipe-row[data-prehliadka="recept"]', '.recipe-row[data-prehliadka="recept"]'], tukni: true, okno: true,
-            text: () => 'Toto je recept. Ťukni naň a pozrieme sa dovnútra.' },
+            text: () => ukazkovyRecept
+                ? 'Takto vyzerá recept. Zatiaľ tu žiadny nie je, tak som pripravila ukážku. Ťukni naň a pozrieme sa dovnútra.'
+                : 'Toto je recept. Ťukni naň a pozrieme sa dovnútra.' },
         { vOkne: true, volitelne: true, ciel: ['#viewRecipeGallery', '#viewRecipeGallery'],
             text: () => 'Hore sú fotky jedla. Keď ich je viac, prepneš si ich šípkami.' + (nastavenia.pozeratel ? '' : ' Novú fotku pridáš, keď jedlo uvaríte.') },
         { vOkne: true, ciel: ['#viewRecipeUdaje', '#viewRecipeUdaje'],
@@ -5598,18 +5603,40 @@ const prehliadka = (function initPrehliadka() {
                 + 'Ostatní v rodine vidia zoznam hneď. Toto bola len ukážka, nikomu inému sa neukáže.' },
         { kapitola: 'varecka', ciel: ['#spodnaLista [data-lista="hlas"]', '.app-bocna-asistent'], tukni: true, okno: true, ai: true,
             text: () => 'Tlačidlo AI znamená umelá inteligencia. To som ja, ' + meno + '. Ťukni na mňa.' },
-        { vOkne: true, ciel: ['#asistentMikrofon', '#asistentMikrofon'], ai: true, zavri: true,
+        { vOkne: true, ciel: ['#asistentMikrofon', '#asistentMikrofon'], ai: true,
             text: () => nastavenia.pozeratel
                 ? 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, poviem ti, čo v ňom je a kedy ste ho varili, alebo poradím, čo uvariť. Odpoviem aj nahlas.'
                 : 'Ťukneš na mikrofón a povieš, čo potrebuješ. Nájdem recept, pridám suroviny do nákupu alebo zapíšem, že ste varili. Odpoviem aj nahlas.' },
+        // 3.16: príklady otázok a recepty z kuchárskych webov
+        { vOkne: true, volitelne: true, ciel: ['#asistentModal .asistent-navrhy', '#asistentModal .asistent-navrhy'], ai: true, zavri: true,
+            text: () => 'Tu sú príklady, čo sa ma môžeš opýtať. Recept ti nájdem aj na kuchárskych weboch, stačí povedať: nájdi na internete recept na perkelt.' },
         { kapitola: 'ostatne', ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,
             text: () => 'V ponuke Viac je zvyšok appky. Ťukni na ňu.' },
         { vOkne: true, ciel: ['#viacModal button[onclick="openLetaky()"]', null],
             text: () => 'Tu sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.' },
+        { vOkne: true, volitelne: true, ciel: ['#viacModal button[onclick="openObjednane()"]', null], zavri: true,
+            text: () => 'Tu si zapíšete jedlo, ktoré ste si objednali domov, napríklad z Woltu. Appka spočíta, koľko ste za mesiac minuli.' },
+        { ciel: [null, '.app-bocna-polozka[data-stranka="letaky"]'],
+            text: () => 'Vľavo sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.' },
+        { ciel: [null, '.app-bocna-polozka[data-stranka="objednane"]'],
+            text: () => 'Tu si zapíšete jedlo, ktoré ste si objednali domov, napríklad z Woltu. Appka spočíta, koľko ste za mesiac minuli.' },
+        // 3.16: Nastavenia — upozornenia (aj s tlačidlom na zapnutie), odtlačok prsta, jazyk, prehliadka znova
+        { kapitola: 'nastavenia', ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,
+            text: () => 'Nastavenia sú tiež v ponuke Viac. Ťukni na ňu.' },
+        { vOkne: true, ciel: ['#viacModal button[onclick="enablePushNotifications()"]', null], akcia: 'upozornenia',
+            text: () => 'Tu zapneš upozornenia. Telefón ti dá vedieť, keď niekto pridá recept, niečo uvarí alebo pridá do nákupu.' },
+        { vOkne: true, ciel: ['#viacModal button[onclick="setupPasskeyFromApp()"]', null],
+            text: () => 'Tu si nastavíš prihlásenie odtlačkom prsta alebo tvárou. Potom nemusíš písať heslo.' },
+        { vOkne: true, volitelne: true, ciel: ['#viacModal .viac-jazyk', null],
+            text: () => 'Tu si vyberieš jazyk appky, slovenčinu alebo češtinu.' },
         { vOkne: true, ciel: ['#viacModal button[onclick="spustiPrehliadku()"]', null], zavri: true,
             text: () => 'A tu si túto prehliadku kedykoľvek pustíš znova.' },
-        { ciel: [null, '.app-bocna-polozka[data-stranka="letaky"]'],
-            text: () => 'Vľavo nájdeš letáky obchodov a objednané jedlo.' },
+        { kapitola: 'nastavenia', ciel: [null, '.app-bocna-nastavenie[onclick="enablePushNotifications()"]'], akcia: 'upozornenia',
+            text: () => 'Tu zapneš upozornenia. Prehliadač ti dá vedieť, keď niekto pridá recept, niečo uvarí alebo pridá do nákupu.' },
+        { ciel: [null, '.app-bocna-nastavenie[onclick="setupPasskeyFromApp()"]'],
+            text: () => 'Tu si nastavíš prihlásenie odtlačkom prsta alebo tvárou. Potom nemusíš písať heslo.' },
+        { ciel: [null, '.app-bocna-jazyk'],
+            text: () => 'Tu si vyberieš jazyk appky, slovenčinu alebo češtinu.' },
         { ciel: [null, '.app-bocna-nastavenie[onclick="spustiPrehliadku()"]'],
             text: () => 'A tu dole si túto prehliadku kedykoľvek pustíš znova.' },
     ];
@@ -5628,7 +5655,8 @@ const prehliadka = (function initPrehliadka() {
         { id: 'pridat', ikona: 'bi-plus-circle', nazov: () => 'Pridať recept' },
         { id: 'nakup', ikona: 'bi-cart3', nazov: () => 'Nákupný zoznam' },
         { id: 'varecka', ikona: 'bi-stars', nazov: () => meno },
-        { id: 'ostatne', ikona: 'bi-grid', nazov: () => 'Letáky a ďalšie' },
+        { id: 'ostatne', ikona: 'bi-newspaper', nazov: () => 'Letáky a objednané jedlo' },
+        { id: 'nastavenia', ikona: 'bi-gear', nazov: () => 'Nastavenia' }, // 3.16
     ];
     const hotove = new Set(Array.isArray(nastavenia.kapitoly) ? nastavenia.kapitoly : []);
 
@@ -5645,6 +5673,21 @@ const prehliadka = (function initPrehliadka() {
             : 'Hotovo, teraz už vieš všetko podstatné. Dobrú chuť!' });
     const koniecCasti = (hotova) => ({ koniec: true, jedna: true, hotova: hotova.id,
         text: () => 'Hotovo, túto časť už poznáš.' });
+
+    /*
+     * Tlačidlo v bubline, ktoré rovno niečo zapne (3.16, krok.akcia). Ukáže sa, len keď to má zmysel
+     * (treba); kým je vidno, krok nejde ďalej sám — človek sa rozhodne a ťukne Ďalej.
+     */
+    const AKCIE = {
+        upozornenia: {
+            text: 'Zapnúť upozornenia',
+            ikona: 'bi-bell',
+            treba: () => typeof enablePushNotifications === 'function' && 'serviceWorker' in navigator && 'PushManager' in window
+                && 'Notification' in window && Notification.permission === 'default',
+            spusti: () => enablePushNotifications(),
+        },
+    };
+    const akciaKroku = (krok) => (krok.akcia && AKCIE[krok.akcia] && AKCIE[krok.akcia].treba() ? AKCIE[krok.akcia] : null);
 
     const AUTO_PAUZA = 1300; // po dohovorení chvíľu počkať, kým ide ďalší krok
     // iPhone/iPad (3.7): zvuk spoľahlivo pustí len ťuknutie tesne pred ním — prvý krok čaká na ▶ Pustiť,
@@ -5669,6 +5712,7 @@ const prehliadka = (function initPrehliadka() {
     // posunulo sprievodcu o dva kroky a ten potom zvýrazňoval veci z iného okna.
     let prechod = false;
     let stavKroku = { hovori: false, demo: false, pridane: false };
+    let ukazkovyRecept = false; // 3.16: v appke nie je recept — sprievodca ukáže ukážkový (len na obrazovke)
     let strazca = null;      // pravidelná kontrola polohy (3.8): cieľ sa posunie aj bez scrollu (fotka, písmo, prekreslenie)
     let poslednaPoloha = '';
 
@@ -5790,8 +5834,54 @@ const prehliadka = (function initPrehliadka() {
         return najlepsi || cipy[0] || null;
     }
 
+    /*
+     * Ukážkový recept (3.16): v appke bez receptov by časť Recept nemala čo ukázať. Karta aj náhľad sú len
+     * na obrazovke (nič sa neukladá ani neposiela na server) a po skončení sprievodcu zmiznú.
+     */
+    function pridajUkazkovyRecept() {
+        const telo = document.getElementById('recipeTableBody');
+        if (!telo || telo.querySelector('.recipe-row')) return;
+        const p = (text) => preloz(text);
+        const data = {
+            id: 0, name: p('Palacinky'), lastMadeDate: null, url: '', prep_time: 30, servings: 4, category: '', categoryLabel: '',
+            imagePath: '', photos: [], badgeText: p('Ešte nikdy — skús to!'), badgeClass: 'text-bg-success', createdBy: meno, vyziva: null,
+            suroviny: [
+                { nazov: p('Múka hladká'), mnozstvo: 250, jednotka: 'g', poznamka: '' },
+                { nazov: p('Mlieko'), mnozstvo: 500, jednotka: 'ml', poznamka: '' },
+                { nazov: p('Vajcia'), mnozstvo: 2, jednotka: 'ks', poznamka: '' },
+                { nazov: p('Soľ'), mnozstvo: 1, jednotka: 'štipka', poznamka: '' },
+            ],
+            ingredients: [p('1. Múku, mlieko, vajcia a soľ vymiešaj na hladké cesto.'),
+                p('2. Na rozpálenej panvici s kvapkou oleja peč tenké palacinky z oboch strán.'),
+                p('3. Natri ich lekvárom a zroluj.')].join('\n'),
+        };
+        const karta = document.createElement('div');
+        karta.className = 'recipe-card recipe-row je-ukazka-receptu';
+        Object.assign(karta.dataset, { recipeId: '0', payload: JSON.stringify(data), searchName: 'palacinky',
+            searchIngredients: 'muka hladka mlieko vajcia sol', category: '', prepTime: '30', lastMade: '' });
+        karta.innerHTML = '<div class="recipe-card-media"><div class="recipe-card-img-placeholder"><i class="bi bi-egg-fried"></i></div></div>'
+            + '<div class="recipe-card-body"><div class="recipe-card-title-row"><span class="recipe-card-title"></span></div>'
+            + '<div class="mb-2"><span class="badge text-bg-success"></span></div>'
+            + '<div class="d-flex flex-wrap gap-1 mb-2 recipe-card-meta"><span class="badge bg-body-secondary text-secondary-emphasis border small px-2 py-1">'
+            + '<i class="bi bi-clock me-1"></i>30 min</span></div>'
+            + '<div class="text-secondary small mb-2 recipe-card-autor"></div></div>';
+        karta.querySelector('.recipe-card-title').textContent = data.name;
+        karta.querySelector('.badge').textContent = data.badgeText;
+        karta.querySelector('.recipe-card-autor').textContent = p('Ukážka, nikde sa neuloží');
+        telo.querySelector('.recipes-grid-empty')?.setAttribute('hidden', '');
+        telo.prepend(karta);
+        ukazkovyRecept = true;
+    }
+    function odstranUkazkovyRecept() {
+        if (!ukazkovyRecept) return;
+        ukazkovyRecept = false;
+        document.querySelector('.je-ukazka-receptu')?.remove();
+        document.querySelector('#recipeTableBody .recipes-grid-empty')?.removeAttribute('hidden');
+    }
+
     /** Recept na ukážku: s fotkou, výživou a surovinami (karta dostane data-prehliadka="recept"). */
     function vyberRecept() {
+        pridajUkazkovyRecept(); // 3.16: appka bez receptov
         document.querySelectorAll('.recipe-row[data-prehliadka]').forEach((el) => el.removeAttribute('data-prehliadka'));
         let najlepsi = null;
         let najSkore = -1;
@@ -5933,6 +6023,7 @@ const prehliadka = (function initPrehliadka() {
             + '<div class="prehliadka-hotovo" aria-hidden="true"><i class="bi bi-patch-check-fill"></i></div>'
             + '<p class="prehliadka-text" aria-live="polite"></p>'
             + '<p class="prehliadka-tukni"><i class="bi bi-hand-index-thumb" aria-hidden="true"></i> Ťukni na zvýraznené miesto</p>'
+            + '<button type="button" class="btn btn-primary prehliadka-akcia" hidden></button>'
             + '<div class="prehliadka-kapitoly" hidden></div>'
             + '<div class="prehliadka-tlacidla"><button type="button" class="btn prehliadka-preskocit"></button>'
             + '<button type="button" class="btn prehliadka-spat"><i class="bi bi-chevron-left" aria-hidden="true"></i><span class="visually-hidden">Späť</span></button>'
@@ -5946,6 +6037,18 @@ const prehliadka = (function initPrehliadka() {
         bublina.querySelector('.prehliadka-pauza').addEventListener('click', () => nastavPauzu(!pauza));
         bublina.querySelector('.prehliadka-preskocit').addEventListener('click', () => skonci());
         bublina.querySelector('.prehliadka-spat').addEventListener('click', () => spat());
+        // 3.16: Zapnúť upozornenia a pod. — spustí sa rovno z ťuknutia (prehliadač pýta povolenie len po ťuknutí)
+        bublina.querySelector('.prehliadka-akcia').addEventListener('click', (e) => {
+            const akcia = akciaKroku(kroky[index]);
+            if (!akcia || prechod) return;
+            const btn = e.currentTarget;
+            const moj = token;
+            btn.disabled = true;
+            Promise.resolve().then(() => akcia.spusti()).catch(() => { /* chybu ukáže samotná akcia */ }).finally(() => {
+                btn.disabled = false;
+                if (moj === token) nastavTlacidla(kroky[index]);
+            });
+        });
         // 3.15: Od začiatku (pri pokračovaní) alebo Iná časť (po jednej časti → späť do ponuky)
         bublina.querySelector('.prehliadka-druhe').addEventListener('click', () => {
             if (prechod) return;
@@ -6270,6 +6373,7 @@ const prehliadka = (function initPrehliadka() {
         const krok = kroky[index];
         if (moj !== token || pauza || stavKroku.hovori || stavKroku.demo || krok.tukni || krok.uvod || krok.koniec
             || krok.predel || krok.menu || !hlasZapnuty) return; // 3.15: po časti sa čaká na Pokračovať / Stačilo
+        if (akciaKroku(krok)) return; // 3.16: ponúka Zapnúť upozornenia — počká na Ďalej
         bublina.classList.add('ide-dalej');
         cas(() => {
             if (moj === token && !pauza) dalej();
@@ -6367,6 +6471,10 @@ const prehliadka = (function initPrehliadka() {
         bublina.querySelector('.prehliadka-pauza').hidden = !!(krok.nehovor || krok.tukni || krok.koniec || krok.predel || cakaNaPlay);
         bublina.querySelector('.prehliadka-tukni').hidden = !krok.tukni;
         bublina.querySelector('.prehliadka-kapitoly').hidden = !krok.menu;
+        const akcia = cakaNaPlay ? null : akciaKroku(krok);
+        const akciaBtn = bublina.querySelector('.prehliadka-akcia');
+        akciaBtn.hidden = !akcia;
+        if (akcia) akciaBtn.innerHTML = '<i class="bi ' + akcia.ikona + '" aria-hidden="true"></i> ' + akcia.text;
         const dalejBtn = bublina.querySelector('.prehliadka-dalej');
         dalejBtn.hidden = !!(krok.tukni || krok.menu);
         dalejBtn.classList.toggle('je-play', cakaNaPlay);
@@ -6403,6 +6511,7 @@ const prehliadka = (function initPrehliadka() {
         const okno = otvoreneOkno();
         if (okno) bootstrap.Modal.getInstance(okno)?.hide();
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        odstranUkazkovyRecept(); // 3.16
         // 3.15: všetky časti prejdené → viac sa sám neukáže (v účte aj v zariadení). Inak len odložený:
         // pri ďalšom otvorení sa ponúkne pokračovať (najviac PREHLIADKA_PONUK_NAJVIAC ponúk, rozhodne server).
         if (vsetkoHotove()) zapamataj();

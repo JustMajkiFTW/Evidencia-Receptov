@@ -361,7 +361,7 @@ function prehliadka_hotova(PDO $pdo, int $userId): void
 }
 
 // 3.15: sprievodca po častiach. Rovnaké id má KAPITOLY v script.js (kontroluje testy/prehliadka.php).
-const PREHLIADKA_KAPITOLY = ['hladanie', 'recept', 'pridat', 'nakup', 'varecka', 'ostatne'];
+const PREHLIADKA_KAPITOLY = ['hladanie', 'recept', 'pridat', 'nakup', 'varecka', 'ostatne', 'nastavenia']; // 3.16: nastavenia
 // Koľkokrát sa sprievodca ponúkne sám („Teraz nie" alebo zavretie v polovici ho len odloží)
 const PREHLIADKA_PONUK_NAJVIAC = 3;
 

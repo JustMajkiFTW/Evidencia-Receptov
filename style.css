@@ -3855,3 +3855,12 @@ a.letaky-tip-hlava .letaky-tip-odkial { text-decoration: underline; text-underli
 .prehliadka-tlacidla { flex-wrap: wrap; }
 .prehliadka-druhe { border: var(--app-okraj, 2px) solid var(--app-border); }
 .prehliadka-druhe[hidden] { display: none; }
+
+/* Sprievodca (3.16): tlačidlo v bubline, ktoré rovno niečo zapne (Zapnúť upozornenia) */
+.prehliadka-akcia { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 54px; margin: -.2rem 0 .9rem;
+    font-size: 1.05rem; font-weight: 700; border-radius: 14px; }
+.prehliadka-akcia .bi { font-size: 1.25rem; }
+/* Hlásenie (napr. po zapnutí upozornení) nad stmavnutím sprievodcu */
+body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
+/* Ukážkový recept v prázdnej appke (len na obrazovke) */
+.recipe-row.je-ukazka-receptu { border-style: dashed; }
