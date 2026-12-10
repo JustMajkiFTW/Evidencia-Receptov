@@ -1,0 +1,162 @@
+<?php
+/**
+ * Rodina (4.0): bez rodiny — založiť novú alebo sa pripojiť pozývacím kódom;
+ * v rodine — názov, členovia a pozvánka. Správca rodiny (family_admin) vidí pozývací
+ * kód a odkaz, vie vygenerovať nový kód, zmeniť rolu člena a vyhodiť člena.
+ * Nastavenia celej appky (AI, suroviny, weby) má len správca appky v Správe.
+ */
+const APP_BEZ_RODINY = true; // sem smie aj človek, ktorý ešte nemá rodinu (auth_obnov_rolu)
+require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/stranka.php';
+
+require_login();
+enforce_session_idle_timeout();
+
+if (!rodiny_zapnute($pdo)) {
+    header('Location: index.php');
+    exit;
+}
+
+$userId = (int) get_current_user_id($pdo);
+$rodinaId = rodina_id();
+$spravca = je_spravca_rodiny();
+$pozvanka = rodina_kod_cisti((string) ($_GET['pozvanka'] ?? ''));
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $akcia = (string) ($_POST['akcia'] ?? '');
+    if (!csrf_verify($_POST['csrf_token'] ?? null)) {
+        stranka_hlaska('Vypršala platnosť formulára. Skús to znova.', 'danger');
+    } elseif ($rodinaId === null && $akcia === 'zalozit') {
+        $v = rodina_zaloz($pdo, $userId, (string) ($_POST['nazov'] ?? ''));
+        if ($v['success']) {
+            stranka_hlaska('Rodina je založená. Pošli členom pozvánku.');
+        } else {
+            stranka_hlaska($v['error'], 'danger');
+        }
+    } elseif ($rodinaId === null && $akcia === 'pripojit') {
+        $v = rodina_pripoj($pdo, $userId, (string) ($_POST['kod'] ?? ''));
+        if ($v['success']) {
+            stranka_hlaska('Vitaj v rodine „' . $v['nazov'] . '“.');
+            header('Location: index.php');
+            exit;
+        }
+        stranka_hlaska($v['error'], 'danger');
+    } elseif ($rodinaId !== null && $spravca && $akcia === 'novy_kod') {
+        rodina_novy_kod($pdo, $rodinaId);
+        stranka_hlaska('Nový pozývací kód je hotový. Starý kód ani starý odkaz už neplatia.');
+    } elseif ($rodinaId !== null && $spravca && $akcia === 'rola') {
+        $v = rodina_zmen_rolu($pdo, $rodinaId, (int) ($_POST['clen'] ?? 0), (string) ($_POST['rola'] ?? ''));
+        stranka_hlaska($v['success'] ? 'Rola je zmenená.' : $v['error'], $v['success'] ? 'success' : 'danger');
+    } elseif ($rodinaId !== null && $spravca && $akcia === 'vyhodit') {
+        $v = rodina_vyhod($pdo, $rodinaId, $userId, (int) ($_POST['clen'] ?? 0));
+        stranka_hlaska($v['success'] ? 'Člen už v rodine nie je.' : $v['error'], $v['success'] ? 'success' : 'danger');
+    } else {
+        stranka_hlaska('Na toto nemáš oprávnenie.', 'danger');
+    }
+    header('Location: rodina.php');
+    exit;
+}
+
+$hlaska = stranka_hlaska();
+$rodina = $rodinaId !== null ? rodina_info($pdo, $rodinaId) : null;
+$clenovia = $rodina ? rodina_clenovia($pdo, $rodinaId) : [];
+$csrf = csrf_token();
+
+stranka_zaciatok($rodina ? 'Rodina' : 'Vyber si rodinu', $rodina ? 'index.php' : null);
+stranka_vypis_hlasku($hlaska);
+
+if (!$rodina): ?>
+    <p class="sukromie-uvod">Recepty, nákup a objednané jedlo zdieľaš s rodinou. Založ novú rodinu, alebo sa pripoj k tej, ktorá ťa pozvala.</p>
+
+    <h2>Mám pozývací kód</h2>
+    <form method="post" class="stranka-formular">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+        <input type="hidden" name="akcia" value="pripojit">
+        <label class="form-label" for="rodinaKod">Pozývací kód</label>
+        <input type="text" class="form-control form-control-lg mb-3 rodina-kod-pole" id="rodinaKod" name="kod" required
+               maxlength="20" autocomplete="off" autocapitalize="characters" value="<?= htmlspecialchars($pozvanka) ?>">
+        <button type="submit" class="btn btn-primary btn-lg w-100 sukromie-tlacidlo">
+            <i class="bi bi-box-arrow-in-right me-2" aria-hidden="true"></i>Pripojiť sa k rodine
+        </button>
+    </form>
+
+    <h2>Založiť novú rodinu</h2>
+    <form method="post" class="stranka-formular">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+        <input type="hidden" name="akcia" value="zalozit">
+        <label class="form-label" for="rodinaNazov">Názov rodiny</label>
+        <input type="text" class="form-control form-control-lg mb-3" id="rodinaNazov" name="nazov" required minlength="2" maxlength="80"
+               placeholder="napr. Novákovci">
+        <button type="submit" class="btn btn-outline-primary btn-lg w-100 sukromie-tlacidlo">
+            <i class="bi bi-house-heart me-2" aria-hidden="true"></i>Založiť rodinu
+        </button>
+    </form>
+
+    <p class="mt-4"><a href="ucet.php">Môj účet</a> · <a href="logout.php">Odhlásiť sa</a></p>
+<?php else: ?>
+    <p class="sukromie-uvod"><b translate="no"><?= htmlspecialchars($rodina['nazov']) ?></b> · <span><?= htmlspecialchars(rola_rodiny_nazov($_SESSION['auth_rola_rodiny'] ?? null)) ?></span></p>
+
+    <?php if ($spravca): ?>
+    <h2>Pozvať do rodiny</h2>
+    <p>Pošli členovi odkaz. Kto ho otvorí, zaregistruje sa a bude rovno v rodine. Prihlásený člen môže zadať aj samotný kód.</p>
+    <p class="rodina-kod" translate="no"><?= htmlspecialchars(chunk_split($rodina['kod'], 5, ' ')) ?></p>
+    <div class="input-group input-group-lg mb-3">
+        <input type="text" class="form-control" id="rodinaOdkaz" readonly value="<?= htmlspecialchars(rodina_odkaz($rodina['kod'])) ?>" aria-label="Odkaz na pozvánku">
+        <button type="button" class="btn btn-primary" id="rodinaZdielat"><i class="bi bi-share me-1" aria-hidden="true"></i>Poslať</button>
+    </div>
+    <form method="post" onsubmit="return confirm('Starý kód aj odkaz prestanú platiť. Pokračovať?');">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+        <input type="hidden" name="akcia" value="novy_kod">
+        <button type="submit" class="btn btn-outline-secondary btn-lg w-100 sukromie-tlacidlo">
+            <i class="bi bi-arrow-repeat me-2" aria-hidden="true"></i>Vygenerovať nový kód
+        </button>
+    </form>
+    <?php endif; ?>
+
+    <h2>Členovia</h2>
+    <ul class="list-unstyled rodina-clenovia">
+        <?php foreach ($clenovia as $c): $ja = (int) $c['id'] === $userId; ?>
+        <li class="rodina-clen">
+            <div class="rodina-clen-meno">
+                <i class="bi bi-person-circle me-2" aria-hidden="true"></i><span translate="no"><?= htmlspecialchars($c['meno']) ?></span>
+                <?= $ja ? ' <small>(ty)</small>' : '' ?>
+                <small class="d-block"><?= htmlspecialchars(rola_rodiny_nazov($c['rola_rodiny'])) ?></small>
+            </div>
+            <?php if ($spravca && !$ja): ?>
+            <form method="post" class="rodina-clen-akcie">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+                <input type="hidden" name="clen" value="<?= (int) $c['id'] ?>">
+                <label class="visually-hidden" for="rola<?= (int) $c['id'] ?>">Rola</label>
+                <select class="form-select form-select-lg" id="rola<?= (int) $c['id'] ?>" name="rola">
+                    <?php foreach (RODINA_ROLY_POPIS as $kluc => $popis): ?>
+                    <option value="<?= $kluc ?>"<?= $c['rola_rodiny'] === $kluc ? ' selected' : '' ?>><?= htmlspecialchars($popis) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="submit" name="akcia" value="rola" class="btn btn-outline-primary btn-lg">Zmeniť rolu</button>
+                <?php if ($c['rola_rodiny'] !== 'family_admin'): ?>
+                <button type="submit" name="akcia" value="vyhodit" class="btn btn-outline-danger btn-lg"
+                        onclick="return confirm('Vyhodiť tohto člena z rodiny? Jeho recepty v rodine ostanú.');">Vyhodiť</button>
+                <?php endif; ?>
+            </form>
+            <?php endif; ?>
+        </li>
+        <?php endforeach; ?>
+    </ul>
+    <p class="mt-4"><a href="ucet.php">Môj účet</a></p>
+    <?php if ($spravca): ?>
+    <script>
+    (function () {
+        const pole = document.getElementById('rodinaOdkaz');
+        document.getElementById('rodinaZdielat').addEventListener('click', async () => {
+            const odkaz = pole.value;
+            if (navigator.share) {
+                try { await navigator.share({ title: 'Pozvánka do rodiny', text: 'Pridaj sa k našej rodine v appke Recepty:', url: odkaz }); return; } catch (e) { /* zrušené */ }
+            }
+            try { await navigator.clipboard.writeText(odkaz); alert('Odkaz je skopírovaný.'); } catch (e) { pole.select(); }
+        });
+    })();
+    </script>
+    <?php endif; ?>
+<?php endif;
+stranka_koniec();

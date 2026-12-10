@@ -32,8 +32,26 @@ CREATE TABLE IF NOT EXISTS `users` (
   `prehliadka_verzia` varchar(10) DEFAULT NULL,  -- sprievodca (3.17): verzia, ktorú videl (NULL = pred 3.16) — novinky
   `prehliadka_rady` varchar(120) DEFAULT NULL,   -- sprievodca (3.17): ukázané rady pri prvom otvorení okna, čiarkami
   `jazyk` varchar(5) DEFAULT NULL,               -- jazyk appky (3.8): sk, cs, NULL = podľa jazyka telefónu
+  `family_id` int(10) UNSIGNED DEFAULT NULL,     -- rodina (4.0), NULL = ešte si ju nevybral
+  `email` varchar(190) DEFAULT NULL,             -- e-mail z registrácie (4.0), nie je verejný
+  `rola_rodiny` varchar(16) DEFAULT NULL,        -- rola v rodine (4.0): family_admin | member | viewer
   PRIMARY KEY (`id`),
-  UNIQUE KEY `username` (`username`)
+  UNIQUE KEY `username` (`username`),
+  UNIQUE KEY `uq_users_email` (`email`),
+  KEY `idx_users_family` (`family_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Rodiny (4.0): členovia rodiny vidia spoločné recepty, nákup, objednávky a kuchárky.
+-- `kod` = pozývací kód (aj v odkaze na pozvánku). users.role 'admin' = správca celej appky.
+CREATE TABLE IF NOT EXISTS `rodiny` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `nazov` varchar(80) NOT NULL,
+  `kod` varchar(20) NOT NULL,                   -- pozývací kód, správca ho vie vygenerovať nanovo
+  `zalozil` int(11) DEFAULT NULL,               -- users.id zakladateľa
+  `aktivna` tinyint(1) NOT NULL DEFAULT 1,      -- 0 = zablokovaná správcom appky (členovia sa neprihlásia)
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_rodiny_kod` (`kod`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Neúspešné pokusy o prihlásenie (brzda proti hádaniu hesla: 5 pokusov za 15 minút).
@@ -106,7 +124,9 @@ CREATE TABLE IF NOT EXISTS `recipes` (
   `category` varchar(50) DEFAULT NULL,
   `image_path` varchar(255) DEFAULT NULL,       -- titulná (najnovšia) fotka, kópia z recipe_photos
   `reminder_sent_at` date DEFAULT NULL,         -- kedy sa poslala pripomienka „dlho ste nevarili"
-  PRIMARY KEY (`id`)
+  `family_id` int(10) UNSIGNED DEFAULT NULL,    -- rodina (4.0)
+  PRIMARY KEY (`id`),
+  KEY `idx_recipes_family` (`family_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- História receptu: kto ho pridal, upravil, uvaril, ohodnotil, zmazal.
@@ -247,9 +267,11 @@ CREATE TABLE IF NOT EXISTS `nakupny_zoznam` (
   `kupene` tinyint(1) NOT NULL DEFAULT 0,
   `pridal` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `family_id` int(10) UNSIGNED DEFAULT NULL,    -- rodina (4.0), každá má vlastný nákup
   PRIMARY KEY (`id`),
   KEY `idx_nz_surovina` (`surovina_id`),
   KEY `idx_nz_kupene` (`kupene`),
+  KEY `idx_nz_family` (`family_id`),
   CONSTRAINT `fk_nz_surovina` FOREIGN KEY (`surovina_id`) REFERENCES `suroviny` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -285,8 +307,10 @@ CREATE TABLE IF NOT EXISTS `objednane_jedla` (
   `pridal` int(11) DEFAULT NULL,                -- users.id, kto objednávku zapísal
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NULL DEFAULT NULL ON UPDATE current_timestamp(),
+  `family_id` int(10) UNSIGNED DEFAULT NULL,    -- rodina (4.0)
   PRIMARY KEY (`id`),
-  KEY `idx_oj_datum` (`datum`)
+  KEY `idx_oj_datum` (`datum`),
+  KEY `idx_oj_family` (`family_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Hodnotenie objednávky hviezdičkami (od 2.5): jeden používateľ = jeden hlas na objednávku.
@@ -338,8 +362,10 @@ CREATE TABLE IF NOT EXISTS `kucharky` (
   `stav` varchar(20) NOT NULL DEFAULT 'ok',      -- ok | bez_textu (skeny) | chyba
   `chyba` varchar(255) DEFAULT NULL,
   `spracovane_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `family_id` int(10) UNSIGNED DEFAULT NULL,    -- rodina (4.0), ktorej kuchárka patrí
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_kucharky_subor` (`subor`)
+  UNIQUE KEY `uq_kucharky_subor` (`subor`),
+  KEY `idx_kucharky_family` (`family_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Text kuchárok po stranách. `kluc` = text bez diakritiky a malými písmenami, hľadá sa v ňom (FULLTEXT).

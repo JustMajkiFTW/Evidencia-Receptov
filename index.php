@@ -70,6 +70,15 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         exit;
     }
 
+    // 4.0: recept, fotka, položka nákupu či objednávka inej rodiny — ako keby neexistovali
+    if (rodina_cudzi_zaznam($pdo, $_POST)) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'error' => 'Tento záznam sa nenašiel.']);
+        exit;
+    }
+    // 4.0: mazať recepty a fotky, upravovať a mazať objednávky celej rodiny smie správca rodiny (bez migrácie admin)
+    $spravcaRodiny = je_spravca_rodiny();
+
     // Spoločné načítanie nových polí pre oba prípady
     $ingredients = !empty($_POST['ingredients']) ? $_POST['ingredients'] : null;
     // 3.21: odkaz len http/https (bez javascript:, data:) — pozri bezpecna_url()
@@ -193,7 +202,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             break;
 
         case 'delete_photo':
-            $result = delete_recipe_photo($pdo, (int)($_POST['photo_id'] ?? 0), $userId, $user['role']);
+            $result = delete_recipe_photo($pdo, (int)($_POST['photo_id'] ?? 0), $userId, $spravcaRodiny ? 'admin' : 'user');
             break;
 
         case 'rate_recipe':
@@ -217,7 +226,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             break;
 
         case 'delete_recipe':
-            $result = delete_recipe($pdo, (int)($_POST['recipe_id'] ?? 0), $userId, $user['role']);
+            $result = delete_recipe($pdo, (int)($_POST['recipe_id'] ?? 0), $userId, $spravcaRodiny ? 'admin' : 'user');
             break;
 
         /* ---------------- Recept z fotky cez AI (includes/ai.php) ---------------- */
@@ -281,7 +290,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $otazka = (string) ($_POST['text'] ?? '');
             $prepis = null;
             $asistentPripojenie = [
-                'id' => 0, 'nazov' => 'AI asistent', 'user_id' => $userId, 'meno' => $menoAsistent, 'role' => $user['role'] ?? 'user',
+                'id' => 0, 'nazov' => 'AI asistent', 'user_id' => $userId, 'meno' => $menoAsistent, 'role' => je_pozeratel() ? 'viewer' : ($user['role'] ?? 'user'), // 4.0: pozerateľ podľa roly v rodine
                 'poznamka' => 'Pridané cez AI asistenta', 'cez' => 'AI asistenta',
             ];
             // 3.1: fotka do nákupu (po nástroji odfot_na_nakup telefón pošle fotku namiesto otázky)
@@ -326,10 +335,10 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         case 'ai_pripojenie_zrus':
             if (!ai_pripojenia_available($pdo)) {
                 $result = ['success' => false, 'error' => 'Pripojenie k AI asistentovi ešte nie je v databáze pripravené.'];
-            } elseif ($action === 'ai_pripojenie_vytvor' && !is_admin()) {
-                // 3.7: nové pripojenie k Claude vytvára len admin (appka má vlastnú AI asistentku)
+            } elseif ($action === 'ai_pripojenie_vytvor' && !$spravcaRodiny) {
+                // 3.7: nové pripojenie k Claude vytvára len admin (appka má vlastnú AI asistentku); 4.0: správca rodiny
                 http_response_code(403);
-                $result = ['success' => false, 'error' => 'Pripojenie k Claude môže vytvoriť len admin.'];
+                $result = ['success' => false, 'error' => 'Pripojenie k Claude môže vytvoriť len správca rodiny.'];
             } elseif ($action === 'ai_pripojenie_vytvor') {
                 $result = ai_pripojenie_vytvor($pdo, $userId, (string) ($_POST['nazov'] ?? ''));
             } elseif ($action === 'ai_pripojenie_zrus') {
@@ -359,7 +368,8 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $texty = json_decode((string) ($_POST['texty'] ?? '[]'), true);
             $texty = is_array($texty) ? array_slice(array_filter($texty, 'is_string'), 0, 120) : [];
             // 3.25: cez AI len do denného limitu používateľa, potom už len uložené preklady (bez AI)
-            $davok = denny_limit_pouzi('preklad', (int) $userId, PREKLAD_DENNY_LIMIT_POUZIVATEL) ? 3 : 0;
+            $davok = denny_limit_pouzi('preklad', (int) $userId, PREKLAD_DENNY_LIMIT_POUZIVATEL)
+                && (rodina_id() === null || denny_limit_pouzi('preklad-rodina', (int) rodina_id(), 2 * PREKLAD_DENNY_LIMIT_POUZIVATEL)) ? 3 : 0;
             $result = ['success' => true, 'preklady' => (object) preklady_doplnit($pdo, $texty, aktualny_jazyk(), $davok)];
             break;
 
@@ -451,7 +461,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
                     po_odpovedi(static fn() => shopping_notify($pdo, $userId, $kto, null, $polozka));
                 }
             } elseif ($action === 'shopping_toggle') {
-                $pdo->prepare('UPDATE nakupny_zoznam SET kupene = ? WHERE id = ?')
+                $pdo->prepare('UPDATE nakupny_zoznam SET kupene = ? WHERE id = ?' . rodina_sql())
                     ->execute([!empty($_POST['kupene']) ? 1 : 0, $itemId]);
             } elseif ($action === 'shopping_set_qty') {
                 // Úprava množstva ťuknutím v zozname (3.7); prázdne = bez množstva
@@ -461,11 +471,11 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
                     $result = ['success' => false, 'error' => 'Množstvo sa nepodarilo uložiť.'];
                 }
             } elseif ($action === 'shopping_delete') {
-                $pdo->prepare('DELETE FROM nakupny_zoznam WHERE id = ?')->execute([$itemId]);
+                $pdo->prepare('DELETE FROM nakupny_zoznam WHERE id = ?' . rodina_sql())->execute([$itemId]);
             } elseif ($action === 'shopping_clear') {
                 $pdo->exec(($_POST['mode'] ?? '') === 'all'
-                    ? 'DELETE FROM nakupny_zoznam'
-                    : 'DELETE FROM nakupny_zoznam WHERE kupene = 1');
+                    ? 'DELETE FROM nakupny_zoznam WHERE 1 = 1' . rodina_sql() // 4.0: len nákup vlastnej rodiny
+                    : 'DELETE FROM nakupny_zoznam WHERE kupene = 1' . rodina_sql());
             }
 
             // Každá akcia vráti aj čerstvý zoznam — klient ho len prekreslí.
@@ -485,7 +495,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             if ($action === 'objednavka_ulozit') {
                 // Fotka (od 2.4) ide ako súbor 'foto', odstránenie doterajšej ako odstranit_foto=1.
                 $result = save_objednavka($pdo, (int) ($_POST['objednavka_id'] ?? 0), $userId, $_POST,
-                    $_FILES['foto'] ?? null, !empty($_POST['odstranit_foto']), is_admin());
+                    $_FILES['foto'] ?? null, !empty($_POST['odstranit_foto']), $spravcaRodiny);
                 // Nová objednávka → upozornenie všetkým ostatným (2.5), ako pri novom recepte.
                 if ($result['success'] && !empty($result['nova'])) {
                     $kto = $user['full_name'] ?? $user['username'] ?? 'Niekto';
@@ -501,7 +511,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
                 }
                 unset($result['nova'], $result['nazov'], $result['sluzba']);
             } elseif ($action === 'objednavka_zmazat') {
-                $result = delete_objednavka($pdo, (int) ($_POST['objednavka_id'] ?? 0), $userId, is_admin());
+                $result = delete_objednavka($pdo, (int) ($_POST['objednavka_id'] ?? 0), $userId, $spravcaRodiny);
             } elseif ($action === 'objednavka_hodnotit') {
                 $objednavkaId = (int) ($_POST['objednavka_id'] ?? 0);
                 $result = ohodnot_objednavku($pdo, $objednavkaId, $userId, (int) ($_POST['hodnotenie'] ?? 0));
@@ -519,7 +529,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
                 unset($result['pridal'], $result['nazov']);
             }
             // Každá akcia vráti aj čerstvý zoznam — klient ho len prekreslí.
-            $result['polozky'] = get_objednavky($pdo, $userId, is_admin());
+            $result['polozky'] = get_objednavky($pdo, $userId, $spravcaRodiny);
             break;
     }
 
@@ -557,14 +567,19 @@ $recipePhotos = get_recipe_photos($pdo);
 $recipeCategories = get_recipe_categories($pdo); // z tabuľky kategorie_receptov, bez migrácie základný zoznam
 // Objednané jedlo (verzia 2.2): bez sql/migracia-2.2.sql sa ponuka ani okno neukážu.
 $objednavkyEnabled = objednavky_available($pdo);
-$objednavky = $objednavkyEnabled ? get_objednavky($pdo, $currentUserId, is_admin()) : [];
+$spravcaRodiny = je_spravca_rodiny(); // 4.0: mazanie receptov a objednávok celej rodiny
+$objednavky = $objednavkyEnabled ? get_objednavky($pdo, $currentUserId, $spravcaRodiny) : [];
 $objednavkyFotky = objednavky_maju_fotky($pdo); // verzia 2.4, bez migracia-2.4.sql formulár fotku neponúkne
 $objednavkyHodnotenia = objednavky_maju_hodnotenia($pdo); // verzia 2.5, bez migracia-2.5.sql bez hviezdičiek
 // Recept z fotky: zapnuté, keď je v .env kľúč aspoň k jednej AI službe (includes/ai.php).
 $aiEnabled = ai_dostupne() && $currentUserId !== null;
 $aiZostava = $aiEnabled ? ai_zostava($pdo, $currentUserId) : null;
 // AI asistent (Claude…) cez MCP, verzia 2.6: bez sql/migracia-2.6.sql sa v nastaveniach neukáže.
-$aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null && is_admin(); // 3.7: len admin (appka má vlastnú AI)
+$aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null && $spravcaRodiny; // 3.7: len admin (appka má vlastnú AI); 4.0: správca rodiny
+// 4.0: rodina prihláseného (názov v okne Viac, odkaz na stránku Rodina)
+$rodinyZapnute = rodiny_zapnute($pdo);
+$mojaRodina = $rodinyZapnute && rodina_id() !== null ? rodina_info($pdo, (int) rodina_id()) : null;
+$mojaRola = $rodinyZapnute ? rola_rodiny_nazov($user['rola_rodiny'] ?? null) . (is_admin() ? ' · Správca appky' : '') : rola_nazov($user['role']);
 // AI asistent v appke (verzia 2.7): zapnutý s rovnakým kľúčom k AI ako recept z fotky, databázu netreba.
 $asistentEnabled = $aiEnabled;
 // Pozerateľ (3.8): appku len pozerá — tlačidlá Pridať, Uvarené, Do nákupu, hodnotenie a úpravy sa mu neukážu
@@ -759,7 +774,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=81">
+    <link rel="stylesheet" href="style.css?v=82">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -805,6 +820,14 @@ header('X-Recepty-Offline: 1');
               aria-label="Položiek na kúpenie: <?= $shoppingCount ?>"><?= $shoppingCount ?></span>
     </button>
     <?php endif; ?>
+    <?php if ($rodinyZapnute): ?>
+    <a href="rodina.php" class="app-bocna-polozka" data-vyzaduje-siet>
+        <i class="bi bi-people" aria-hidden="true"></i><span class="app-bocna-text">Rodina<small>Členovia a pozvánka</small></span>
+    </a>
+    <?php endif; ?>
+    <a href="ucet.php" class="app-bocna-polozka" data-vyzaduje-siet>
+        <i class="bi bi-person-gear" aria-hidden="true"></i><span class="app-bocna-text">Môj účet<small>Moje údaje, zmazať účet</small></span>
+    </a>
     <?php if (is_admin()): ?>
     <a href="admin/index.php" class="app-bocna-polozka" data-vyzaduje-siet>
         <i class="bi bi-gear" aria-hidden="true"></i><span class="app-bocna-text">Správa<small>Používatelia, kategórie, suroviny</small></span>
@@ -847,7 +870,7 @@ header('X-Recepty-Offline: 1');
             <span class="app-bocna-inicialy" aria-hidden="true"><?= htmlspecialchars($menoInicialy) ?></span>
             <span class="app-bocna-meno">
                 <span><?= htmlspecialchars($user['full_name'] ?: $user['username']) ?></span>
-                <small><?= htmlspecialchars(rola_nazov($user['role'])) ?></small>
+                <small><?= htmlspecialchars($mojaRola) ?></small>
             </span>
             <a href="logout.php" class="app-bocna-odhlasit" aria-label="Odhlásiť" title="Odhlásiť" data-vyzaduje-siet>
                 <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
@@ -1200,7 +1223,7 @@ header('X-Recepty-Offline: 1');
                                 onclick='openRecipeModal(<?= $editPayload ?>)' title="Upraviť recept">
                             <i class="bi bi-pencil"></i>
                         </button>
-                        <?php if (is_admin()): ?>
+                        <?php if ($spravcaRodiny): ?>
                             <button class="btn btn-outline-danger btn-sm btn-delete-recipe" data-vyzaduje-siet
                                     data-id="<?= $r['id'] ?>"
                                     data-name="<?= htmlspecialchars($r['name'], ENT_QUOTES) ?>" title="Zmazať recept">
@@ -1735,7 +1758,7 @@ header('X-Recepty-Offline: 1');
                         <button type="button" class="btn view-pc-tlacidlo" id="viewPcZdielat">
                             <i class="bi bi-share" aria-hidden="true"></i>Zdieľať
                         </button>
-                        <?php if (is_admin()): ?>
+                        <?php if ($spravcaRodiny): ?>
                         <button type="button" class="btn view-pc-tlacidlo view-pc-zmazat" id="viewPcZmazat" data-vyzaduje-siet>
                             <i class="bi bi-trash" aria-hidden="true"></i>Zmazať
                         </button>
@@ -1762,7 +1785,7 @@ header('X-Recepty-Offline: 1');
                             <ul class="dropdown-menu dropdown-menu-end view-mobil-menu">
                                 <li><button type="button" class="dropdown-item" id="viewMobilHistoria" data-vyzaduje-siet>
                                     <i class="bi bi-clock-history me-2"></i>História receptu</button></li>
-                                <?php if (is_admin()): ?>
+                                <?php if ($spravcaRodiny): ?>
                                 <li><button type="button" class="dropdown-item text-danger" id="viewMobilZmazat" data-vyzaduje-siet>
                                     <i class="bi bi-trash me-2"></i>Zmazať recept</button></li>
                                 <?php endif; ?>
@@ -1968,7 +1991,8 @@ header('X-Recepty-Offline: 1');
                     <div class="viac-inicialy" aria-hidden="true"><?= htmlspecialchars($menoInicialy) ?></div>
                     <div class="min-w-0">
                         <div class="viac-meno text-truncate"><?= htmlspecialchars($user['full_name'] ?: $user['username']) ?></div>
-                        <span class="badge <?= $user['role'] === 'admin' ? 'text-bg-warning' : 'text-bg-primary' ?>"><?= htmlspecialchars(rola_nazov($user['role'])) ?></span>
+                        <span class="badge <?= $user['role'] === 'admin' ? 'text-bg-warning' : 'text-bg-primary' ?>"><?= htmlspecialchars($mojaRola) ?></span>
+                        <?php if ($mojaRodina): ?><div class="viac-rodina text-truncate" translate="no"><?= htmlspecialchars($mojaRodina['nazov']) ?></div><?php endif; ?>
                     </div>
                 </div>
                 <div class="viac-zoznam">
@@ -2026,6 +2050,18 @@ header('X-Recepty-Offline: 1');
                         <span class="viac-text">Prehliadka appky<small><?= ASISTENT_MENO ?> ukáže, čo kde nájdeš</small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
+                    <?php if ($rodinyZapnute): ?>
+                    <a href="rodina.php" class="viac-riadok" data-vyzaduje-siet>
+                        <i class="bi bi-people viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">Rodina<small>Členovia a pozvánka do rodiny</small></span>
+                        <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
+                    </a>
+                    <?php endif; ?>
+                    <a href="ucet.php" class="viac-riadok" data-vyzaduje-siet>
+                        <i class="bi bi-person-gear viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">Môj účet<small>Moje údaje, zmazať účet</small></span>
+                        <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
+                    </a>
                     <!-- 3.23: Ochrana súkromia a Stiahnuť moje údaje -->
                     <a href="sukromie.php" class="viac-riadok" data-vyzaduje-siet>
                         <i class="bi bi-shield-check viac-ikona" aria-hidden="true"></i>
@@ -2369,6 +2405,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_SUROVINY = <?= json_encode($allSuroviny, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
     window.APP_JEDNOTKY = <?= json_encode(SUROVINA_JEDNOTKY, JSON_UNESCAPED_UNICODE) ?>;
     window.APP_IS_ADMIN = <?= is_admin() ? 'true' : 'false' ?>;
+    window.APP_SPRAVCA_RODINY = <?= $spravcaRodiny ? 'true' : 'false' ?>; // 4.0: mazanie fotiek a receptov rodiny
     // Sprievodca appkou (3.7): ukáže sa sám, kým ho používateľ neprejde alebo nepreskočí (users.prehliadka_at)
     window.APP_PREHLIADKA = <?= json_encode(['ukazat' => prehliadka_ukazat($pdo, $currentUserId), 'pouzivatel' => (int) $currentUserId,
         'kapitoly' => prehliadka_kapitoly($pdo, $currentUserId), // 3.15: prejdené časti
@@ -2387,7 +2424,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=92"></script>
+<script src="script.js?v=93"></script>
 </body>
 </html>
 <?php

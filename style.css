@@ -3839,3 +3839,22 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .login-sukromie { text-align: center; margin: .75rem 0 0; }
 .login-sukromie a { display: inline-flex; align-items: center; min-height: 44px; color: var(--app-muted-text); }
 .asistent-ai-pozn { margin-top: .75rem; font-weight: 600; }
+
+/* ── 4.0: Registrácia, Rodina, Môj účet (registracia.php, rodina.php, ucet.php) ── */
+.stranka-formular { margin-top: 1rem; }
+.stranka-formular .form-control, .stranka-formular .form-select { min-height: 52px; font-size: 1.1rem; }
+.stranka-formular .form-check-input { width: 1.5rem; height: 1.5rem; margin-top: .1rem; }
+.stranka-formular .form-check-label { padding-left: .4rem; }
+.sukromie .sukromie-tlacidlo { justify-content: center; margin: .25rem .25rem .25rem 0; }
+.rodina-kod { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 2rem; font-weight: 700; letter-spacing: .12em; margin: .5rem 0 1rem; }
+.rodina-kod-pole { font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; }
+.rodina-clenovia { margin: 0; }
+.rodina-clen { padding: .9rem 0; border-bottom: 1px solid var(--app-border, rgba(0,0,0,.12)); }
+.rodina-clen-meno { font-size: 1.15rem; font-weight: 700; }
+.rodina-clen-meno small { font-weight: 400; color: var(--app-muted-text); }
+.rodina-clen-akcie { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.rodina-clen-akcie .form-select { flex: 1 1 12rem; min-height: 48px; }
+.rodina-clen-akcie .btn { min-height: 48px; font-weight: 700; border-radius: 14px; }
+.login-zabudnute summary { min-height: 44px; display: flex; align-items: center; justify-content: center; color: var(--app-muted-text); cursor: pointer; }
+.login-zabudnute p { font-size: .95rem; }
+.viac-rodina { font-size: .95rem; color: var(--app-muted-text); margin-top: .15rem; }

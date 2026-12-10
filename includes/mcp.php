@@ -106,27 +106,37 @@ function ai_pripojenie_over(PDO $pdo, string $kluc): ?array
         return null;
     }
     $stmt = $pdo->prepare(
-        'SELECT p.id, p.nazov, p.user_id, u.username, u.full_name, u.role, u.active
+        'SELECT u.*, p.id AS pripojenie_id, p.nazov, p.user_id
          FROM ai_pripojenia p JOIN users u ON u.id = p.user_id
-         WHERE p.kluc_hash = ?'
+         WHERE p.kluc_hash = ?' // u.* — stĺpce rodiny sú až po migrácii 4.0
     );
     $stmt->execute([hash('sha256', $kluc)]);
     $riadok = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$riadok || !(int) $riadok['active']) {
         return null;
     }
+    // 4.0: asistent pracuje s dátami rodiny používateľa; bez rodiny (alebo v zablokovanej) nič nedostane
+    $rola = $riadok['role'];
+    if (rodiny_zapnute($pdo)) {
+        $rodina = !empty($riadok['family_id']) ? rodina_info($pdo, (int) $riadok['family_id']) : null;
+        if (!$rodina || (int) $rodina['aktivna'] !== 1) {
+            return null;
+        }
+        rodina_nastav((int) $rodina['id']);
+        $rola = ($riadok['rola_rodiny'] ?? '') === 'viewer' ? 'viewer' : ($riadok['role'] === 'viewer' ? 'user' : $riadok['role']);
+    }
     // „Naposledy použité" stačí s presnosťou na minútu — nezapisujeme pri každom volaní.
     $pdo->prepare(
         'UPDATE ai_pripojenia SET last_used_at = NOW()
          WHERE id = ? AND (last_used_at IS NULL OR last_used_at < NOW() - INTERVAL 1 MINUTE)'
-    )->execute([(int) $riadok['id']]);
+    )->execute([(int) $riadok['pripojenie_id']]);
 
     return [
-        'id'      => (int) $riadok['id'],
+        'id'      => (int) $riadok['pripojenie_id'],
         'nazov'   => $riadok['nazov'],
         'user_id' => (int) $riadok['user_id'],
         'meno'    => trim((string) $riadok['full_name']) !== '' ? $riadok['full_name'] : $riadok['username'],
-        'role'    => $riadok['role'],
+        'role'    => $rola,
     ];
 }
 
@@ -419,7 +429,7 @@ function mcp_nastroje(PDO $pdo): array
     ];
 
     if (kucharky_pocet_stran($pdo) > 0) {
-        $knihy = implode(', ', array_column($pdo->query("SELECT nazov FROM kucharky WHERE stav = 'ok' ORDER BY nazov")->fetchAll(PDO::FETCH_ASSOC), 'nazov'));
+        $knihy = implode(', ', array_column($pdo->query("SELECT nazov FROM kucharky WHERE stav = 'ok'" . rodina_sql() . ' ORDER BY nazov')->fetchAll(PDO::FETCH_ASSOC), 'nazov'));
         $nastroje[] = [
             'name'        => 'hladaj_v_kucharkach',
             'title'       => 'Hľadaj v kuchárkach',
@@ -870,7 +880,7 @@ function mcp_pridaj_recept(PDO $pdo, array $pripojenie, array $a): array
         return ['chyba' => 'Chýba názov receptu.'];
     }
     // Rovnaký názov (bez ohľadu na diakritiku) — asi ten istý recept, napr. zopakovaný hlasový pokyn.
-    foreach ($pdo->query('SELECT id, name FROM recipes') as $r) {
+    foreach ($pdo->query('SELECT id, name FROM recipes WHERE 1 = 1' . rodina_sql()) as $r) { // 4.0: v rámci rodiny
         if (surovina_key($r['name']) === surovina_key($nazov)) {
             return ['chyba' => 'Recept „' . $r['name'] . '" už v appke je (#' . $r['id'] . '). Nič som neuložil. '
                 . 'Ak ide o iný recept, ulož ho pod iným názvom (napr. s menom alebo prívlastkom).'];
@@ -1018,7 +1028,7 @@ function mcp_uprav_recept(PDO $pdo, array $pripojenie, array $a): array
     $nazov = $r['name'];
     $novyNazov = $text($a['nazov'] ?? '', 150);
     if ($novyNazov !== '' && $novyNazov !== $nazov) {
-        foreach ($pdo->query('SELECT id, name FROM recipes') as $iny) {
+        foreach ($pdo->query('SELECT id, name FROM recipes WHERE 1 = 1' . rodina_sql()) as $iny) {
             if ((int) $iny['id'] !== $id && surovina_key($iny['name']) === surovina_key($novyNazov)) {
                 return ['chyba' => 'Recept „' . $iny['name'] . '" už v appke je (#' . $iny['id'] . '). Vyber iný názov.'];
             }

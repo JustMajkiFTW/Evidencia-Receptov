@@ -27,6 +27,9 @@ if (is_logged_in()) {
 
 $error = null;
 $timeout = isset($_GET['timeout']);
+$zmazany = isset($_GET['zmazany']);      // 4.0: po zmazaní vlastného účtu (ucet.php)
+$zablokovana = isset($_GET['zablokovana']); // 4.0: rodina zablokovaná správcom appky
+$registracia = rodiny_zapnute($pdo);     // 4.0: registrácia len s rodinami (sql/migracia-4.0.sql)
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'password_login') {
 
@@ -83,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=81">
+    <link rel="stylesheet" href="style.css?v=82">
 </head>
 <body class="d-flex align-items-center justify-content-center" style="min-height:100vh;">
 <button id="themeToggle" type="button" class="btn btn-outline-secondary theme-toggle-floating"
@@ -113,6 +116,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
         <?php if ($timeout): ?>
             <div class="alert alert-warning py-2">Boli ste odhlásený po dlhšej nečinnosti.</div>
         <?php endif; ?>
+        <?php if ($zmazany): ?>
+            <div class="alert alert-success py-2" role="status">Účet je zmazaný.</div>
+        <?php endif; ?>
+        <?php if ($zablokovana): ?>
+            <div class="alert alert-warning py-2" role="alert">Vaša rodina je v appke zablokovaná. Ozvi sa správcovi appky.</div>
+        <?php endif; ?>
         <?php if ($error): ?>
             <div class="alert alert-danger py-2" role="alert"><?= htmlspecialchars($error) ?></div>
         <?php endif; ?>
@@ -140,6 +149,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             </button>
         </form>
 
+        <!-- 4.0: obnova hesla e-mailom zatiaľ nie je — len informácia -->
+        <details class="login-zabudnute mt-3">
+            <summary>Zabudnuté heslo?</summary>
+            <p class="mt-2 mb-1">Obnovu hesla e-mailom pripravujeme. Zatiaľ napíš správcovi appky alebo sa ozvi správcovi rodiny.</p>
+            <p class="mb-0"><a href="mailto:recepty@cambalik.eu" translate="no">recepty@cambalik.eu</a></p>
+        </details>
+
         <div class="d-flex align-items-center my-3 text-secondary small">
             <hr class="flex-grow-1"><span class="px-2">alebo</span><hr class="flex-grow-1">
         </div>
@@ -147,6 +163,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
         <button type="button" id="passkeyBtn" class="btn btn-outline-primary w-100 fw-semibold">
             <i class="bi bi-fingerprint me-1"></i>Prihlásiť sa odtlačkom / Face ID
         </button>
+
+        <?php if ($registracia): ?>
+        <!-- 4.0: registrácia (meno, e-mail, heslo), potom rodina -->
+        <a href="registracia.php" class="btn btn-outline-secondary w-100 mt-3 fw-semibold">
+            <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Nemám účet — zaregistrovať sa
+        </a>
+        <?php endif; ?>
 
         <!-- PC (3.8): keď to prehliadač vie, ponuka nainštalovať appku do počítača (instalacia.js) -->
         <button type="button" class="btn btn-outline-secondary w-100 mt-3" id="instalaciaPc" hidden>

@@ -5,6 +5,7 @@
  * Tajomstvá (odtlačok hesla, kľúče, tokeny) sa do súboru nedávajú.
  * Fotky sú v súbore ako odkazy (cesty v appke), nie samotné obrázky.
  */
+const APP_BEZ_RODINY = true; // 4.0: údaje si stiahne aj človek bez rodiny
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 

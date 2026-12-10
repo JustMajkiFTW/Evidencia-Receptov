@@ -226,7 +226,7 @@ function jazyk_volba_html(): string
    vopred (migrácia), ostatné preloží AI raz a potom sa už len číta.
    ====================================================================== */
 const PREKLAD_DENNY_LIMIT = 4000;  // najviac toľko nových prekladov cez AI za deň (poistka)
-const PREKLAD_DENNY_LIMIT_POUZIVATEL = 300; // 3.25: požiadaviek na preklad cez AI na používateľa za deň
+const PREKLAD_DENNY_LIMIT_POUZIVATEL = 100; // požiadaviek na preklad cez AI na používateľa za deň (3.25, od 4.0 100; rodina 2×)
 const PREKLAD_DAVKA = 40;          // textov v jednej otázke na AI
 const PREKLAD_MAX_ZNAKOV = 4000;   // dlhší text (postup) sa neprekladá
 
@@ -438,12 +438,13 @@ function preklad_receptu_vopred(PDO $pdo, int $receptId): void
 function preklad_vsetky_texty(PDO $pdo): array
 {
     $dotazy = [
-        'SELECT name, ingredients FROM recipes',
+        // 4.0: dáta len vlastnej rodiny (cron prekladá všetky rodiny naraz, rodina_vsetky)
+        'SELECT name, ingredients FROM recipes WHERE 1 = 1' . rodina_sql(),
         'SELECT nazov FROM suroviny',
-        'SELECT poznamka FROM recept_suroviny WHERE poznamka IS NOT NULL',
+        'SELECT rs.poznamka FROM recept_suroviny rs JOIN recipes r ON r.id = rs.recept_id WHERE rs.poznamka IS NOT NULL' . rodina_sql('r.family_id'),
         'SELECT nazov FROM kategorie_receptov',
-        'SELECT nazov, zdroj FROM nakupny_zoznam',
-        'SELECT restauracia, jedlo FROM objednane_jedla',
+        'SELECT nazov, zdroj FROM nakupny_zoznam WHERE 1 = 1' . rodina_sql(),
+        'SELECT restauracia, jedlo FROM objednane_jedla WHERE 1 = 1' . rodina_sql(),
     ];
     $texty = [];
     foreach ($dotazy as $sql) {

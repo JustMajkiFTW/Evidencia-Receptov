@@ -161,6 +161,7 @@ function get_objednavky(PDO $pdo, ?int $userId, bool $jeAdmin): array
                 COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS pridal_meno
          FROM objednane_jedla o
          LEFT JOIN users u ON u.id = o.pridal
+         WHERE 1 = 1" . rodina_sql('o.family_id') . " -- 4.0: len objednávky vlastnej rodiny
          ORDER BY o.datum DESC, o.id DESC"
     )->fetchAll(PDO::FETCH_ASSOC);
 
@@ -234,7 +235,7 @@ function save_objednavka(PDO $pdo, int $id, int $userId, array $vstup, ?array $f
     $jeNova = $id <= 0; // nová objednávka → upozornenie ostatným (index.php)
     $staraFotka = null;
     if ($id > 0) {
-        $existuje = $pdo->prepare('SELECT pridal, ' . ($fotky ? 'foto' : "''") . ' AS foto FROM objednane_jedla WHERE id = ?');
+        $existuje = $pdo->prepare('SELECT pridal, ' . ($fotky ? 'foto' : "''") . ' AS foto FROM objednane_jedla WHERE id = ?' . rodina_sql());
         $existuje->execute([$id]);
         $povodna = $existuje->fetch(PDO::FETCH_ASSOC);
         if ($povodna === false) {
@@ -277,6 +278,7 @@ function save_objednavka(PDO $pdo, int $id, int $userId, array $vstup, ?array $f
             }
             $pdo->prepare($sql)->execute($hodnoty);
             $id = (int) $pdo->lastInsertId();
+            rodina_oznac($pdo, 'objednane_jedla', $id); // 4.0
         }
     } catch (Throwable $e) {
         delete_recipe_image($novaFotka); // uloženie zlyhalo — nová fotka by na disku len zavadzala
@@ -297,7 +299,7 @@ function delete_objednavka(PDO $pdo, int $id, int $userId, bool $jeAdmin): array
     if (!objednavky_available($pdo)) {
         return ['success' => false, 'error' => 'Objednané jedlo ešte nie je v databáze pripravené (sql/migracia-2.2.sql).'];
     }
-    $stmt = $pdo->prepare('SELECT pridal, ' . (objednavky_maju_fotky($pdo) ? 'foto' : 'NULL') . ' AS foto FROM objednane_jedla WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT pridal, ' . (objednavky_maju_fotky($pdo) ? 'foto' : 'NULL') . ' AS foto FROM objednane_jedla WHERE id = ?' . rodina_sql());
     $stmt->execute([$id]);
     $objednavka = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$objednavka) {
@@ -324,7 +326,7 @@ function ohodnot_objednavku(PDO $pdo, int $id, int $userId, int $hodnotenie): ar
     if ($hodnotenie < 1 || $hodnotenie > 5) {
         return ['success' => false, 'error' => 'Neplatné hodnotenie.'];
     }
-    $stmt = $pdo->prepare('SELECT pridal, restauracia, jedlo FROM objednane_jedla WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT pridal, restauracia, jedlo FROM objednane_jedla WHERE id = ?' . rodina_sql());
     $stmt->execute([$id]);
     $objednavka = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$objednavka) {

@@ -1,6 +1,7 @@
 <?php
 /**
- * Správa — Používatelia (len admin): nový účet, nové heslo a zmazanie.
+ * Správa — Používatelia (len správca appky): nový účet, nové heslo a zmazanie; od 4.0 aj rodiny
+ * (prehľad a zablokovanie). Členov svojej rodiny spravuje správca rodiny na stránke rodina.php.
  * Kategórie receptov sú od verzie 2.1 na vlastnej stránke kategorie.php.
  */
 require_once __DIR__ . '/../includes/config.php';
@@ -29,6 +30,9 @@ if (isset($_GET['ukazka'])) {
 $currentUser = current_user();
 $message = null;
 $error = null;
+// 4.0: pozerateľ je rola v rodine (rodina.php) — tu len Používateľ / Správca appky
+$rodinyZapnute = rodiny_zapnute($pdo);
+$rolyAppky = $rodinyZapnute ? array_intersect_key(ROLY, ['user' => 1, 'admin' => 1]) : ROLY;
 
 function generate_temp_password(): string
 {
@@ -44,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'create_user') {
             $username = trim($_POST['username'] ?? '');
             $fullName = trim($_POST['full_name'] ?? '') ?: $username;
-            $role = isset(ROLY[$_POST['role'] ?? '']) ? (string) $_POST['role'] : 'user';
+            $role = isset($rolyAppky[$_POST['role'] ?? '']) ? (string) $_POST['role'] : 'user';
             $password = trim($_POST['password'] ?? '') ?: generate_temp_password();
 
             if ($username === '') {
@@ -59,6 +63,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'INSERT INTO users (username, password_hash, role, full_name) VALUES (?, ?, ?, ?)'
                     );
                     $stmt->execute([$username, password_hash($password, PASSWORD_DEFAULT), $role, $fullName]);
+                    if ($rodinyZapnute && rodina_id() !== null) { // 4.0: nový účet zo Správy je v rodine správcu appky
+                        $pdo->prepare("UPDATE users SET family_id = ?, rola_rodiny = 'member' WHERE id = ?")
+                            ->execute([rodina_id(), (int) $pdo->lastInsertId()]);
+                    }
                     $message = "Používateľ „{$username}“ vytvorený. Heslo: {$password} (pošli mu ho, appka ho už nikde nezobrazí).";
                 }
             }
@@ -70,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $roleStmt->execute([$userId]);
             $staraRola = $roleStmt->fetchColumn();
             $adminCount = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
-            if (!isset(ROLY[$novaRola]) || $staraRola === false) {
+            if (!isset($rolyAppky[$novaRola]) || $staraRola === false) {
                 $error = 'Vyber jednu z rolí.';
             } elseif ($userId === $currentUser['id']) {
                 $error = 'Vlastnú rolu si zmeniť nemôžeš (aby si si nezobral Správu).';
@@ -102,6 +110,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ? 'Hlas sa nepodarilo uložiť — appka nemôže zapisovať do priečinka includes/cache/hlas na serveri.'
                     : 'Vyber jeden z hlasov.';
             }
+        } elseif ($action === 'rodina_blok' && $rodinyZapnute) {
+            // 4.0: zablokovaná rodina sa neprihlási (auth_obnov_rolu), jej dáta ostanú
+            $rodinaId = (int) ($_POST['rodina_id'] ?? 0);
+            if ($rodinaId === (int) rodina_id()) {
+                $error = 'Vlastnú rodinu zablokovať nemôžeš.';
+            } else {
+                $zablokovat = !empty($_POST['zablokovat']);
+                rodina_zablokuj($pdo, $rodinaId, $zablokovat);
+                $message = $zablokovat ? 'Rodina je zablokovaná.' : 'Rodina je odblokovaná.';
+            }
         } elseif ($action === 'delete_user') {
             $userId = (int) ($_POST['user_id'] ?? 0);
             if ($userId === $currentUser['id']) {
@@ -116,7 +134,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error = 'Nemôžeš zmazať posledného administrátora.';
                 } else {
                     // 3.23: aj jeho prihlásenia, odtlačky, záznamy AI a pokusy o prihlásenie
+                    $jehoRodina = $rodinyZapnute ? $pdo->query('SELECT family_id FROM users WHERE id = ' . $userId)->fetchColumn() : null;
                     zmaz_pouzivatela($pdo, $userId);
+                    if ($jehoRodina) { // 4.0: prázdna rodina sa zmaže, rodina bez správcu dostane nového
+                        rodina_po_odchode($pdo, (int) $jehoRodina);
+                    }
                     $message = 'Používateľ zmazaný aj s prihláseniami a záznamami o použití AI. Recepty a história varenia ostali bez mena.';
                 }
             }
@@ -124,7 +146,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$users = $pdo->query('SELECT id, username, full_name, role, created_at FROM users ORDER BY id')->fetchAll();
+$users = $pdo->query($rodinyZapnute
+    ? 'SELECT u.id, u.username, u.full_name, u.role, u.created_at, u.rola_rodiny, r.nazov AS rodina
+       FROM users u LEFT JOIN rodiny r ON r.id = u.family_id ORDER BY r.nazov IS NULL, r.nazov, u.id'
+    : 'SELECT id, username, full_name, role, created_at FROM users ORDER BY id')->fetchAll();
+$rodiny = rodiny_prehlad($pdo); // 4.0
 
 $credCounts = [];
 foreach ($pdo->query('SELECT user_id, COUNT(*) c FROM webauthn_credentials GROUP BY user_id') as $row) {
@@ -186,6 +212,7 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                                 </div>
                                 <div class="sprava-pouzivatel-detail">
                                     Prihlasovacie meno <strong><?= htmlspecialchars($u['username']) ?></strong>
+                                    <?php if ($rodinyZapnute): ?>· <?= !empty($u['rodina']) ? 'rodina <strong translate="no">' . htmlspecialchars($u['rodina']) . '</strong> (' . htmlspecialchars(rola_rodiny_nazov($u['rola_rodiny'])) . ')' : 'bez rodiny' ?><?php endif; ?>
                                     · <?= odtlacok_text((int) ($credCounts[$u['id']] ?? 0)) ?>
                                     · <?php $pocetPush = (int) ($pushCounts[$u['id']] ?? 0); ?><span class="<?= $pocetPush === 0 ? 'sprava-varovanie' : '' ?>"><i class="bi <?= $pocetPush === 0 ? 'bi-bell-slash' : 'bi-bell' ?>" aria-hidden="true"></i> <?= upozornenia_text($pocetPush) ?></span><?= $vytvoreny ? ' · od ' . str_replace(' ', "\u{00A0}", date('j. n. Y', $vytvoreny)) : '' ?>
                                 </div>
@@ -215,11 +242,11 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                                     <input type="hidden" name="user_id" value="<?= (int) $u['id'] ?>">
                                     <label class="form-label" for="rola-<?= (int) $u['id'] ?>">Rola pre <?= htmlspecialchars($meno) ?></label>
                                     <select name="role" id="rola-<?= (int) $u['id'] ?>" class="form-select">
-                                        <?php foreach (ROLY as $kluc => $nazov): ?>
+                                        <?php foreach ($rolyAppky as $kluc => $nazov): ?>
                                         <option value="<?= $kluc ?>"<?= $u['role'] === $kluc ? ' selected' : '' ?>><?= htmlspecialchars(ROLY_POPIS[$kluc]) ?></option>
                                         <?php endforeach; ?>
                                     </select>
-                                    <div class="sprava-pomoc">Pozerateľ appku a recepty len pozerá — nič nepridá, neupraví ani neohodnotí. Zmena platí hneď.</div>
+                                    <div class="sprava-pomoc"><?= $rodinyZapnute ? 'Správca appky má Správu: AI hlas, suroviny, weby a rodiny. Pozerateľa nastavuje správca rodiny v časti Rodina.' : 'Pozerateľ appku a recepty len pozerá — nič nepridá, neupraví ani neohodnotí.' ?> Zmena platí hneď.</div>
                                     <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-check-lg" aria-hidden="true"></i>Uložiť rolu</button>
                                 </form>
                             </details>
@@ -241,7 +268,7 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
 
         <section class="sprava-karta" aria-labelledby="novyNadpis">
             <h2 class="sprava-karta-nadpis" id="novyNadpis"><i class="bi bi-person-plus" aria-hidden="true"></i>Pridať používateľa</h2>
-            <p class="sprava-popis">Verejná registrácia nie je, účty vytváraš tu. Heslo mu potom pošli, appka ho ukáže len raz.</p>
+            <p class="sprava-popis"><?= $rodinyZapnute ? 'Ľudia sa vedia zaregistrovať aj sami. Účet vytvorený tu bude v tvojej rodine.' : 'Verejná registrácia nie je, účty vytváraš tu.' ?> Heslo mu potom pošli, appka ho ukáže len raz.</p>
             <form method="post" class="sprava-formular">
                 <input type="hidden" name="action" value="create_user">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
@@ -257,7 +284,7 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                 <div>
                     <label class="form-label" for="novyRola">Rola</label>
                     <select name="role" id="novyRola" class="form-select">
-                        <?php foreach (ROLY as $kluc => $nazov): ?>
+                        <?php foreach ($rolyAppky as $kluc => $nazov): ?>
                         <option value="<?= $kluc ?>"><?= htmlspecialchars(ROLY_POPIS[$kluc]) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -272,6 +299,37 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                 </button>
             </form>
         </section>
+
+        <?php if ($rodinyZapnute): ?>
+        <!-- Rodiny (4.0): prehľad a zablokovanie (napr. zneužívanie AI). Do dát rodín správca appky nevidí. -->
+        <section class="sprava-karta" aria-labelledby="rodinyNadpis">
+            <h2 class="sprava-karta-nadpis" id="rodinyNadpis"><i class="bi bi-people" aria-hidden="true"></i>Rodiny <span class="sprava-pocet"><?= count($rodiny) ?></span></h2>
+            <p class="sprava-popis">Zablokovaná rodina sa do appky neprihlási. Jej recepty ostanú.</p>
+            <ul class="sprava-zoznam">
+                <?php foreach ($rodiny as $r): $vlastna = (int) $r['id'] === (int) rodina_id(); ?>
+                <li class="sprava-polozka">
+                    <div>
+                        <strong translate="no"><?= htmlspecialchars($r['nazov']) ?></strong>
+                        <?php if (!(int) $r['aktivna']): ?><span class="sprava-odznak je-pozeratel">Zablokovaná</span><?php endif; ?>
+                        <?php if ($vlastna): ?><span class="sprava-odznak je-ty">Tvoja</span><?php endif; ?>
+                        <div class="sprava-pouzivatel-detail">Členovia <?= (int) $r['clenov'] ?> · recepty <?= (int) $r['receptov'] ?> · od <?= htmlspecialchars(date('j. n. Y', strtotime((string) $r['created_at']))) ?></div>
+                    </div>
+                    <?php if (!$vlastna): ?>
+                    <form method="post" class="sprava-akcie">
+                        <input type="hidden" name="action" value="rodina_blok">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                        <input type="hidden" name="rodina_id" value="<?= (int) $r['id'] ?>">
+                        <input type="hidden" name="zablokovat" value="<?= (int) $r['aktivna'] ? '1' : '' ?>">
+                        <button type="submit" class="btn sprava-tlacidlo <?= (int) $r['aktivna'] ? 'sprava-zmazat' : 'sprava-vedlajsie' ?>">
+                            <i class="bi <?= (int) $r['aktivna'] ? 'bi-slash-circle' : 'bi-check-circle' ?>" aria-hidden="true"></i><?= (int) $r['aktivna'] ? 'Zablokovať' : 'Odblokovať' ?>
+                        </button>
+                    </form>
+                    <?php endif; ?>
+                </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+        <?php endif; ?>
 
         <!-- Hlas Varečky (3.7): ženské hlasy Google Chirp 3 HD, ukážka na vypočutie a výber pre celú appku -->
         <section class="sprava-karta" aria-labelledby="hlasNadpis">

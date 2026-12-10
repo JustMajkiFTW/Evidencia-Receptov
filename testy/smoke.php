@@ -1478,11 +1478,22 @@ echo "\nPozerateľ a čeština\n";
 $menoPozeratela = 'pozerac' . $znacka;
 $o = $p->get('admin/index.php');
 $csrfSprava = (string) csrf_zo_stranky($o->telo);
-over($o->kod === 200 && str_contains($o->telo, 'value="viewer"'), 'Správa ponúka rolu Pozerateľ', $o->popis());
+// 4.0: s rodinami je pozerateľ rola v rodine (rodina.php), Správa ponúka len Používateľ / Správca appky
+over($o->kod === 200 && ($plny ? str_contains($o->telo, 'id="rodinyNadpis"') && !str_contains($o->telo, 'value="viewer"') : str_contains($o->telo, 'value="viewer"')),
+    $plny ? 'Správa ukazuje rodiny a pozerateľa nechá na správcu rodiny' : 'Správa ponúka rolu Pozerateľ', $o->popis());
 $o = $p->post('admin/index.php', ['action' => 'create_user', 'csrf_token' => $csrfSprava, 'username' => $menoPozeratela,
-    'full_name' => 'Babka Test', 'role' => 'viewer', 'password' => 'pozeram-' . $znacka]);
+    'full_name' => 'Babka Test', 'role' => $plny ? 'user' : 'viewer', 'password' => 'pozeram-' . $znacka]);
 over($o->kod === 200 && str_contains($o->telo, $menoPozeratela), 'Admin vytvorí účet pozerateľa', $o->popis());
 $idPozeratela = preg_match('/name="user_id" value="(\d+)">\s*<label class="form-label" for="rola-\d+">Rola pre Babka Test/u', $o->telo, $m) ? (int) $m[1] : 0;
+if ($plny && $idPozeratela > 0) {
+    $o = $p->get('rodina.php');
+    $csrfRodina = (string) csrf_zo_stranky($o->telo);
+    over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Babka Test'),
+        'Nový účet zo Správy je v rodine admina (rodina.php)', $o->popis());
+    $o = $p->post('rodina.php', ['akcia' => 'rola', 'csrf_token' => $csrfRodina, 'clen' => (string) $idPozeratela, 'rola' => 'viewer']);
+    over(in_array($o->kod, [301, 302, 303], true) && str_contains($p->get('rodina.php')->telo, 'Rola je zmenená.'),
+        'Správca rodiny urobí z člena pozerateľa', $o->popis());
+}
 
 $babka = new Prehliadac($adresa);
 $csrfLogin = (string) csrf_zo_stranky($babka->get('login.php')->telo);
@@ -1523,14 +1534,97 @@ over(($o->json()['success'] ?? null) === false, 'Neznámy jazyk sa odmietne', $o
 
 // Zmena roly v Správe platí hneď (bez odhlásenia)
 if ($idPozeratela > 0) {
-    $o = $p->post('admin/index.php', ['action' => 'zmen_rolu', 'csrf_token' => $csrfSprava, 'user_id' => (string) $idPozeratela, 'role' => 'user']);
-    over($o->kod === 200 && str_contains($o->telo, 'Rola zmenená'), 'Admin zmení rolu pozerateľa na Používateľa', $o->popis());
+    if ($plny) {
+        $o = $p->post('rodina.php', ['akcia' => 'rola', 'csrf_token' => $csrfRodina, 'clen' => (string) $idPozeratela, 'rola' => 'member']);
+        over(in_array($o->kod, [301, 302, 303], true), 'Správca rodiny zmení pozerateľa na člena', $o->popis());
+    } else {
+        $o = $p->post('admin/index.php', ['action' => 'zmen_rolu', 'csrf_token' => $csrfSprava, 'user_id' => (string) $idPozeratela, 'role' => 'user']);
+        over($o->kod === 200 && str_contains($o->telo, 'Rola zmenená'), 'Admin zmení rolu pozerateľa na Používateľa', $o->popis());
+    }
     $o = akcia($babka, $csrfBabka, 'rate_recipe', ['recipe_id' => (string) $receptId, 'rating' => '4']);
     over(uspech($o), 'Nová rola platí hneď — teraz už môže hodnotiť', $o->popis());
     $o = $p->post('admin/index.php', ['action' => 'delete_user', 'csrf_token' => $csrfSprava, 'user_id' => (string) $idPozeratela]);
     over($o->kod === 200 && str_contains($o->telo, 'Používateľ zmazaný'), 'Testovací účet sa zmaže', $o->popis());
 } else {
     over(false, 'Účet pozerateľa sa našiel v Správe');
+}
+
+/* ---------------------------------------------------------------------- */
+/* 9b. Rodiny (4.0): registrácia, oddelené dáta, pozvánka, zmazanie účtu   */
+/* ---------------------------------------------------------------------- */
+echo "\nRodiny\n";
+if (!$plny) {
+    $o = (new Prehliadac($adresa))->get('registracia.php');
+    over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Registrácia zatiaľ nie je zapnutá'), 'Bez migrácie je registrácia vypnutá', $o->popis());
+} else {
+    $o = (new Prehliadac($adresa))->get('login.php');
+    over(str_contains($o->telo, 'registracia.php') && str_contains($o->telo, 'recepty@cambalik.eu'),
+        'Prihlásenie ponúka registráciu a informáciu o zabudnutom hesle', $o->popis());
+
+    // Nová rodina: registrácia → bez rodiny → založenie
+    $cudzi = new Prehliadac($adresa);
+    $menoCudzi = 'cudzi' . $znacka;
+    $hesloCudzi = 'cudzie-heslo-' . $znacka;
+    $o = $cudzi->get('registracia.php');
+    $csrf = (string) csrf_zo_stranky($o->telo);
+    over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'name="email"') && !str_contains($o->telo, 'full_name'),
+        'Registrácia pýta len meno, e-mail a heslo', $o->popis());
+    $o = $cudzi->post('registracia.php', ['csrf_token' => $csrf, 'username' => $menoCudzi, 'email' => $menoCudzi . '@example.com',
+        'password' => $hesloCudzi, 'password2' => 'ine-heslo-123']);
+    over($o->kod === 200 && str_contains($o->telo, 'Heslá sa nezhodujú'), 'Registrácia odmietne rozdielne heslá', $o->popis());
+    $o = $cudzi->post('registracia.php', ['csrf_token' => $csrf, 'username' => $menoCudzi, 'email' => $menoCudzi . '@example.com',
+        'password' => $hesloCudzi, 'password2' => $hesloCudzi]);
+    over(in_array($o->kod, [301, 302, 303], true) && str_contains($o->presmerovanie(), 'rodina.php'), 'Registrácia prihlási a pošle vybrať rodinu', $o->popis());
+    $o = $cudzi->get('index.php');
+    over(in_array($o->kod, [301, 302, 303], true) && str_contains($o->presmerovanie(), 'rodina.php'), 'Bez rodiny appka pošle na výber rodiny', $o->popis());
+    $o = $cudzi->get('rodina.php');
+    over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Založiť novú rodinu'), 'Stránka Rodina ponúkne založenie a pripojenie', $o->popis());
+    $o = $cudzi->post('rodina.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'zalozit', 'nazov' => 'Cudzia rodina ' . $znacka]);
+    $o = $cudzi->get('rodina.php');
+    $kod = preg_match('/pozvanka=([A-Z0-9]+)/', $o->telo, $m) ? $m[1] : '';
+    over($o->kod === 200 && str_contains($o->telo, 'Pozvať do rodiny') && $kod !== '', 'Zakladateľ je správca rodiny a má pozývací odkaz', $o->popis());
+
+    // Oddelené dáta: recept prvej rodiny druhá nevidí ani nezmení
+    $o = $cudzi->get('index.php');
+    $csrfCudzi = (string) csrf_zo_stranky($o->telo);
+    over($o->kod === 200 && bez_chyby($o) && !isset(recepty_zo_stranky($o->telo)[$receptId]), 'Iná rodina nevidí recepty prvej rodiny', $o->popis());
+    $o = akcia($cudzi, $csrfCudzi, 'get_logs', ['recipe_id' => (string) $receptId]);
+    over($o->kod === 404, 'Iná rodina nedostane históriu cudzieho receptu', $o->popis());
+    $o = akcia($cudzi, $csrfCudzi, 'rate_recipe', ['recipe_id' => (string) $receptId, 'rating' => '1']);
+    over($o->kod === 404, 'Iná rodina nemôže hodnotiť cudzí recept', $o->popis());
+    $o = akcia($cudzi, $csrfCudzi, 'delete_recipe', ['recipe_id' => (string) $receptId]);
+    over($o->kod === 404 && isset(recepty_zo_stranky($p->get('index.php')->telo)[$receptId]), 'Iná rodina nemôže zmazať cudzí recept', $o->popis());
+    $o = $cudzi->get('admin/index.php');
+    over($o->kod === 403, 'Správca rodiny nemá Správu appky', $o->popis());
+    $o = $p->get('admin/index.php');
+    over(str_contains($o->telo, 'Cudzia rodina ' . $znacka), 'Správca appky vidí novú rodinu v Správe', $o->popis());
+
+    // Pozvánka: registrácia cez odkaz → rovno v rodine
+    $clen = new Prehliadac($adresa);
+    $menoClen = 'clen' . $znacka;
+    $o = $clen->get('registracia.php?pozvanka=' . $kod);
+    over(str_contains($o->telo, 'Cudzia rodina ' . $znacka), 'Odkaz s pozvánkou ukáže názov rodiny', $o->popis());
+    $o = $clen->post('registracia.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'pozvanka' => $kod, 'username' => $menoClen,
+        'email' => $menoClen . '@example.com', 'password' => 'clenske-heslo', 'password2' => 'clenske-heslo']);
+    over(in_array($o->kod, [301, 302, 303], true) && str_contains($o->presmerovanie(), 'index.php'), 'Registrácia s pozvánkou rovno pripojí k rodine', $o->popis());
+    $o = $cudzi->get('rodina.php');
+    over(str_contains($o->telo, $menoClen) && !str_contains($o->telo, '@example.com'), 'Správca rodiny vidí nového člena (bez e-mailu)', $o->popis());
+
+    // Zmazanie účtu: jediný správca s členmi nie, člen áno, potom posledný aj s rodinou
+    $o = $cudzi->get('ucet.php');
+    over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Si jediný správca rodiny'), 'Jediný správca rodiny s členmi sa nezmaže', $o->popis());
+    $o = $clen->get('ucet.php');
+    $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'zmazat', 'heslo' => 'zle-heslo', 'potvrdenie' => '1']);
+    over(str_contains($clen->get('ucet.php')->telo, 'Heslo nesedí'), 'Zmazanie účtu so zlým heslom sa odmietne', $o->popis());
+    $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($clen->get('ucet.php')->telo), 'akcia' => 'zmazat', 'heslo' => 'clenske-heslo', 'potvrdenie' => '1']);
+    over(in_array($o->kod, [301, 302, 303], true) && str_contains($o->presmerovanie(), 'zmazany=1'), 'Člen si zmaže vlastný účet', $o->popis());
+    $o = $cudzi->get('ucet.php');
+    over(str_contains($o->telo, 'Si posledný člen rodiny'), 'Posledný člen vie, že sa zmaže aj rodina', $o->popis());
+    $o = $cudzi->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'zmazat', 'heslo' => $hesloCudzi, 'potvrdenie' => '1']);
+    over(in_array($o->kod, [301, 302, 303], true) && !str_contains($p->get('admin/index.php')->telo, 'Cudzia rodina ' . $znacka),
+        'Posledný člen sa zmaže aj s rodinou', $o->popis());
+    $o = (new Prehliadac($adresa))->post('login.php', ['action' => 'password_login', 'username' => $menoCudzi, 'password' => $hesloCudzi]);
+    over(!in_array($o->kod, [301, 302, 303], true) || !str_contains($o->presmerovanie(), 'index.php'), 'Zmazaný účet sa už neprihlási', $o->popis());
 }
 
 /* ---------------------------------------------------------------------- */

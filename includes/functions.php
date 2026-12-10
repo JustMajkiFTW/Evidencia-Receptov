@@ -18,6 +18,7 @@ const ASISTENT_OSLOVENIA = ['Varečka', 'Vareška', 'Varecha', 'Varička', 'Vare
 
 
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/rodiny.php'; // 4.0: rodiny, pozvánky, oddelené dáta rodín
 require_once __DIR__ . '/preklad.php'; // jazyk appky (3.8): slovenčina / čeština
 
 /* ======================================================================
@@ -82,13 +83,14 @@ function get_all_recipes(PDO $pdo): array
     $sql = "SELECT r.*, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username, 'neznámy') AS created_by_username
             FROM recipes r
             LEFT JOIN users u ON u.id = r.created_by
+            WHERE 1 = 1" . rodina_sql('r.family_id') . " -- 4.0: len recepty vlastnej rodiny
             ORDER BY (r.last_made_date IS NULL) ASC, r.last_made_date DESC, r.id DESC";
     return $pdo->query($sql)->fetchAll();
 }
 
 function get_recipe(PDO $pdo, int $id): ?array
 {
-    $stmt = $pdo->prepare('SELECT * FROM recipes WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT * FROM recipes WHERE id = ?' . rodina_sql()); // 4.0: recept inej rodiny „neexistuje"
     $stmt->execute([$id]);
     $recipe = $stmt->fetch();
     return $recipe ?: null;
@@ -581,7 +583,7 @@ function recipe_categories_available(PDO $pdo): bool
 function get_recipe_categories(PDO $pdo): array
 {
     $pocty = [];
-    foreach ($pdo->query("SELECT category, COUNT(*) AS c FROM recipes WHERE category IS NOT NULL AND category <> '' GROUP BY category") as $r) {
+    foreach ($pdo->query("SELECT category, COUNT(*) AS c FROM recipes WHERE category IS NOT NULL AND category <> ''" . rodina_sql() . ' GROUP BY category') as $r) {
         $pocty[$r['category']] = (int) $r['c'];
     }
     // recipes.category sa porovnáva bez ohľadu na veľké písmená a diakritiku (ako v databáze).
@@ -766,8 +768,10 @@ function get_recipe_photos(PDO $pdo, ?int $recipeId = null): array
     $sql = "SELECT p.id, p.recipe_id, p.image_path, p.photo_date,
                    COALESCE(NULLIF(TRIM(u.full_name), ''), u.username, '') AS uploaded_by_name
             FROM recipe_photos p
-            LEFT JOIN users u ON u.id = p.uploaded_by"
-        . ($recipeId !== null ? ' WHERE p.recipe_id = ?' : '')
+            JOIN recipes r ON r.id = p.recipe_id
+            LEFT JOIN users u ON u.id = p.uploaded_by
+            WHERE 1 = 1" . rodina_sql('r.family_id') // 4.0: fotky len receptov vlastnej rodiny
+        . ($recipeId !== null ? ' AND p.recipe_id = ?' : '')
         . ' ORDER BY p.recipe_id, p.photo_date DESC, p.id DESC';
     $stmt = $pdo->prepare($sql);
     $stmt->execute($recipeId !== null ? [$recipeId] : []);
@@ -831,13 +835,13 @@ function refresh_recipe_cover(PDO $pdo, int $recipeId): void
 function delete_recipe_photo(PDO $pdo, int $photoId, int $userId, string $role): array
 {
     if ($role !== 'admin') {
-        return ['success' => false, 'error' => 'Fotky môže mazať len administrátor.'];
+        return ['success' => false, 'error' => 'Fotky môže mazať len správca rodiny.'];
     }
     if (!recipes_have_photos($pdo)) {
         return ['success' => false, 'error' => 'Galéria fotiek ešte nie je v databáze pripravená.'];
     }
 
-    $stmt = $pdo->prepare('SELECT * FROM recipe_photos WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT p.* FROM recipe_photos p JOIN recipes r ON r.id = p.recipe_id WHERE p.id = ?' . rodina_sql('r.family_id'));
     $stmt->execute([$photoId]);
     $photo = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$photo) {
@@ -881,9 +885,10 @@ function delete_recipe_photo(PDO $pdo, int $photoId, int $userId, string $role):
 function get_recipe_ratings_summary(PDO $pdo): array
 {
     $stmt = $pdo->query(
-        'SELECT recipe_id, AVG(rating) AS avg_rating, COUNT(*) AS rating_count 
-         FROM recipe_ratings 
-         GROUP BY recipe_id'
+        'SELECT rr.recipe_id, AVG(rr.rating) AS avg_rating, COUNT(*) AS rating_count
+         FROM recipe_ratings rr JOIN recipes r ON r.id = rr.recipe_id
+         WHERE 1 = 1' . rodina_sql('r.family_id') . ' -- 4.0: hodnotenia len receptov vlastnej rodiny
+         GROUP BY rr.recipe_id'
     );
 
     $result = [];
@@ -1190,7 +1195,7 @@ function surovina_recipes(PDO $pdo, int $surovinaId): array
 {
     $stmt = $pdo->prepare(
         'SELECT DISTINCT r.id, r.name FROM recept_suroviny rs JOIN recipes r ON r.id = rs.recept_id
-         WHERE rs.surovina_id = ? ORDER BY r.name'
+         WHERE rs.surovina_id = ?' . rodina_sql('r.family_id') . ' ORDER BY r.name'
     );
     $stmt->execute([$surovinaId]);
     return array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'name', 'id');
@@ -1292,7 +1297,8 @@ function merge_shopping_duplicates(PDO $pdo, int $surovinaId): void
     $stmt->execute([$surovinaId]);
     $prve = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        $kluc = $row['mnozstvo'] === null ? 'bez' : 'j:' . (string) $row['jednotka'];
+        // 4.0: každá rodina má vlastný nákup — zlučuje sa len v rámci rodiny
+        $kluc = ($row['family_id'] ?? '') . '|' . ($row['mnozstvo'] === null ? 'bez' : 'j:' . (string) $row['jednotka']);
         if (!isset($prve[$kluc])) {
             $prve[$kluc] = $row;
             continue;
@@ -1332,6 +1338,8 @@ function get_all_recipe_suroviny(PDO $pdo): array
         'SELECT rs.recept_id, s.id, s.nazov, rs.mnozstvo, rs.jednotka, rs.poznamka
          FROM recept_suroviny rs
          JOIN suroviny s ON s.id = rs.surovina_id
+         JOIN recipes r ON r.id = rs.recept_id
+         WHERE 1 = 1' . rodina_sql('r.family_id') . '
          ORDER BY rs.recept_id, rs.poradie, rs.id'
     );
 
@@ -1589,9 +1597,9 @@ function shopping_nastav_mnozstvo(PDO $pdo, int $itemId, ?float $mnozstvo, ?stri
         return false;
     }
     [$mnozstvo, $jednotka] = shopping_base_unit($mnozstvo, $jednotka);
-    $stmt = $pdo->prepare('UPDATE nakupny_zoznam SET mnozstvo = ?, jednotka = ? WHERE id = ?');
+    $stmt = $pdo->prepare('UPDATE nakupny_zoznam SET mnozstvo = ?, jednotka = ? WHERE id = ?' . rodina_sql());
     $stmt->execute([$mnozstvo, $mnozstvo !== null ? $jednotka : null, $itemId]);
-    return $stmt->rowCount() > 0 || (bool) $pdo->query('SELECT 1 FROM nakupny_zoznam WHERE id = ' . $itemId)->fetchColumn();
+    return $stmt->rowCount() > 0 || (bool) $pdo->query('SELECT 1 FROM nakupny_zoznam WHERE id = ' . $itemId . rodina_sql())->fetchColumn();
 }
 
 /** Pripíše názov receptu k zdrojom položky („Lievance, Pizza"), bez opakovania. */
@@ -1621,10 +1629,10 @@ function shopping_add_item(PDO $pdo, int $userId, ?int $surovinaId, string $nazo
     [$mnozstvo, $jednotka] = shopping_base_unit($mnozstvo, $jednotka);
 
     if ($surovinaId !== null) {
-        $stmt = $pdo->prepare('SELECT * FROM nakupny_zoznam WHERE kupene = 0 AND surovina_id = ? ORDER BY id');
+        $stmt = $pdo->prepare('SELECT * FROM nakupny_zoznam WHERE kupene = 0 AND surovina_id = ?' . rodina_sql() . ' ORDER BY id');
         $stmt->execute([$surovinaId]);
     } else {
-        $stmt = $pdo->prepare('SELECT * FROM nakupny_zoznam WHERE kupene = 0 AND surovina_id IS NULL AND kluc = ? ORDER BY id');
+        $stmt = $pdo->prepare('SELECT * FROM nakupny_zoznam WHERE kupene = 0 AND surovina_id IS NULL AND kluc = ?' . rodina_sql() . ' ORDER BY id');
         $stmt->execute([$kluc]);
     }
     $existing = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -1682,6 +1690,7 @@ function shopping_add_item(PDO $pdo, int $userId, ?int $surovinaId, string $nazo
         shopping_merge_zdroj(null, $zdroj),
         $userId,
     ]);
+    rodina_oznac($pdo, 'nakupny_zoznam', (int) $pdo->lastInsertId()); // 4.0
 }
 
 /**
@@ -1735,6 +1744,7 @@ function get_shopping_list(PDO $pdo): array
                 n.mnozstvo, n.jednotka, n.zdroj, n.kupene
          FROM nakupny_zoznam n
          LEFT JOIN suroviny s ON s.id = n.surovina_id
+         WHERE 1 = 1" . rodina_sql('n.family_id') . "
          ORDER BY n.kupene, (COALESCE(s.kategoria, '') = ''), s.kategoria, nazov, n.id"
     )->fetchAll(PDO::FETCH_ASSOC);
 
@@ -1753,7 +1763,7 @@ function get_shopping_list(PDO $pdo): array
 function shopping_open_count(PDO $pdo): int
 {
     return shopping_available($pdo)
-        ? (int) $pdo->query('SELECT COUNT(*) FROM nakupny_zoznam WHERE kupene = 0')->fetchColumn()
+        ? (int) $pdo->query('SELECT COUNT(*) FROM nakupny_zoznam WHERE kupene = 0' . rodina_sql())->fetchColumn()
         : 0;
 }
 
@@ -1824,6 +1834,7 @@ function add_recipe(PDO $pdo, int $userId, string $name, ?string $ingredients, ?
         ]);
         
         $recipeId = (int)$pdo->lastInsertId();
+        rodina_oznac($pdo, 'recipes', $recipeId); // 4.0: recept patrí rodine autora
         if ($servings !== null && recipes_have_servings($pdo)) {
             $pdo->prepare('UPDATE recipes SET servings = ? WHERE id = ?')->execute([$servings, $recipeId]);
         }
@@ -2039,8 +2050,8 @@ function made_notify(PDO $pdo, int $recipeId, string $recept, int $userId, strin
 }
 
 /**
- * Vymaže recept — výhradne pre rolu 'admin'. Kontrola role sa robí TU
- * (server-side), nielen skrytím tlačidla v UI.
+ * Vymaže recept — výhradne pre rolu 'admin' (od 4.0 ju index.php dá správcovi rodiny). Kontrola
+ * role sa robí TU (server-side), nielen skrytím tlačidla v UI. Recept inej rodiny get_recipe nenájde.
  */
 function delete_recipe(PDO $pdo, int $recipeId, int $userId, string $role): array
 {
@@ -2094,7 +2105,7 @@ function delete_recipe(PDO $pdo, int $recipeId, int $userId, string $role): arra
 function recipe_cooking_history(PDO $pdo, ?int $recipeId = null, ?string $od = null, ?string $do = null): array
 {
     $recepty = [];
-    $sql = 'SELECT id, name, last_made_date FROM recipes' . ($recipeId !== null ? ' WHERE id = ?' : '');
+    $sql = 'SELECT id, name, last_made_date FROM recipes WHERE 1 = 1' . rodina_sql() . ($recipeId !== null ? ' AND id = ?' : '');
     $stmt = $pdo->prepare($sql);
     $stmt->execute($recipeId !== null ? [$recipeId] : []);
     foreach ($stmt as $r) {
@@ -2105,8 +2116,8 @@ function recipe_cooking_history(PDO $pdo, ?int $recipeId = null, ?string $od = n
     }
 
     $sql = "SELECT l.recipe_id, l.note, l.created_at, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS kto
-            FROM recipe_logs l LEFT JOIN users u ON u.id = l.user_id
-            WHERE l.action = 'made'" . ($recipeId !== null ? ' AND l.recipe_id = ?' : '') . ' ORDER BY l.id DESC';
+            FROM recipe_logs l JOIN recipes r ON r.id = l.recipe_id LEFT JOIN users u ON u.id = l.user_id
+            WHERE l.action = 'made'" . rodina_sql('r.family_id') . ($recipeId !== null ? ' AND l.recipe_id = ?' : '') . ' ORDER BY l.id DESC';
     $stmt = $pdo->prepare($sql);
     $stmt->execute($recipeId !== null ? [$recipeId] : []);
 
@@ -2142,7 +2153,8 @@ function recipe_cooking_history(PDO $pdo, ?int $recipeId = null, ?string $od = n
 function recipe_ratings_by_user(PDO $pdo, int $recipeId): array
 {
     $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS kto, r.rating AS hodnotenie
-        FROM recipe_ratings r JOIN users u ON u.id = r.user_id WHERE r.recipe_id = ? ORDER BY r.rating DESC, kto");
+        FROM recipe_ratings r JOIN users u ON u.id = r.user_id JOIN recipes x ON x.id = r.recipe_id
+        WHERE r.recipe_id = ?" . rodina_sql('x.family_id') . ' ORDER BY r.rating DESC, kto');
     $stmt->execute([$recipeId]);
     return array_map(static fn($r) => ['kto' => $r['kto'], 'hodnotenie' => (int) $r['hodnotenie']], $stmt->fetchAll(PDO::FETCH_ASSOC));
 }
@@ -2181,6 +2193,10 @@ function send_push_notification(PDO $pdo, ?int $userId, string $title, string $b
         if ($excludeUserId !== null) {
             $conditions[] = 'user_id != ?';
             $params[] = $excludeUserId;
+        }
+        if (rodiny_zapnute($pdo)) { // 4.0: upozornenia len členom vlastnej rodiny
+            $conditions[] = 'user_id IN (SELECT id FROM users WHERE family_id = ?)';
+            $params[] = (int) (rodina_id() ?? 0);
         }
         if ($conditions) {
             $sql .= ' WHERE ' . implode(' AND ', $conditions);
@@ -2319,8 +2335,8 @@ function shopping_notify_text(PDO $pdo, int $userId, string $kto, ?int $receptId
         return null;
     }
     $stmt = $pdo->prepare('SELECT nazov FROM nakupny_zoznam
-        WHERE pridal = ? AND kupene = 0 AND zdroj IS NULL AND created_at >= NOW() - INTERVAL ' . NAKUP_UPOZORNENIE_MINUT . ' MINUTE
-        ORDER BY id');
+        WHERE pridal = ? AND kupene = 0 AND zdroj IS NULL AND created_at >= NOW() - INTERVAL ' . NAKUP_UPOZORNENIE_MINUT . ' MINUTE'
+        . rodina_sql() . ' ORDER BY id');
     $stmt->execute([$userId]);
     $nazvy = [];
     foreach (array_merge($stmt->fetchAll(PDO::FETCH_COLUMN), [$polozka]) as $nazov) {
@@ -2359,7 +2375,7 @@ function recipes_have_reminder(PDO $pdo): bool
 
 /**
  * Ak je čas, pošle všetkým používateľom jednu pripomienku na recept, ktorý
- * sa najdlhšie nevaril. Volá sa z cron.php aj pri bežnom otvorení appky —
+ * sa najdlhšie nevaril. Od 4.0 pre aktuálnu rodinu (cron.php ju volá pre každú rodinu). Volá sa z cron.php aj pri bežnom otvorení appky —
  * je bezpečné volať ju hocikoľkokrát, viac než jedna denne sa nepošle.
  *
  * $onlyDaytime = true obmedzí odoslanie na 9:00–20:00 (aby upozornenie
@@ -2381,12 +2397,12 @@ function send_due_recipe_reminder(PDO $pdo, bool $onlyDaytime = true): ?string
 
     try {
         // Zámok, aby dve súčasné návštevy neposlali dve pripomienky naraz.
-        if ((int) $pdo->query("SELECT GET_LOCK('recepty_pripomienka', 0)")->fetchColumn() !== 1) {
+        if ((int) $pdo->query("SELECT GET_LOCK('recepty_pripomienka_" . (int) (rodina_id() ?? 0) . "', 0)")->fetchColumn() !== 1) {
             return null;
         }
 
         try {
-            $sentToday = $pdo->prepare('SELECT COUNT(*) FROM recipes WHERE reminder_sent_at = ?');
+            $sentToday = $pdo->prepare('SELECT COUNT(*) FROM recipes WHERE reminder_sent_at = ?' . rodina_sql());
             $sentToday->execute([$today]);
             if ((int) $sentToday->fetchColumn() > 0) {
                 return null;
@@ -2397,7 +2413,7 @@ function send_due_recipe_reminder(PDO $pdo, bool $onlyDaytime = true): ?string
                  FROM recipes
                  WHERE last_made_date IS NOT NULL
                    AND DATEDIFF(?, last_made_date) >= ?
-                   AND (reminder_sent_at IS NULL OR reminder_sent_at < last_made_date)
+                   AND (reminder_sent_at IS NULL OR reminder_sent_at < last_made_date)' . rodina_sql() . '
                  ORDER BY last_made_date ASC, id ASC
                  LIMIT 1'
             );
@@ -2410,7 +2426,7 @@ function send_due_recipe_reminder(PDO $pdo, bool $onlyDaytime = true): ?string
             // Najprv si poznačíme odoslanie — ak by push zlyhal, radšej žiadna než tá istá každý deň.
             $pdo->prepare('UPDATE recipes SET reminder_sent_at = ? WHERE id = ?')->execute([$today, $recipe['id']]);
         } finally {
-            $pdo->query("SELECT RELEASE_LOCK('recepty_pripomienka')");
+            $pdo->query("SELECT RELEASE_LOCK('recepty_pripomienka_" . (int) (rodina_id() ?? 0) . "')");
         }
 
         send_push_notification(

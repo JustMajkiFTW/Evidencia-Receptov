@@ -17,7 +17,7 @@
 const HLAS_MAX_ZNAKOV = 2000;   // dlhší text (celý recept) prečíta hlas telefónu
 const HLAS_CACHE_DNI = 7;
 const HLAS_TRVALE_DNI = 90;         // 3.25: pevná veta, ktorú 90 dní nikto nepočul (zmenený text sprievodcu), sa zmaže
-const HLAS_DENNY_LIMIT_PREDVOLENY = 150; // 3.25: nových zvukov na používateľa za deň (HLAS_DENNY_LIMIT v .env, 0 = bez limitu)
+const HLAS_DENNY_LIMIT_PREDVOLENY = 50; // nových zvukov na používateľa za deň (3.25, od 4.0 50; HLAS_DENNY_LIMIT v .env, 0 = bez limitu)
 const HLAS_PREDVOLENE_MODELY_GEMINI = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
 const HLAS_PREDVOLENY_HLAS_GEMINI = 'Kore';
 // 3.7: Chirp 3 HD (od 12/2025 aj po slovensky) — ten istý ženský hlas Kore ako Gemini TTS, ale odpovie za zlomok sekundy
@@ -266,7 +266,8 @@ function hlas_vyrob(string $text, bool $trvale = false, ?int $userId = null): ar
         }
     }
     // 3.25: nový zvuk (nie z cache) sa ráta do denného limitu používateľa — inak by sa dal AI hlas míňať bez konca
-    if ($userId !== null && !denny_limit_pouzi('hlas', $userId, hlas_denny_limit())) {
+    if ($userId !== null && (!denny_limit_pouzi('hlas', $userId, hlas_denny_limit())
+            || (rodina_id() !== null && !denny_limit_pouzi('hlas-rodina', (int) rodina_id(), 2 * hlas_denny_limit())))) { // 4.0: rodina 2×
         return ['ok' => false, 'chyba' => 'Dnešný limit AI hlasu je minutý.', 'limit_pouzivatela' => true];
     }
     if ($trvale && !is_dir(hlas_trvaly_priecinok())) {

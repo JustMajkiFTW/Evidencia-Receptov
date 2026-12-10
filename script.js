@@ -1826,7 +1826,7 @@ const recipePhotosForm = (function initRecipePhotosForm() {
             date.textContent = label;
             tile.append(img, date);
 
-            if (window.APP_IS_ADMIN && photo.id) {
+            if (window.APP_SPRAVCA_RODINY && photo.id) { // 4.0: správca rodiny
                 const del = document.createElement('button');
                 del.type = 'button';
                 del.className = 'photo-thumb-delete';

@@ -23,9 +23,15 @@ if ($expected === false || strlen($expected) < 16 || !hash_equals($expected, $gi
     exit("Zakázané.\n");
 }
 
-// Čas si určuje cron, preto tu neplatí obmedzenie na 9:00–20:00.
-$sent = send_due_recipe_reminder($pdo, false);
-echo $sent !== null ? "Pripomienka odoslaná: {$sent}\n" : "Dnes nie je čo pripomenúť.\n";
+// Čas si určuje cron, preto tu neplatí obmedzenie na 9:00–20:00. 4.0: pre každú rodinu zvlášť.
+foreach (rodiny_idcka($pdo) as $rodinaId) {
+    rodina_nastav($rodinaId);
+    $sent = send_due_recipe_reminder($pdo, false);
+    echo ($rodinaId !== null ? 'Rodina ' . $rodinaId . ': ' : '') . ($sent !== null ? "Pripomienka odoslaná: {$sent}\n" : "Dnes nie je čo pripomenúť.\n");
+}
+// Ďalšie úlohy (výživa surovín, kuchárky, preklady) idú nad dátami všetkých rodín naraz.
+rodina_nastav(null);
+rodina_vsetky();
 
 // Výživové hodnoty (3.0): surovinám bez hodnôt ich odhadne AI (najviac 3 otázky, najprv suroviny z receptov).
 require_once __DIR__ . '/includes/vyziva.php';

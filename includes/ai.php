@@ -12,7 +12,8 @@
  * appka beží ako doteraz):
  *   GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, MISTRAL_API_KEY, GROQ_API_KEY  — kľúče k službám
  *   AI_PORADIE=gemini,groq  — v akom poradí ich skúšať (bez kľúča sa preskočí)
- *   AI_DENNY_LIMIT=20                — koľko fotiek môže jeden používateľ poslať za deň (0 = bez limitu)
+ *   AI_DENNY_LIMIT=5                 — koľko fotiek môže jeden používateľ poslať za deň (0 = bez limitu);
+ *                                      celá rodina (4.0) najviac dvojnásobok
  *   AI_MODEL_GEMINI / _CLAUDE / _OPENAI / _MISTRAL / _GROQ — iný model než predvolený
  *   AI_ADRESA_GEMINI / _CLAUDE / _OPENAI / _MISTRAL / _GROQ — iná adresa API (len na testovanie)
  *
@@ -58,7 +59,7 @@ const AI_PREDVOLENE_ADRESY = [
     'groq' => 'https://api.groq.com/openai/v1',
 ];
 
-const AI_DENNY_LIMIT_PREDVOLENY = 20;
+const AI_DENNY_LIMIT_PREDVOLENY = 5; // 4.0: predtým 20 (appku môžu používať aj iné rodiny)
 const AI_TIMEOUT_SEKUND = 45;          // na poslednú skúšanú požiadavku
 const AI_TIMEOUT_PRED_ZALOHOU = 25;    // keď po nej ešte príde na rad ďalší model alebo služba
 const AI_FOTKA_MAX_STRANA = 1568;      // väčšie fotky AI aj tak zmenšuje, len by to stálo viac
@@ -150,7 +151,9 @@ function ai_dnes_pouzite(PDO $pdo, int $userId): int
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM ai_rozpoznania WHERE user_id = ? AND uspech = 1 AND created_at >= CURDATE()
             AND (poskytovatel IS NULL OR poskytovatel NOT LIKE 'asistent:%')");
         $stmt->execute([$userId]);
-        return (int) $stmt->fetchColumn();
+        // 4.0: celá rodina najviac dvojnásobok limitu — keď ho minie, ostatným v rodine sa ráta ako minutý
+        $limit = ai_denny_limit();
+        return max((int) $stmt->fetchColumn(), $limit > 0 ? rodina_ai_dnes($pdo, false) - $limit : 0);
     }
     $session = $_SESSION['ai_rozpoznania'] ?? null;
     return (is_array($session) && ($session['den'] ?? '') === date('Y-m-d')) ? (int) $session['pocet'] : 0;

@@ -68,7 +68,8 @@ function kucharky_pocet_stran(PDO $pdo): int
 {
     static $pocet = null;
     if ($pocet === null) {
-        $pocet = kucharky_available($pdo) ? (int) $pdo->query('SELECT COUNT(*) FROM kucharky_strany')->fetchColumn() : 0;
+        $pocet = kucharky_available($pdo) ? (int) $pdo->query('SELECT COUNT(*) FROM kucharky_strany s JOIN kucharky k ON k.id = s.kucharka_id WHERE 1 = 1'
+            . rodina_sql('k.family_id'))->fetchColumn() : 0; // 4.0: kuchárky vlastnej rodiny
     }
     return $pocet;
 }
@@ -208,6 +209,10 @@ function kucharky_spracuj(PDO $pdo, string $subor): array
             ON DUPLICATE KEY UPDATE nazov = VALUES(nazov), velkost = VALUES(velkost), zmenene = VALUES(zmenene),
                 pocet_stran = VALUES(pocet_stran), stav = VALUES(stav), chyba = NULL, spracovane_at = NOW()')
             ->execute([$subor, $nazov, $velkost, $zmenene, count($strany), $stav]);
+        // 4.0: kuchárky z priečinka kucharky/ nahráva správca appky — patria jeho rodine
+        if (rodiny_zapnute($pdo)) {
+            $pdo->prepare('UPDATE kucharky SET family_id = ? WHERE subor = ? AND family_id IS NULL')->execute([rodina_hlavna($pdo), $subor]);
+        }
         $najdi = $pdo->prepare('SELECT id FROM kucharky WHERE subor = ?');
         $najdi->execute([$subor]);
         $id = (int) $najdi->fetchColumn();
@@ -316,7 +321,7 @@ function kucharky_hladaj(PDO $pdo, string $dotaz, int $limit = 5): array
     $stmt = $pdo->prepare(
         'SELECT s.kucharka_id, s.strana, s.text, k.nazov, MATCH(s.kluc) AGAINST(? IN BOOLEAN MODE) AS skore
          FROM kucharky_strany s JOIN kucharky k ON k.id = s.kucharka_id
-         WHERE MATCH(s.kluc) AGAINST(? IN BOOLEAN MODE)
+         WHERE MATCH(s.kluc) AGAINST(? IN BOOLEAN MODE)' . rodina_sql('k.family_id') . '
          ORDER BY skore DESC, k.nazov, s.strana LIMIT ' . max(1, min(10, $limit))
     );
     $stmt->execute([$boolean, $boolean]);
@@ -357,7 +362,7 @@ function kucharky_strana(PDO $pdo, string $kniha, int $strana): ?array
         return null;
     }
     $najdena = null;
-    foreach ($pdo->query("SELECT id, nazov FROM kucharky WHERE stav = 'ok'")->fetchAll(PDO::FETCH_ASSOC) as $k) {
+    foreach ($pdo->query("SELECT id, nazov FROM kucharky WHERE stav = 'ok'" . rodina_sql())->fetchAll(PDO::FETCH_ASSOC) as $k) {
         $knihaKluc = surovina_key((string) $k['nazov']);
         if ($knihaKluc === $kluc) {
             $najdena = $k;

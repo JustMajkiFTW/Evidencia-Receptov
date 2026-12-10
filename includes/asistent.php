@@ -10,7 +10,7 @@
  * svojím slovenským hlasom.
  *
  * - Všetko sa zapisuje pod menom prihláseného používateľa.
- * - Denný limit AI_ASISTENT_DENNY_LIMIT (predvolene 100 otázok na používateľa),
+ * - Denný limit AI_ASISTENT_DENNY_LIMIT (predvolene 30 otázok na používateľa, od 4.0; celá rodina dvojnásobok),
  *   počíta sa v tabuľke ai_rozpoznania (poskytovateľ „asistent:…"), zvlášť od fotiek.
  * - Keď služba zlyhá skôr, než asistent niečo zapísal, skúsi sa ďalšia v poradí.
  * - Rýchlosť (2.7.3): premýšľanie modelu najkratšie, aké model pozná (minimal → low →
@@ -24,7 +24,7 @@ const ASISTENT_MAX_HISTORIA = 12;         // posledné správy rozhovoru, ktoré
 const ASISTENT_MAX_TEXT = 4000;           // znakov na jednu otázku (3.3: celý nadiktovaný recept)
 const ASISTENT_MAX_SPRAVA = 6000;         // znakov na jednu predošlú správu (odpoveď aj s podrobnosťami)
 const ASISTENT_ODDELOVAC = '===';         // riadok medzi časťou na čítanie nahlas a podrobnosťami na obrazovku
-const ASISTENT_DENNY_LIMIT_PREDVOLENY = 100;
+const ASISTENT_DENNY_LIMIT_PREDVOLENY = 30; // 4.0: predtým 100
 const ASISTENT_ZAPISUJUCE = ['pridaj_recept', 'uprav_recept', 'zapis_varenie', 'pridaj_do_nakupu', 'ohodnot_recept'];
 // 3.25: nástroje, ktoré čítajú cudzí text z internetu. Po nich v tej istej odpovedi nič nezapíše — text z webu by mohol
 // AI „prikázať" zápis (prompt injection). Zapíše až po ďalšej správe používateľa.
@@ -59,7 +59,9 @@ function asistent_dnes_pouzite(PDO $pdo, int $userId): int
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM ai_rozpoznania
             WHERE user_id = ? AND uspech = 1 AND poskytovatel LIKE 'asistent:%' AND created_at >= CURDATE()");
         $stmt->execute([$userId]);
-        return (int) $stmt->fetchColumn();
+        // 4.0: celá rodina najviac dvojnásobok limitu (ako pri fotkách, ai_dnes_pouzite)
+        $limit = asistent_denny_limit();
+        return max((int) $stmt->fetchColumn(), $limit > 0 ? rodina_ai_dnes($pdo, true) - $limit : 0);
     }
     $session = $_SESSION['ai_asistent'] ?? null;
     return (is_array($session) && ($session['den'] ?? '') === date('Y-m-d')) ? (int) $session['pocet'] : 0;
@@ -549,7 +551,7 @@ function asistent_prepis(array $subor, ?PDO $pdo = null): array
     $slovnik = ''; // pre OpenAI (parameter prompt)
     if ($pdo !== null) {
         try {
-            $nazvy = $pdo->query('SELECT name FROM recipes ORDER BY last_made_date IS NULL, last_made_date DESC, id DESC LIMIT 200')->fetchAll(PDO::FETCH_COLUMN);
+            $nazvy = $pdo->query('SELECT name FROM recipes WHERE 1 = 1' . rodina_sql() . ' ORDER BY last_made_date IS NULL, last_made_date DESC, id DESC LIMIT 200')->fetchAll(PDO::FETCH_COLUMN);
             if ($nazvy) {
                 $pokyn .= ' Človek sa zvyčajne pýta na recepty, varenie alebo nákup (napr. „Kedy sme naposledy robili…?", „Čo treba kúpiť?"). '
                     . 'Môžu zaznieť názvy receptov z rodinnej appky (v hocijakom páde) — keď zaznie niektorý z nich, napíš ho správne: '

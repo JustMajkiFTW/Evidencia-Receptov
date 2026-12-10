@@ -46,7 +46,7 @@ $aiSluzby = array_values(array_unique($aiSluzby));
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/400.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=81">
+    <link rel="stylesheet" href="style.css?v=82">
 </head>
 <body>
 <main class="sukromie">
@@ -57,7 +57,7 @@ $aiSluzby = array_values(array_unique($aiSluzby));
     <p class="sukromie-uvod">Evidencia receptov je rodinná appka. Tu je napísané, aké údaje o tebe ukladá, kto ich vidí a komu ich posiela.</p>
 
     <h2>Kto appku spravuje</h2>
-    <p>Appku spravuje administrátor rodiny. S otázkami o tvojich údajoch sa obráť naňho:</p>
+    <p>Appku spravuje správca appky. S otázkami o tvojich údajoch sa obráť naňho alebo napíš na recepty@cambalik.eu:</p>
     <?php if ($spravcovia): ?>
     <ul class="sukromie-zoznam" translate="no">
         <?php foreach ($spravcovia as $meno): ?>
@@ -68,14 +68,15 @@ $aiSluzby = array_values(array_unique($aiSluzby));
 
     <h2>Čo appka ukladá</h2>
     <ul class="sukromie-zoznam">
-        <li>Tvoje meno a prihlasovacie meno. Heslo len ako nečitateľný odtlačok, nie samotné heslo.</li>
+        <li>Prihlasovacie meno a e-mail. Celé meno appka nepýta. Heslo len ako nečitateľný odtlačok, nie samotné heslo.</li>
+        <li>Rodinu, v ktorej si, a tvoju rolu v nej.</li>
         <li>Recepty, fotky, hodnotenia, nákupný zoznam a kedy ste čo varili. Pri každom je meno toho, kto ho pridal.</li>
         <li>Objednané jedlo, ak ho do appky zapisuješ.</li>
         <li>Zariadenia, na ktorých si zostal prihlásený, a odber upozornení.</li>
         <li>Pri prihlásení odtlačkom prsta alebo Face ID len verejný kľúč zariadenia. Odtlačok prsta ani tvár appka nikdy nedostane.</li>
         <li>Neúspešné pokusy o prihlásenie (meno, IP adresa a čas), aby nikto nemohol hádať heslo. Mažú sa po 30 dňoch.</li>
     </ul>
-    <p>Všetko v appke vidia len prihlásení členovia rodiny.</p>
+    <p>Recepty, nákup a objednané jedlo vidia len členovia tvojej rodiny. Iné rodiny ich nevidia. Tvoj e-mail nevidí nikto z rodiny.</p>
 
     <h2>Čo appka ukladá v telefóne</h2>
     <p>Len to, čo potrebuje na fungovanie: prihlásenie, jazyk, tmavý motív, nastavenie hlasu a sprievodcu. Appka nemá reklamy ani sledovanie, preto nemá ani lištu so súhlasom s cookies.</p>
@@ -102,12 +103,16 @@ $aiSluzby = array_values(array_unique($aiSluzby));
     <h2>Tvoje práva</h2>
     <ul class="sukromie-zoznam">
         <li>Môžeš si stiahnuť všetky svoje údaje z appky.</li>
-        <li>Opraviť meno alebo zmazať účet ti pomôže administrátor.</li>
+        <li>Účet si môžeš sám zmazať v časti Môj účet.</li>
         <li>Po zmazaní účtu appka zmaže tvoje prihlásenia, odtlačky, odber upozornení a záznamy o použití AI. Recepty a história varenia ostanú rodine, už bez tvojho mena.</li>
+        <li>Keď si posledný člen rodiny, zmaže sa aj celá rodina so všetkými receptami a fotkami.</li>
     </ul>
     <?php if ($prihlaseny): ?>
     <a href="moje-udaje.php" class="btn btn-primary sukromie-tlacidlo" download>
         <i class="bi bi-download me-2" aria-hidden="true"></i>Stiahnuť moje údaje
+    </a>
+    <a href="ucet.php" class="btn btn-outline-secondary sukromie-tlacidlo">
+        <i class="bi bi-person-gear me-2" aria-hidden="true"></i>Môj účet
     </a>
     <?php endif; ?>
 

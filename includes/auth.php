@@ -2,9 +2,9 @@
 /**
  * auth.php — vlastné prihlasovanie appky (nezávislé).
  *
- * Appka si teraz sama spravuje session aj heslá. Registrácia nových
- * účtov ide LEN cez admin panel (admin/index.php) — žiadna verejná
- * registrácia neexistuje.
+ * Appka si teraz sama spravuje session aj heslá. Od 4.0 (rodiny, includes/rodiny.php)
+ * sa nový používateľ zaregistruje sám (registracia.php) a založí si rodinu alebo sa
+ * pripojí pozývacím kódom. Bez sql/migracia-4.0.sql účty zakladá len admin v Správe.
  */
 
 if (!defined('APP_BEZ_SESSION') && session_status() === PHP_SESSION_NONE) {
@@ -26,6 +26,8 @@ function current_user(): ?array
         'username'  => $_SESSION['auth_username'] ?? null,
         'role'      => $_SESSION['auth_role'] ?? 'user',
         'full_name' => $_SESSION['auth_full_name'] ?? ($_SESSION['auth_username'] ?? 'Užívateľ'),
+        'family_id' => isset($_SESSION['auth_family_id']) ? (int) $_SESSION['auth_family_id'] : null, // 4.0
+        'rola_rodiny' => $_SESSION['auth_rola_rodiny'] ?? null,                                         // 4.0
     ];
 }
 
@@ -45,9 +47,9 @@ function is_admin(): bool
    ktorý appku a recepty len pozerá — nepridáva, neupravuje, nehodnotí,
    nezapisuje varenie, nákup ani objednávky a nepoužíva AI asistentku.
    ====================================================================== */
-const ROLY = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ', 'admin' => 'Admin'];
+const ROLY = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ', 'admin' => 'Správca appky'];
 /** Popis roly vo výbere v Správe. */
-const ROLY_POPIS = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ (len pozerá)', 'admin' => 'Admin (aj Správa)'];
+const ROLY_POPIS = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ (len pozerá)', 'admin' => 'Správca appky (aj Správa)'];
 
 /** Akcie appky (index.php), ktoré smie aj pozerateľ — len čítanie a jeho vlastné nastavenia. */
 const POZERATEL_AKCIE = ['get_logs', 'save_push_subscription', 'shopping_get', 'objednavky_get',
@@ -67,7 +69,11 @@ function rola_nazov(?string $rola): string
 function je_pozeratel(): bool
 {
     $u = current_user();
-    return $u !== null && $u['role'] === 'viewer';
+    if ($u === null) {
+        return false;
+    }
+    // 4.0: pozerateľ je rola v rodine; bez migrácie ako doteraz users.role
+    return function_exists('rodiny_zapnute') && rodiny_zapnute() ? $u['rola_rodiny'] === 'viewer' : $u['role'] === 'viewer';
 }
 
 /**
@@ -102,6 +108,25 @@ function auth_obnov_rolu(PDO $pdo): void
         exit;
     }
     $_SESSION['auth_heslo'] = $odtlacok;
+    // 4.0: rodina a rola v nej — tiež pri každej požiadavke (správca rodiny môže člena vyhodiť)
+    if (function_exists('rodiny_zapnute') && rodiny_zapnute($pdo)) {
+        if (empty($riadok['family_id'])) {
+            rodina_pre_prveho_admina($pdo, $riadok); // nová inštalácia: prvý admin dostane rodinu sám
+            $stmt->execute([(int) $_SESSION['auth_user_id']]);
+            $riadok = $stmt->fetch(PDO::FETCH_ASSOC) ?: $riadok;
+        }
+        $rodina = !empty($riadok['family_id']) ? rodina_info($pdo, (int) $riadok['family_id']) : null;
+        if ($rodina && (int) $rodina['aktivna'] !== 1) {
+            logout_user();
+            auth_odmietni('Vaša rodina je v appke zablokovaná. Ozvi sa správcovi appky.', login_page_url() . '?zablokovana=1');
+        }
+        $_SESSION['auth_family_id'] = $rodina ? (int) $rodina['id'] : null;
+        $_SESSION['auth_rola_rodiny'] = $rodina ? ($riadok['rola_rodiny'] ?: 'member') : null;
+        // Bez rodiny len výber rodiny (rodina.php), Moje údaje a odhlásenie (APP_BEZ_RODINY)
+        if (!$rodina && !defined('APP_BEZ_RODINY')) {
+            auth_odmietni('Najprv si vyber rodinu.', str_replace('login.php', 'rodina.php', login_page_url()), 409);
+        }
+    }
     if ($riadok) {
         $_SESSION['auth_role'] = $riadok['role'] ?: 'user';
         $_SESSION['auth_full_name'] = $riadok['full_name'] ?: $riadok['username'];
@@ -109,6 +134,19 @@ function auth_obnov_rolu(PDO $pdo): void
             jazyk_z_uctu($riadok); // jazyk z účtu (3.8) — platí na každom zariadení
         }
     }
+}
+
+/** 4.0: odmietnutie požiadavky — JSON pre akcie appky, inak presmerovanie. */
+function auth_odmietni(string $sprava, string $kam, int $kod = 401): never
+{
+    if (request_wants_json()) {
+        http_response_code($kod);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'error' => $sprava]);
+        exit;
+    }
+    header('Location: ' . $kam);
+    exit;
 }
 
 /**
