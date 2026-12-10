@@ -84,10 +84,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=78">
+    <link rel="stylesheet" href="style.css?v=79">
 </head>
 <body class="d-flex align-items-center justify-content-center" style="min-height:100vh;">
-<button id="themeToggle" type="button" class="btn btn-outline-secondary btn-sm theme-toggle-floating"
+<button id="themeToggle" type="button" class="btn btn-outline-secondary theme-toggle-floating"
         title="Zmeniť motív" aria-label="Zmeniť motív">
     <i class="bi bi-moon-stars-fill" id="themeIcon"></i>
 </button>
@@ -115,9 +115,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             <div class="alert alert-warning py-2">Boli ste odhlásený po dlhšej nečinnosti.</div>
         <?php endif; ?>
         <?php if ($error): ?>
-            <div class="alert alert-danger py-2"><?= htmlspecialchars($error) ?></div>
+            <div class="alert alert-danger py-2" role="alert"><?= htmlspecialchars($error) ?></div>
         <?php endif; ?>
-        <div id="webauthnError" class="alert alert-danger py-2 d-none"></div>
+        <div id="webauthnError" class="alert alert-danger py-2 d-none" role="alert"></div>
 
         <form method="post" autocomplete="on">
             <input type="hidden" name="action" value="password_login">
@@ -126,12 +126,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             <?php if ($openTipId > 0): ?><input type="hidden" name="tip" value="<?= $openTipId ?>"><?php endif; ?>
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(csrf_token()); ?>">
             <div class="mb-3">
-                <label class="form-label">Používateľské meno</label>
-                <input type="text" name="username" id="loginUsername" class="form-control" required autofocus>
+                <label class="form-label" for="loginUsername">Používateľské meno</label>
+                <input type="text" name="username" id="loginUsername" class="form-control" required autofocus autocomplete="username" autocapitalize="none">
             </div>
             <div class="mb-3">
-                <label class="form-label">Heslo</label>
-                <input type="password" name="password" class="form-control" required>
+                <label class="form-label" for="loginPassword">Heslo</label>
+                <input type="password" name="password" id="loginPassword" class="form-control" required autocomplete="current-password">
             </div>
             <div class="form-check mb-3">
                 <input class="form-check-input" type="checkbox" name="remember" value="1" id="loginRemember" checked>

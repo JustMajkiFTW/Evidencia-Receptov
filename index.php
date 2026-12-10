@@ -856,7 +856,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=78">
+    <link rel="stylesheet" href="style.css?v=79">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -865,7 +865,7 @@ header('X-Recepty-Offline: 1');
     <div id="appToast" class="toast align-items-center border-0" role="alert">
         <div class="d-flex">
             <div class="toast-body" id="appToastBody"></div>
-            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Zavrieť"></button>
         </div>
     </div>
 </div>
@@ -1250,13 +1250,13 @@ header('X-Recepty-Offline: 1');
 
                     <div class="recipe-card-body">
                         <div class="recipe-card-title-row">
-                            <span class="recipe-card-title" title="Zobraziť náhľad receptu"><?= htmlspecialchars($r['name']) ?></span>
+                            <span class="recipe-card-title" title="Zobraziť náhľad receptu" role="button" tabindex="0"><?= htmlspecialchars($r['name']) ?></span>
                             <?php $odkazReceptu = bezpecna_url($r['url'] ?? ''); // 3.21: starý odkaz javascript: sa neukáže ?>
                             <?php if (!empty($odkazReceptu)): ?>
                                 <a href="<?= htmlspecialchars($odkazReceptu) ?>" target="_blank" rel="noopener"
                                    class="btn btn-link btn-sm p-0 flex-shrink-0 text-primary"
-                                   title="Otvoriť pôvodný web receptu">
-                                    <i class="bi bi-box-arrow-up-right"></i>
+                                   title="Otvoriť pôvodný web receptu" aria-label="Otvoriť pôvodný web receptu">
+                                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
                                 </a>
                             <?php endif; ?>
                         </div>
@@ -1285,10 +1285,11 @@ header('X-Recepty-Offline: 1');
 
                         <div class="recipe-rating d-flex align-items-center flex-wrap gap-2 mb-1"
                              data-recipe-id="<?= $r['id'] ?>" data-user-rating="<?= $myRating ?>">
-                            <span class="rating-stars" data-vyzaduje-siet>
+                            <span class="rating-stars" data-vyzaduje-siet role="group" aria-label="Tvoje hodnotenie">
                                 <?php for ($i = 1; $i <= 5; $i++): ?>
                                     <i class="bi <?= $i <= $myRating ? 'bi-star-fill' : 'bi-star' ?> rating-star" data-value="<?= $i ?>"
-                                       role="button" title="Hodnotiť: <?= $i ?>/5"></i>
+                                       role="button" tabindex="0" aria-pressed="<?= $i <= $myRating ? 'true' : 'false' ?>"
+                                       title="Hodnotiť: <?= $i ?>/5" aria-label="Hodnotiť: <?= $i ?> z 5"></i>
                                 <?php endfor; ?>
                             </span>
                             <div class="small text-secondary rating-summary">
@@ -1578,14 +1579,14 @@ header('X-Recepty-Offline: 1');
      .formular-krok delia na sprievodcu v troch krokoch: Základ → Suroviny →
      Postup a fotka (script.js formularKroky, CSS v @media pre telefón).
      Prvky d-md-none patria len sprievodcovi na telefóne. -->
-<div class="modal fade" id="recipeModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="recipeModal" tabindex="-1" aria-labelledby="recipeModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-fullscreen-md-down">
         <div class="modal-content">
             <form id="recipeForm" novalidate enctype="multipart/form-data" data-krok="1">
                 <div class="modal-header">
                     <h5 class="modal-title" id="recipeModalTitle"><i class="bi bi-journal-plus me-2"></i>Pridať recept
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
                     <div class="formular-lista d-md-none">
                         <button type="button" class="btn formular-spat" id="recipeKrokSpat">
                             <i class="bi bi-x-lg" aria-hidden="true"></i><span id="recipeKrokSpatText">Zrušiť</span>
@@ -1640,14 +1641,14 @@ header('X-Recepty-Offline: 1');
 
                     <div class="mb-3">
                         <label class="form-label small text-secondary" for="recipeName">Názov receptu *</label>
-                        <input type="text" name="name" id="recipeName" class="form-control" maxlength="150" required>
-                        <div class="invalid-feedback">Napíš názov receptu.</div>
+                        <input type="text" name="name" id="recipeName" class="form-control" maxlength="150" required aria-describedby="recipeNameChyba" autocomplete="off">
+                        <div class="invalid-feedback" id="recipeNameChyba">Napíš názov receptu.</div>
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="<?= $servingsEnabled ? 'col-12' : 'col-md-6' ?>">
-                            <label class="form-label small text-secondary">Kategória</label>
-                            <select name="category" class="form-select">
+                            <label class="form-label small text-secondary" for="recipeCategory">Kategória</label>
+                            <select name="category" id="recipeCategory" class="form-select">
                                 <option value="">-- Nevybrané --</option>
                                 <?php foreach ($recipeCategories as $kategoria): ?>
                                     <option value="<?= htmlspecialchars($kategoria['kluc']) ?>"><?= htmlspecialchars($kategoria['nazov']) ?></option>
@@ -1804,7 +1805,7 @@ header('X-Recepty-Offline: 1');
                     </div>
                     </div>
 
-                    <div class="alert alert-danger py-2 small d-none" id="recipeFormError"></div>
+                    <div class="alert alert-danger py-2 small d-none" id="recipeFormError" role="alert"></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Zrušiť
@@ -2058,11 +2059,11 @@ header('X-Recepty-Offline: 1');
 </div>
 <?php if ($shoppingEnabled): ?>
 <!-- ================= MODAL: Nákupný zoznam ================= -->
-<div class="modal fade modal-s-listou" id="shoppingModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade modal-s-listou" id="shoppingModal" tabindex="-1" aria-labelledby="shoppingModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-fullscreen-md-down">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-cart3 me-2"></i>Nákupný zoznam</h5>
+                <h5 class="modal-title" id="shoppingModalTitle"><i class="bi bi-cart3 me-2"></i>Nákupný zoznam</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body">
@@ -2270,6 +2271,10 @@ header('X-Recepty-Offline: 1');
                 <button type="button" class="asistent-mikrofon" id="asistentMikrofon" aria-label="Hovoriť">
                     <i class="bi bi-mic-fill" aria-hidden="true"></i>
                 </button>
+                <!-- 3.22: kým Varečka hovorí — len stíšiť, bez zapnutia mikrofónu -->
+                <button type="button" class="btn btn-outline-secondary asistent-zastavit" id="asistentZastavit">
+                    <i class="bi bi-stop-fill" aria-hidden="true"></i> Zastaviť
+                </button>
                 <form class="asistent-pisanie" id="asistentFormular">
                     <input type="text" id="asistentText" class="form-control" placeholder="…alebo napíš otázku" maxlength="1000"
                            autocomplete="off" enterkeyhint="send" aria-label="Otázka pre asistenta">
@@ -2391,13 +2396,13 @@ header('X-Recepty-Offline: 1');
         </div>
     </div>
 </div>
-<div class="modal fade" id="historyModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="historyModal" tabindex="-1" aria-labelledby="historyModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-md-down">
         <div class="modal-content">
             <div class="modal-header border-bottom-0 pb-0">
-                <h5 class="modal-title"><i class="bi bi-clock-history me-2 text-info"></i>História: <span
+                <h5 class="modal-title" id="historyModalTitle"><i class="bi bi-clock-history me-2 text-info"></i>História: <span
                             id="historyRecipeName" class="text-body fw-bold"></span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body" id="historyModalBody">
                 <div class="text-center text-secondary py-3">Načítavam históriu...</div>
@@ -2410,12 +2415,12 @@ header('X-Recepty-Offline: 1');
 </div>
 
 <!-- ================= MODAL: Pomenovanie nového passkey ================= -->
-<div class="modal fade" id="passkeyLabelModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="passkeyLabelModal" tabindex="-1" aria-labelledby="passkeyLabelModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-fingerprint me-2 text-primary"></i>Nastaviť biometriu</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="passkeyLabelModalTitle"><i class="bi bi-fingerprint me-2 text-primary"></i>Nastaviť biometriu</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body">
                 <label class="form-label small text-secondary" for="passkeyLabelInput">Ako chceš tento kľúč
@@ -2451,12 +2456,12 @@ header('X-Recepty-Offline: 1');
     </div>
 </div>
 
-<div class="modal fade" id="pushHelpModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="pushHelpModal" tabindex="-1" aria-labelledby="pushHelpModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-bell-fill me-2 text-primary"></i><span id="pushHelpTitle"></span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="pushHelpModalTitle"><i class="bi bi-bell-fill me-2 text-primary"></i><span id="pushHelpTitle"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body" id="pushHelpBody"></div>
             <div class="modal-footer">
@@ -2485,13 +2490,13 @@ header('X-Recepty-Offline: 1');
     .rating-stars .rating-star {
         cursor: pointer;
         font-size: 1.05rem;
-        color: #adb5bd;
+        color: #78716C;
         margin-right: 1px;
         transition: color .1s ease;
     }
 
     .rating-stars .rating-star.bi-star-fill {
-        color: #ffc107;
+        color: #B45309;
     }
 
     #viewRecipeShareBtn:hover {
@@ -2566,7 +2571,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=88"></script>
+<script src="script.js?v=89"></script>
 </body>
 </html>
 <?php

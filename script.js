@@ -205,7 +205,8 @@ function showToast(message, isError = false, action = null) {
 
     // Staré oznámenie zahodíme, aby sa nové zobrazilo s vlastným časom.
     bootstrap.Toast.getInstance(toastEl)?.dispose();
-    const toast = new bootstrap.Toast(toastEl, { delay: action ? 7000 : 3500 });
+    // 3.22: chyba ostane, kým ju človek nezavrie krížikom; ostatné dlhšie (3,5 s bolo na prečítanie málo)
+    const toast = new bootstrap.Toast(toastEl, { autohide: !isError, delay: action ? 12000 : 8000 });
 
     // Voliteľné tlačidlo priamo v oznámení: action = { label, onClick }
     if (action) {
@@ -2625,12 +2626,13 @@ const formularKroky = (function initFormularKroky() {
         if (ciel > aktualny && aktualny === 1 && !nazovPole.value.trim()) {
             nazovPole.value = '';
             nazovPole.classList.add('is-invalid');
+            nazovPole.setAttribute('aria-invalid', 'true'); // 3.22: čítačka povie, že pole je zle
             nazovPole.focus();
             return;
         }
         nastav(ciel, { fokus: true });
     }
-    nazovPole.addEventListener('input', () => nazovPole.classList.remove('is-invalid'));
+    nazovPole.addEventListener('input', () => { nazovPole.classList.remove('is-invalid'); nazovPole.removeAttribute('aria-invalid'); });
 
     function krokPola(el) {
         const obal = el && el.closest('.formular-krok');
@@ -2740,6 +2742,7 @@ const formularKroky = (function initFormularKroky() {
         /** Pri každom otvorení formulára (openRecipeModal). */
         reset(jeUprava) {
             nazovPole.classList.remove('is-invalid');
+            nazovPole.removeAttribute('aria-invalid');
             form.classList.toggle('moze-ulozit', jeUprava);
             $('recipeKrokRezim').textContent = jeUprava ? 'Úprava receptu' : 'Nový recept';
             nastavViac(!!(form.querySelector('[name="url"]').value || form.querySelector('[name="last_made_date"]').value));
@@ -2952,6 +2955,7 @@ const hodnotenieReceptov = (function initRecipeRatings() {
             const value = parseInt(starEl.dataset.value, 10);
             starEl.classList.toggle('bi-star-fill', value <= count);
             starEl.classList.toggle('bi-star', value > count);
+            starEl.setAttribute('aria-pressed', value <= count ? 'true' : 'false'); // 3.22: čítačka vie, koľko je vybraných
         });
     }
 
@@ -3317,7 +3321,36 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('Chyba pri spracovaní dát receptu:', e);
         }
     });
+
+    // 3.22: názov receptu sa dá otvoriť aj klávesnicou (Enter / medzerník) — karta je div, nie tlačidlo
+    tableBody.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const nazov = event.target.closest('.recipe-card-title');
+        if (!nazov) return;
+        event.preventDefault();
+        nazov.click();
+    });
 });
+
+/* 3.22: po zatvorení okna vrátiť fokus tam, odkiaľ sa otvorilo (okná sa otvárajú
+   z JS cez Modal.show(), takže Bootstrap ho sám nevráti a čítačka skočí na začiatok stránky). */
+(function () {
+    const odkial = new WeakMap();
+    document.addEventListener('show.bs.modal', (e) => {
+        const a = document.activeElement;
+        if (a && a !== document.body && !e.target.contains(a)) odkial.set(e.target, a);
+    });
+    document.addEventListener('hidden.bs.modal', (e) => {
+        const a = odkial.get(e.target);
+        odkial.delete(e.target);
+        if (!a || !a.isConnected || document.querySelector('.modal.show')) return;
+        // pole formulára nie — na telefóne by vyskočila klávesnica
+        if (a.matches('input, textarea, select, [contenteditable="true"]')) return;
+        const teraz = document.activeElement;
+        if (teraz && teraz !== document.body && !e.target.contains(teraz)) return; // fokus už presunulo niečo iné
+        a.focus({ preventScroll: true });
+    });
+})();
 /* ========================================================================
    Recept z fotky cez AI (verzia 1.8). Server (akcia ai_rozpoznaj, includes/ai.php)
    pošle fotku AI a vráti návrh receptu. Na telefóne okno #aiModal (výber fotky →
@@ -4713,6 +4746,12 @@ const asistent = (function initAsistent() {
             rozpoznavanieNefunguje();
         }
     }
+
+    // 3.22: Zastaviť = len stíšiť reč (mikrofón počas reči robí „Prerušiť a hovoriť")
+    $('asistentZastavit')?.addEventListener('click', () => {
+        prestanHovorit();
+        mikrofon.focus({ preventScroll: true });
+    });
 
     mikrofon.addEventListener('click', () => {
         // Pri nahrávaní (iPhone) sa hlas neodomyká tu — tiché čítanie tesne pred zapnutím mikrofónu
@@ -6110,7 +6149,7 @@ const prehliadka = (function initPrehliadka() {
         Object.assign(karta.dataset, { recipeId: '0', payload: JSON.stringify(data), searchName: 'palacinky',
             searchIngredients: 'muka hladka mlieko vajcia sol', category: '', prepTime: '30', lastMade: '' });
         karta.innerHTML = '<div class="recipe-card-media"><div class="recipe-card-img-placeholder"><i class="bi bi-egg-fried"></i></div></div>'
-            + '<div class="recipe-card-body"><div class="recipe-card-title-row"><span class="recipe-card-title"></span></div>'
+            + '<div class="recipe-card-body"><div class="recipe-card-title-row"><span class="recipe-card-title" role="button" tabindex="0"></span></div>'
             + '<div class="mb-2"><span class="badge text-bg-success"></span></div>'
             + '<div class="d-flex flex-wrap gap-1 mb-2 recipe-card-meta"><span class="badge bg-body-secondary text-secondary-emphasis border small px-2 py-1">'
             + '<i class="bi bi-clock me-1"></i>30 min</span></div>'
@@ -6311,6 +6350,8 @@ const prehliadka = (function initPrehliadka() {
             + '<div class="prehliadka-hotovo" aria-hidden="true"><i class="bi bi-patch-check-fill"></i></div>'
             + '<p class="prehliadka-text" aria-live="polite"></p>'
             + '<p class="prehliadka-tukni"><i class="bi bi-hand-index-thumb" aria-hidden="true"></i> Ťukni na zvýraznené miesto</p>'
+            // 3.22: to isté tlačidlom — z klávesnice alebo ovládania prepínačom sa na zvýraznené miesto nedá dostať
+            + '<button type="button" class="btn btn-primary prehliadka-otvorit" hidden>Otvoriť <i class="bi bi-chevron-right" aria-hidden="true"></i></button>'
             + '<button type="button" class="btn btn-primary prehliadka-akcia" hidden></button>'
             + '<div class="prehliadka-kapitoly" hidden></div>'
             + '<div class="prehliadka-tlacidla"><button type="button" class="btn prehliadka-preskocit"></button>'
@@ -6324,6 +6365,9 @@ const prehliadka = (function initPrehliadka() {
         });
         bublina.querySelector('.prehliadka-pauza').addEventListener('click', () => nastavPauzu(!pauza));
         bublina.querySelector('.prehliadka-preskocit').addEventListener('click', () => skonci());
+        bublina.querySelector('.prehliadka-otvorit').addEventListener('click', () => {
+            if (kroky[index].tukni && aktivny && !prechod) tukol();
+        });
         bublina.querySelector('.prehliadka-spat').addEventListener('click', () => {
             ladenie.zapis('ŤUKNUTIE', 'Späť', 'na kroku', index + 1); // 3.19
             spat();
@@ -6407,6 +6451,8 @@ const prehliadka = (function initPrehliadka() {
             skonci();
         } else if (e.key === 'ArrowRight' && !kroky[index].tukni) {
             dalej();
+        } else if (e.key === 'ArrowRight' && aktivny && !prechod) {
+            tukol(); // 3.22: pri kroku „ťukni" šípka vpravo stlačí zvýraznené miesto
         } else if (e.key === 'ArrowLeft') {
             spat();
         } else if (e.key === ' ' && document.activeElement === document.body) {
@@ -6798,6 +6844,7 @@ const prehliadka = (function initPrehliadka() {
             requestAnimationFrame(() => bublina.classList.remove('je-zmena'));
             if (krok.menu) bublina.querySelector('.prehliadka-kapitola')?.focus({ preventScroll: true });
             else if (!krok.tukni) dalejBtn.focus({ preventScroll: true });
+            else bublina.querySelector('.prehliadka-otvorit').focus({ preventScroll: true }); // 3.22
         });
         stavKroku = { hovori: false, demo: !!krok.demo, pridane: false };
         if (!krok.nehovor && !cakaNaPlay) hovorKrok(moj);
@@ -6809,6 +6856,7 @@ const prehliadka = (function initPrehliadka() {
         bublina.querySelector('.prehliadka-zopakuj').hidden = !!krok.nehovor || cakaNaPlay;
         bublina.querySelector('.prehliadka-pauza').hidden = !!(krok.nehovor || krok.tukni || krok.koniec || krok.predel || cakaNaPlay);
         bublina.querySelector('.prehliadka-tukni').hidden = !krok.tukni;
+        bublina.querySelector('.prehliadka-otvorit').hidden = !krok.tukni || cakaNaPlay;
         bublina.querySelector('.prehliadka-kapitoly').hidden = !krok.menu;
         const akcia = cakaNaPlay ? null : akciaKroku(krok);
         const akciaBtn = bublina.querySelector('.prehliadka-akcia');

@@ -78,7 +78,7 @@ $pataKarty = function (array $v) use ($h, $poradie): string {
 };
 ?>
 <!DOCTYPE html>
-<html lang="sk">
+<html lang="<?= function_exists('aktualny_jazyk') ? htmlspecialchars(aktualny_jazyk()) : 'sk' ?>">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">

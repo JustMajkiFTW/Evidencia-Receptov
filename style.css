@@ -1076,7 +1076,7 @@ html[data-offline] .recipe-card .rating-star { cursor: default; }
     .spodna-lista-polozka > i,
     .spodna-lista-ikona > i { font-size: 1.6rem; line-height: 1; }
     .spodna-lista-polozka.is-active { color: var(--app-accent); font-weight: 600; }
-    .spodna-lista-polozka:focus-visible { outline: 3px solid var(--app-accent-soft); }
+    .spodna-lista-polozka:focus-visible { outline: 3px solid var(--app-accent); outline-offset: -3px; }
     .spodna-lista-pridat {
         width: 54px;
         height: 34px;
@@ -2880,7 +2880,7 @@ a.sprava-filter.is-active:hover { color: var(--app-on-accent); }
     border: 0;
     border-radius: 50%;
     background: var(--app-accent);
-    color: #fff;
+    color: var(--app-on-accent);
     font-size: 1.6rem;
     box-shadow: 0 6px 18px rgba(0, 0, 0, .28);
     opacity: 0;
@@ -3145,8 +3145,8 @@ a.sprava-filter.is-active:hover { color: var(--app-on-accent); }
 .letak-pocet { font-size: .95rem; font-weight: 600; }
 .letak-tlacidla { display: flex; flex-direction: column; gap: .4rem; margin-top: auto; }
 .letak-tlacidla .btn { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: .4rem; font-weight: 700; border-radius: 14px; }
-.letak-otvorit { background: var(--app-accent); border-color: var(--app-accent); color: #fff; }
-.letak-otvorit:hover, .letak-otvorit:focus-visible { background: var(--app-accent); color: #fff; filter: brightness(1.08); }
+.letak-otvorit { background: var(--app-accent); border-color: var(--app-accent); color: var(--app-on-accent); }
+.letak-otvorit:hover, .letak-otvorit:focus-visible { background: var(--app-accent); color: var(--app-on-accent); filter: brightness(1.08); }
 .letak-akcie-tlacidlo { border: var(--app-okraj, 2px) solid var(--app-border); background: var(--app-surface); color: inherit; }
 .letak-novy {
     margin-left: auto; align-self: flex-start; padding: .15rem .5rem; border-radius: 999px;
@@ -3192,7 +3192,7 @@ a.sprava-filter.is-active:hover { color: var(--app-on-accent); }
 .letaky-nahrat .form-select { max-width: 160px; min-height: 46px; }
 .letaky-nahrat .form-control { flex: 1 1 220px; min-height: 46px; }
 .letaky-nahrat .btn { min-height: 46px; }
-.shopping-item-akcia { display: block; font-size: .85rem; font-weight: 600; color: #198754; }
+.shopping-item-akcia { display: block; font-size: .85rem; font-weight: 600; color: var(--app-akcia); }
 [data-bs-theme="dark"] .shopping-item-akcia { color: #4ade80; }
 .recipe-akcie { border: 1px solid var(--app-border); border-radius: 14px; padding: .6rem .9rem; background: var(--app-accent-soft); }
 .recipe-akcie-obchod + .recipe-akcie-obchod { margin-top: .5rem; }
@@ -3624,7 +3624,7 @@ li[data-surovina]::after { content: ""; display: block; clear: both; }
 .prehliadka-bublina.v-strede { top: 50% !important; left: 50% !important; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 24px)) !important; }
 .prehliadka-hlava { display: flex; align-items: center; gap: .55rem; margin-bottom: .5rem; }
 .prehliadka-avatar { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: var(--app-accent); color: #fff; font-size: 1.2rem; }
+    background: var(--app-accent); color: var(--app-on-accent); font-size: 1.2rem; }
 .prehliadka-meno { font-size: 1.1rem; }
 .prehliadka-krok { font-size: .85rem; color: var(--app-muted-text, var(--app-muted)); }
 .prehliadka-zopakuj { margin-left: auto; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--app-jemna, rgba(0,0,0,.05));
@@ -3684,7 +3684,7 @@ body.prehliadka-bezi { overflow: hidden; }
 @keyframes prehliadka-vlna { 0%, 100% { height: 5px; } 50% { height: 18px; } }
 @keyframes prehliadka-avatar { 0% { box-shadow: 0 0 0 0 rgba(185, 56, 21, .45); } 100% { box-shadow: 0 0 0 12px rgba(185, 56, 21, 0); } }
 /* Pauza: tlačidlo zvýraznené */
-.prehliadka-bublina.je-pauza .prehliadka-pauza { background: var(--app-accent); color: #fff; }
+.prehliadka-bublina.je-pauza .prehliadka-pauza { background: var(--app-accent); color: var(--app-on-accent); }
 /* Ďalší krok sa chystá sám — tlačidlo Ďalej sa „napĺňa" */
 .prehliadka-dalej { position: relative; overflow: hidden; }
 .prehliadka-bublina.ide-dalej .prehliadka-dalej::after {
@@ -3769,7 +3769,7 @@ body.je-pozeratel #shoppingModal .modal-footer { justify-content: flex-end !impo
     min-height: 44px; min-width: 44px; padding: 0 .9rem; border: 0; border-radius: 999px;
     background: transparent; color: var(--app-text); font-size: 1rem; font-weight: 700; cursor: pointer;
 }
-.jazyk-volba-tlacidlo.is-active { background: var(--app-accent); color: #fff; }
+.jazyk-volba-tlacidlo.is-active { background: var(--app-accent); color: var(--app-on-accent); }
 .jazyk-volba-tlacidlo:focus-visible { outline: 3px solid var(--app-accent); outline-offset: 2px; }
 .jazyk-volba-skratka { display: none; }
 .viac-jazyk { cursor: default; }
@@ -3901,3 +3901,37 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
     border: 1px solid var(--app-border); background: var(--app-bg, #fff); color: var(--app-text); font: .72rem/1.35 monospace; white-space: pre; }
 .prehliadka-ladenie-tlacidla { display: flex; gap: .5rem; flex-wrap: wrap; }
 .prehliadka-ladenie-tlacidla .btn { flex: 1; min-height: 50px; font-weight: 700; border-radius: 14px; }
+
+/* ── 3.22: prístupnosť (WCAG 2.2 AA, starší používatelia) ── */
+/* Okraj polí formulára aspoň 3 : 1 — pole musí byť vidieť (predtým 1,4–1,56 : 1). */
+:root { --app-pole-okraj: #8A8178; }
+[data-bs-theme="dark"] { --app-pole-okraj: #7A7068; }
+.form-control, .form-select, textarea.form-control { border-color: var(--app-pole-okraj); }
+.form-control:focus, .form-select:focus { border-color: var(--app-accent); }
+/* Viditeľný fokus pre klávesnicu: Bootstrap pri čistom .btn rámik zruší a tieň nemá farbu. */
+.btn:focus-visible, .btn-close:focus-visible, .recipe-card-title:focus-visible, .rating-star:focus-visible,
+[role="button"]:focus-visible, .prehliadka-bublina button:focus-visible {
+    outline: 3px solid var(--app-accent); outline-offset: 2px;
+}
+/* Krížik na zatvorenie: 44 × 44 px na každej obrazovke (predtým 24 px na PC). */
+.btn-close { box-sizing: border-box; width: 44px; height: 44px; padding: 0; background-size: 1rem; }
+/* Malé tlačidlá → aspoň 44 px */
+.photo-thumb-delete, .photo-pick-clear, .surovina-row-remove { min-width: 44px; min-height: 44px; }
+.surovina-akcia-stitok, .asistent-hlas .btn { min-height: 44px; }
+.app-bocna-jazyk .jazyk-volba-tlacidlo { min-height: 44px; min-width: 44px; }
+.login-jazyk a { display: inline-flex; align-items: center; min-height: 44px; padding: .4rem .6rem; }
+/* Hviezdičky vo svetlej téme: plná aj prázdna aspoň 3 : 1 */
+.rating-stars .rating-star { color: #78716C; }
+.rating-stars .rating-star.bi-star-fill { color: #B45309; }
+[data-bs-theme="dark"] .rating-stars .rating-star { color: #A8A29E; }
+[data-bs-theme="dark"] .rating-stars .rating-star.bi-star-fill { color: #FBBF24; }
+/* Bublina sprievodcu: pri zväčšenom písme alebo telefóne naležato sa dá posúvať a tlačidlá ostanú dostupné. */
+.prehliadka-bublina { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.prehliadka-otvorit { min-height: 48px; font-weight: 700; }
+/* Menšie písmo → aspoň 16 px; bez veľkých písmen (horšie sa čítajú) */
+.formular-rezim { font-size: 1rem; text-transform: none; letter-spacing: 0; }
+.prehliadka-krok, .prehliadka-kto .prehliadka-krok { font-size: 1rem; }
+.theme-toggle-floating { min-width: 44px; min-height: 44px; }
+/* Varečka: tlačidlo Zastaviť len počas reči */
+.asistent-zastavit { display: none; min-height: 48px; padding: .4rem 1.1rem; border-radius: 14px; font-weight: 700; font-size: 1.05rem; }
+[data-stav="hovori"] .asistent-zastavit { display: inline-flex; align-items: center; gap: .4rem; }
