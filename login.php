@@ -86,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=84">
+    <link rel="stylesheet" href="style.css?v=85">
 </head>
 <body class="d-flex align-items-center justify-content-center" style="min-height:100vh;">
 <button id="themeToggle" type="button" class="btn btn-outline-secondary theme-toggle-floating"
@@ -120,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             <div class="alert alert-success py-2" role="status">Účet je zmazaný.</div>
         <?php endif; ?>
         <?php if ($zablokovana): ?>
-            <div class="alert alert-warning py-2" role="alert">Vaša rodina je v appke zablokovaná. Ozvi sa správcovi appky.</div>
+            <div class="alert alert-warning py-2" role="alert">Tvoja rodina je v appke zablokovaná. Ozvi sa správcovi appky.</div>
         <?php endif; ?>
         <?php if ($error): ?>
             <div class="alert alert-danger py-2" role="alert"><?= htmlspecialchars($error) ?></div>
@@ -133,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             <?php if ($openObjednavkaId > 0): ?><input type="hidden" name="objednavka" value="<?= $openObjednavkaId ?>"><?php endif; ?>
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(csrf_token()); ?>">
             <div class="mb-3">
-                <label class="form-label" for="loginUsername">Používateľské meno</label>
+                <label class="form-label" for="loginUsername">Prihlasovacie meno</label>
                 <input type="text" name="username" id="loginUsername" class="form-control" required autofocus autocomplete="username" autocapitalize="none">
             </div>
             <div class="mb-3">
@@ -151,9 +151,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
 
         <!-- 4.0: obnova hesla e-mailom zatiaľ nie je — len informácia -->
         <details class="login-zabudnute mt-3">
-            <summary>Zabudnuté heslo?</summary>
+            <summary><span>Zabudnuté heslo?</span> <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
             <p class="mt-2 mb-1">Obnovu hesla e-mailom pripravujeme. Zatiaľ napíš správcovi appky alebo sa ozvi správcovi rodiny.</p>
-            <p class="mb-0"><a href="mailto:recepty@cambalik.eu" translate="no">recepty@cambalik.eu</a></p>
+            <p class="mb-0"><a href="mailto:recepty@cambalik.eu" class="login-mail" translate="no">recepty@cambalik.eu</a></p>
         </details>
 
         <div class="d-flex align-items-center my-3 text-secondary small">
@@ -166,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
 
         <?php if ($registracia): ?>
         <!-- 4.0: registrácia (meno, e-mail, heslo), potom rodina -->
-        <a href="registracia.php" class="btn btn-outline-secondary w-100 mt-3 fw-semibold">
+        <a href="registracia.php" class="btn btn-outline-secondary w-100 mt-3 fw-semibold login-registracia">
             <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Nemám účet — zaregistrovať sa
         </a>
         <?php endif; ?>

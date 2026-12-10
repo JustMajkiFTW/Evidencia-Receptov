@@ -5763,7 +5763,7 @@ const prehliadka = (function initPrehliadka() {
             + '<div class="prehliadka-kapitoly" hidden></div>'
             + '<div class="prehliadka-tlacidla"><button type="button" class="btn prehliadka-preskocit"></button>'
             // 4.0: Nikdy — sprievodca sa sám už neponúkne (ostane vo Viac → Prehliadka appky)
-            + '<button type="button" class="btn prehliadka-nikdy" hidden>Nikdy</button>'
+            + '<button type="button" class="btn prehliadka-nikdy" aria-label="Nikdy viac neponúkať prehliadku" hidden>Nikdy</button>'
             + '<button type="button" class="btn prehliadka-spat"><i class="bi bi-chevron-left" aria-hidden="true"></i><span class="visually-hidden">Späť</span></button>'
             + '<button type="button" class="btn prehliadka-druhe" hidden></button>'
             + '<button type="button" class="btn btn-primary prehliadka-dalej"></button></div>';
@@ -6322,6 +6322,7 @@ const prehliadka = (function initPrehliadka() {
         // 3.15: všetky časti prejdené → viac sa sám neukáže (v účte aj v zariadení). Inak len odložený:
         // pri ďalšom otvorení sa ponúkne pokračovať (najviac PREHLIADKA_PONUK_NAJVIAC ponúk, rozhodne server).
         if (nikdy || vsetkoHotove()) zapamataj();
+        if (nikdy) zapamatajNovinky(); // ani Novinky po aktualizácii
         // 4.0: odložený sa v tomto otvorení appky (aj po obnovení stránky) už neukáže — sessionStorage
         try { sessionStorage.setItem('prehliadkaOdlozena', '1'); } catch (err) { /* nič */ }
         posliStav(nikdy ? 'nikdy' : vsetkoHotove() ? 'hotova' : 'zatvorena');

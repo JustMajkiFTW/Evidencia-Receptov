@@ -15,7 +15,7 @@
 // obsahuje CSRF token a dáta viazané na session. Ostatné PHP stránky (login,
 // admin, webauthn) idú vždy len na sieť. Bump CACHE_NAME pri každej zmene
 // statických súborov.
-const CACHE_NAME = 'recepty-static-v101';
+const CACHE_NAME = 'recepty-static-v102';
 const STRANKA_CACHE = 'recepty-stranka';   // posledná kópia index.php (prežije aktualizáciu appky)
 const FOTKY_CACHE = 'recepty-fotky';       // fotky receptov (prežijú aktualizáciu appky)
 const MAX_FOTIEK = 250;                    // ~200 kB na fotku → najviac okolo 50 MB
@@ -244,9 +244,8 @@ async function spracujStranku(res) {
         return;
     }
     // Navigácia dostane presmerovanie ako 'opaqueredirect' (cieľ nevidno). index.php
-    // presmerúva len na prihlásenie, takže aj to znamená „nie si prihlásený".
-    const naPrihlasenie = res.type === 'opaqueredirect'
-        || (res.redirected && new URL(res.url).pathname.endsWith('/login.php'));
+    // presmerúva na prihlásenie, od 4.0 aj na výber rodiny (vyhodený člen) — kópia rodiny preč.
+    const naPrihlasenie = res.type === 'opaqueredirect' || res.redirected;
     if (naPrihlasenie) {
         await zmazUlozeneUdaje();
     }

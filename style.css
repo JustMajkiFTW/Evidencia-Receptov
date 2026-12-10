@@ -3238,7 +3238,7 @@ h5, h6 { font-family: var(--app-font); font-weight: 700; }
     background-color: var(--app-surface);
 }
 .form-control:focus, .form-select:focus { border-color: var(--app-accent); box-shadow: 0 0 0 3px rgba(var(--app-accent-rgb), .25); }
-.form-check-input { border-width: 2px; border-color: var(--app-border); }
+.form-check-input { border-width: 2px; border-color: var(--app-pole-okraj, var(--app-border)); } /* 4.0: kontrast 3:1 */
 .form-check-input:checked { background-color: var(--app-accent); border-color: var(--app-accent); }
 .shopping-check:checked { background-color: var(--app-akcia); border-color: var(--app-akcia); }
 
@@ -3854,8 +3854,9 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 /* ── 4.0: Registrácia, Rodina, Môj účet (registracia.php, rodina.php, ucet.php) ── */
 .stranka-formular { margin-top: 1rem; }
 .stranka-formular .form-control, .stranka-formular .form-select { min-height: 52px; font-size: 1.1rem; }
-.stranka-formular .form-check-input { width: 1.5rem; height: 1.5rem; margin-top: .1rem; }
-.stranka-formular .form-check-label { padding-left: .4rem; }
+.stranka-formular .form-check { display: flex; align-items: center; gap: .6rem; min-height: 48px; padding-left: 0; }
+.stranka-formular .form-check-input { width: 1.6rem; height: 1.6rem; margin: 0; float: none; flex-shrink: 0; }
+.stranka-formular .form-check-label { flex: 1; padding: .6rem 0; }
 .sukromie .sukromie-tlacidlo { justify-content: center; margin: .25rem .25rem .25rem 0; }
 .rodina-kod { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 2rem; font-weight: 700; letter-spacing: .12em; margin: .5rem 0 1rem; }
 .rodina-kod-pole { font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; }
@@ -3866,10 +3867,14 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .rodina-clen-akcie { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .rodina-clen-akcie .form-select { flex: 1 1 12rem; min-height: 48px; }
 .rodina-clen-akcie .btn { min-height: 48px; font-weight: 700; border-radius: 14px; }
-.login-zabudnute summary { min-height: 44px; display: flex; align-items: center; justify-content: center; color: var(--app-muted-text); cursor: pointer; }
-.login-zabudnute p { font-size: .95rem; }
+.login-zabudnute summary { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: .35rem; color: var(--app-muted-text); cursor: pointer; text-decoration: underline; }
+.login-zabudnute[open] summary .bi-chevron-down { transform: rotate(180deg); }
+.login-zabudnute p { font-size: 1rem; }
+.login-mail { display: inline-flex; align-items: center; min-height: 44px; }
+.login-registracia { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; }
 .rodina-limity li { padding: .45rem 0; font-size: 1.1rem; }
 .rodina-limity small { display: block; color: var(--app-muted-text); padding-left: 1.9rem; }
 .rodina-kucharka { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .rodina-kucharka .rodina-clen-akcie { margin-top: 0; }
-.viac-rodina { font-size: .95rem; color: var(--app-muted-text); margin-top: .15rem; }
+.viac-pouzivatel .badge { white-space: normal; text-align: left; } /* 4.0: „Správca rodiny · Správca appky" sa zalomí */
+.viac-rodina { font-size: 1rem; color: var(--app-muted-text); margin-top: .15rem; }

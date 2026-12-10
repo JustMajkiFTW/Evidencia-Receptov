@@ -33,7 +33,7 @@ if ($dostupne && $_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (!empty($vysledok['konflikt'])) {
                 $povodna = get_surovina($pdo, $id);
                 $konflikt = ['z' => $povodna, 'do' => $vysledok['konflikt'],
-                    'receptov' => $povodna ? count(surovina_recipes($pdo, $id)) : 0];
+                    'receptov' => $povodna ? count(surovina_recipes($pdo, $id, true)) : 0];
             } else {
                 $error = $vysledok['error'];
             }

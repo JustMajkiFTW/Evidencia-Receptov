@@ -286,7 +286,7 @@ if ($ready) {
     $recipes = $pdo->query(
         "SELECT r.id, r.name, r.ingredients
          FROM recipes r
-         WHERE r.ingredients IS NOT NULL AND TRIM(r.ingredients) <> ''
+         WHERE r.ingredients IS NOT NULL AND TRIM(r.ingredients) <> ''" . rodina_sql('r.family_id') . "
            AND NOT EXISTS (SELECT 1 FROM recept_suroviny_zaloha z WHERE z.recept_id = r.id)
            AND NOT EXISTS (SELECT 1 FROM recept_suroviny rs WHERE rs.recept_id = r.id)
          ORDER BY r.name"
@@ -306,6 +306,7 @@ if ($ready) {
         'SELECT r.id, r.name, (SELECT COUNT(*) FROM recept_suroviny rs WHERE rs.recept_id = r.id) AS pocet
          FROM recept_suroviny_zaloha z
          JOIN recipes r ON r.id = z.recept_id
+         WHERE 1 = 1' . rodina_sql('r.family_id') . '
          ORDER BY z.prevedene_at DESC, r.name'
     )->fetchAll();
 }

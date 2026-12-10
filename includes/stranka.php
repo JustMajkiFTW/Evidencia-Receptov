@@ -23,7 +23,7 @@ function stranka_zaciatok(string $titul, ?string $spat = null, string $spatText 
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/400.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=84">
+    <link rel="stylesheet" href="style.css?v=85">
 </head>
 <body>
 <main class="sukromie">
@@ -38,7 +38,8 @@ function stranka_zaciatok(string $titul, ?string $spat = null, string $spatText 
 
 function stranka_koniec(): void
 {
-    echo "</main>\n</body>\n</html>\n";
+    // 4.0 (prístupnosť): chybová hláška dostane fokus, aby ju čítačka hneď prečítala
+    echo "</main>\n<script>document.querySelector('[data-fokus]')?.focus();</script>\n</body>\n</html>\n";
 }
 
 /** Hláška po presmerovaní (PRG): uloží sa do session a ukáže raz. */
@@ -59,6 +60,7 @@ function stranka_vypis_hlasku(?array $hlaska): void
         return;
     }
     $druh = $hlaska['druh'] === 'danger' ? 'danger' : ($hlaska['druh'] === 'warning' ? 'warning' : 'success');
-    echo '<div class="alert alert-' . $druh . '" role="' . ($druh === 'danger' ? 'alert' : 'status') . '">'
+    echo '<div class="alert alert-' . $druh . '" role="' . ($druh === 'danger' ? 'alert' : 'status') . '"'
+        . ($druh === 'danger' ? ' tabindex="-1" data-fokus' : '') . '>'
         . htmlspecialchars((string) $hlaska['text']) . '</div>';
 }

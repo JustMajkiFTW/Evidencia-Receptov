@@ -498,7 +498,7 @@ function prehliadka_stav(PDO $pdo, int $userId, string $stav, string $kapitoly):
     } elseif ($stav === 'hotova' || $stav === 'nikdy') {
         prehliadka_hotova($pdo, $userId);
     }
-    if ($stav === 'hotova' || $stav === 'novinky') {
+    if ($stav === 'hotova' || $stav === 'novinky' || $stav === 'nikdy') { // 4.0: Nikdy = ani Novinky
         prehliadka_verzia_uloz($pdo, $userId); // 3.17: videl všetko až po PREHLIADKA_OBSAH
     }
     return prehliadka_ukazat($pdo, $userId);
@@ -581,10 +581,10 @@ function recipe_categories_available(PDO $pdo): bool
  * používajú, ale v zozname nie sú ('mimo_zoznamu' => true) — aby sa pri úprave
  * receptu nestratili a dali sa vyfiltrovať.
  */
-function get_recipe_categories(PDO $pdo): array
+function get_recipe_categories(PDO $pdo, bool $vsetkyRodiny = false): array // 4.0: Správa → Kategórie počíta všetky rodiny
 {
     $pocty = [];
-    foreach ($pdo->query("SELECT category, COUNT(*) AS c FROM recipes WHERE category IS NOT NULL AND category <> ''" . rodina_sql() . ' GROUP BY category') as $r) {
+    foreach ($pdo->query("SELECT category, COUNT(*) AS c FROM recipes WHERE category IS NOT NULL AND category <> ''" . ($vsetkyRodiny ? '' : rodina_sql()) . ' GROUP BY category') as $r) {
         $pocty[$r['category']] = (int) $r['c'];
     }
     // recipes.category sa porovnáva bez ohľadu na veľké písmená a diakritiku (ako v databáze).
@@ -1191,12 +1191,12 @@ function get_surovina(PDO $pdo, int $id): ?array
     return $row ?: null;
 }
 
-/** Recepty, ktoré surovinu používajú: [recept_id => názov]. */
-function surovina_recipes(PDO $pdo, int $surovinaId): array
+/** Recepty, ktoré surovinu používajú: [recept_id => názov]. $vsetkyRodiny (4.0) = pre Správu (mazanie, zlúčenie). */
+function surovina_recipes(PDO $pdo, int $surovinaId, bool $vsetkyRodiny = false): array
 {
     $stmt = $pdo->prepare(
         'SELECT DISTINCT r.id, r.name FROM recept_suroviny rs JOIN recipes r ON r.id = rs.recept_id
-         WHERE rs.surovina_id = ?' . rodina_sql('r.family_id') . ' ORDER BY r.name'
+         WHERE rs.surovina_id = ?' . ($vsetkyRodiny ? '' : rodina_sql('r.family_id')) . ' ORDER BY r.name'
     );
     $stmt->execute([$surovinaId]);
     return array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'name', 'id');
@@ -1235,7 +1235,7 @@ function update_surovina(PDO $pdo, int $id, string $nazov, string $kategoria, in
         // Nekúpené položky nákupu majú názov aj kľúč skopírované — opravíme ich tiež.
         $pdo->prepare('UPDATE nakupny_zoznam SET nazov = ?, kluc = ? WHERE surovina_id = ?')->execute([$nazov, $kluc, $id]);
         if ($nazov !== $surovina['nazov']) {
-            foreach (array_keys(surovina_recipes($pdo, $id)) as $receptId) {
+            foreach (array_keys(surovina_recipes($pdo, $id, true)) as $receptId) {
                 log_recipe_action($pdo, (int) $receptId, $userId, 'updated', "Surovina „{$surovina['nazov']}“ premenovaná na „{$nazov}“");
             }
         }
@@ -1263,8 +1263,8 @@ function merge_suroviny(PDO $pdo, int $zId, int $doId, int $userId): array
         return ['success' => false, 'error' => 'Surovina neexistuje.'];
     }
 
-    $recepty = surovina_recipes($pdo, $zId);
-    $obe = array_intersect_key($recepty, surovina_recipes($pdo, $doId));
+    $recepty = surovina_recipes($pdo, $zId, true);
+    $obe = array_intersect_key($recepty, surovina_recipes($pdo, $doId, true));
 
     $pdo->beginTransaction();
     try {
@@ -1321,7 +1321,7 @@ function delete_surovina(PDO $pdo, int $id): array
     if (!$surovina) {
         return ['success' => false, 'error' => 'Surovina neexistuje.'];
     }
-    $pocet = count(surovina_recipes($pdo, $id));
+    $pocet = count(surovina_recipes($pdo, $id, true));
     if ($pocet > 0) {
         return ['success' => false, 'error' => "Surovinu „{$surovina['nazov']}“ používa {$pocet} " .
             ($pocet === 1 ? 'recept' : ($pocet <= 4 ? 'recepty' : 'receptov')) . '. Zlúč ju s inou surovinou.'];

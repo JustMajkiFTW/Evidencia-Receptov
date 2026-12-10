@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $kategorieDostupne = recipe_categories_available($pdo);
-$kategorie = get_recipe_categories($pdo);
+$kategorie = get_recipe_categories($pdo, true); // 4.0: recepty všetkých rodín (kategórie sú spoločné)
 $kategorieZoZoznamu = array_values(array_filter($kategorie, fn($k) => !$k['mimo_zoznamu']));
 $kategorieMimo = array_values(array_filter($kategorie, fn($k) => $k['mimo_zoznamu']));
 $csrfToken = csrf_token();

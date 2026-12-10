@@ -73,9 +73,12 @@ WHERE NOT EXISTS (SELECT 1 FROM `rodiny`) AND EXISTS (SELECT 1 FROM `users`);
 
 -- Používatelia z doby pred rodinami (vytvorení skôr ako rodina č. 1). Neskôr zaregistrovaní
 -- bez rodiny si ju vyberú sami — tých migrácia nikam nepridá.
+-- Len pri prvom spustení (rodina 1 ešte nemá členov) — inak by opakované spustenie vrátilo
+-- do rodiny aj tých, ktorých správca rodiny medzitým vyhodil.
 UPDATE `users` u JOIN `rodiny` r ON r.`id` = 1
 SET u.`family_id` = 1
-WHERE u.`family_id` IS NULL AND u.`created_at` <= r.`created_at`;
+WHERE u.`family_id` IS NULL AND u.`created_at` <= r.`created_at`
+  AND (SELECT t.`pocet` FROM (SELECT COUNT(*) AS `pocet` FROM `users` WHERE `family_id` = 1) t) = 0;
 
 UPDATE `users`
 SET `rola_rodiny` = CASE `role` WHEN 'admin' THEN 'family_admin' WHEN 'viewer' THEN 'viewer' ELSE 'member' END

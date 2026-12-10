@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/sprava.php';
 require_once __DIR__ . '/../includes/hlas.php';
+require_once __DIR__ . '/../includes/kucharky.php'; // 4.0: zmazanie rodiny maže aj jej kuchárky (priečinok)
 require_admin();
 
 // Hlas Varečky (3.7): ukážka hlasu Google na vypočutie (GET ?ukazka=Sulafat vráti MP3)
@@ -128,10 +129,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // 3.23: aj jeho prihlásenia, odtlačky, záznamy AI a pokusy o prihlásenie
                     $jehoRodina = $rodinyZapnute ? $pdo->query('SELECT family_id FROM users WHERE id = ' . $userId)->fetchColumn() : null;
                     zmaz_pouzivatela($pdo, $userId);
+                    $rodinaZmazana = false;
                     if ($jehoRodina) { // 4.0: prázdna rodina sa zmaže, rodina bez správcu dostane nového
                         rodina_po_odchode($pdo, (int) $jehoRodina);
+                        $rodinaZmazana = !rodina_info($pdo, (int) $jehoRodina);
                     }
-                    $message = 'Používateľ zmazaný aj s prihláseniami a záznamami o použití AI. Recepty a história varenia ostali bez mena.';
+                    $message = $rodinaZmazana
+                        ? 'Používateľ zmazaný. Bol posledný v rodine, preto sa zmazala aj celá rodina s receptami.'
+                        : 'Používateľ zmazaný aj s prihláseniami a záznamami o použití AI. Recepty a história varenia ostali bez mena.';
                 }
             }
         }
@@ -139,10 +144,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $users = $pdo->query($rodinyZapnute
-    ? 'SELECT u.id, u.username, u.full_name, u.role, u.created_at, u.rola_rodiny, r.nazov AS rodina
+    ? 'SELECT u.id, u.username, u.full_name, u.role, u.created_at, u.rola_rodiny, u.family_id, r.nazov AS rodina
        FROM users u LEFT JOIN rodiny r ON r.id = u.family_id ORDER BY r.nazov IS NULL, r.nazov, u.id'
     : 'SELECT id, username, full_name, role, created_at FROM users ORDER BY id')->fetchAll();
 
+// 4.0: koľko členov má rodina — pri poslednom členovi upozorní, že sa zmaže celá rodina
+$clenovRodiny = array_count_values(array_map('strval', array_filter(array_column($users, 'family_id'))));
 $credCounts = [];
 foreach ($pdo->query('SELECT user_id, COUNT(*) c FROM webauthn_credentials GROUP BY user_id') as $row) {
     $credCounts[$row['user_id']] = (int) $row['c'];
@@ -241,7 +248,8 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                                     <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-check-lg" aria-hidden="true"></i>Uložiť rolu</button>
                                 </form>
                             </details>
-                            <form method="post" onsubmit="return confirm('Naozaj zmazať používateľa <?= htmlspecialchars(addslashes($meno), ENT_QUOTES) ?>?');">
+                            <?php $poslednyVRodine = !empty($u['family_id']) && ($clenovRodiny[(string) $u['family_id']] ?? 0) === 1; ?>
+                            <form method="post" onsubmit="return confirm('Naozaj zmazať používateľa <?= htmlspecialchars(addslashes($meno), ENT_QUOTES) ?>?<?= $poslednyVRodine ? ' Je posledný v rodine — zmaže sa aj celá rodina s receptami.' : '' ?>');">
                                 <input type="hidden" name="action" value="delete_user">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                 <input type="hidden" name="user_id" value="<?= (int) $u['id'] ?>">

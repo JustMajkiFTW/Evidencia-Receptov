@@ -290,7 +290,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $otazka = (string) ($_POST['text'] ?? '');
             $prepis = null;
             $asistentPripojenie = [
-                'id' => 0, 'nazov' => 'AI asistent', 'user_id' => $userId, 'meno' => $menoAsistent, 'role' => je_pozeratel() ? 'viewer' : ($user['role'] ?? 'user'), // 4.0: pozerateľ podľa roly v rodine
+                'id' => 0, 'nazov' => 'AI asistent', 'user_id' => $userId, 'meno' => $menoAsistent, 'role' => je_pozeratel() ? 'viewer' : (($user['role'] ?? 'user') === 'viewer' ? 'user' : ($user['role'] ?? 'user')), // 4.0: pozerateľ podľa roly v rodine
                 'poznamka' => 'Pridané cez AI asistenta', 'cez' => 'AI asistenta',
             ];
             // 3.1: fotka do nákupu (po nástroji odfot_na_nakup telefón pošle fotku namiesto otázky)
@@ -775,7 +775,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=84">
+    <link rel="stylesheet" href="style.css?v=85">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2425,7 +2425,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=94"></script>
+<script src="script.js?v=95"></script>
 </body>
 </html>
 <?php

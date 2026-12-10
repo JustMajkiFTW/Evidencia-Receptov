@@ -65,7 +65,7 @@ stranka_zaciatok('Registrácia', 'login.php', 'Späť na prihlásenie');
     <div class="alert alert-warning" role="status">Pozývací kód z odkazu už neplatí. Po registrácii zadáš nový.</div>
     <?php endif; ?>
     <?php if ($chyba): ?>
-    <div class="alert alert-danger" role="alert"><?= htmlspecialchars($chyba) ?></div>
+    <div class="alert alert-danger" role="alert" tabindex="-1" data-fokus id="regChyba"><?= htmlspecialchars($chyba) ?></div>
     <?php endif; ?>
 
     <form method="post" class="stranka-formular" autocomplete="on">
@@ -74,9 +74,9 @@ stranka_zaciatok('Registrácia', 'login.php', 'Späť na prihlásenie');
         <div class="mb-3">
             <label class="form-label" for="regMeno">Prihlasovacie meno</label>
             <input type="text" class="form-control form-control-lg" id="regMeno" name="username" required minlength="3" maxlength="64"
-                   pattern="[A-Za-z0-9._\-]{3,64}" autocomplete="username" autocapitalize="none" aria-describedby="regMenoPopis"
+                   pattern="[A-Za-z0-9._\-]{3,64}" title="Písmená bez diakritiky, číslice, bodka, pomlčka alebo podčiarkovník" autocomplete="username" autocapitalize="none" aria-describedby="regMenoPopis"
                    value="<?= htmlspecialchars($hodnoty['username']) ?>">
-            <div class="form-text" id="regMenoPopis">Písmená bez diakritiky, číslice, bodka alebo pomlčka. Uvidia ho členovia rodiny.</div>
+            <div class="form-text" id="regMenoPopis">Písmená bez diakritiky, číslice, bodka, pomlčka alebo podčiarkovník. Uvidia ho členovia rodiny.</div>
         </div>
         <div class="mb-3">
             <label class="form-label" for="regEmail">E-mail</label>

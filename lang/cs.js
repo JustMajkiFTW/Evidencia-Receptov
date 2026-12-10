@@ -1165,7 +1165,23 @@ window.APP_PREKLAD = {
   "Všetky rodiny, ich limity AI, receptov, kuchárok a členov a zablokovanie.": "Všechny rodiny, jejich limity AI, receptů, kuchařek a členů a zablokování.",
   "Všetky rodiny v appke. Pri každej nastavíš limity: prázdne pole = predvolené pre všetky rodiny, 0 = bez limitu. Limity AI sú na jedného človeka za deň, celá rodina spolu môže najviac dvojnásobok. Zablokovaná rodina sa do appky neprihlási, jej recepty ostanú.": "Všechny rodiny v appce. U každé nastavíš limity: prázdné pole = výchozí pro všechny rodiny, 0 = bez limitu. Limity AI jsou na jednoho člověka za den, celá rodina dohromady může nejvýš dvojnásobek. Zablokovaná rodina se do appky nepřihlásí, její recepty zůstanou.",
   "Zablokovať túto rodinu? Jej členovia sa neprihlásia.": "Zablokovat tuto rodinu? Její členové se nepřihlásí.",
-  "predvolené bez limitu": "výchozí bez limitu"
+  "predvolené bez limitu": "výchozí bez limitu",
+  "Nový pozývací kód sa nepodarilo vytvoriť.": "Nový zvací kód se nepodařilo vytvořit.",
+  "Odkaz je skopírovaný.": "Odkaz je zkopírovaný.",
+  "Pozerateľ appku a recepty len pozerá — nič nepridá, neupraví ani neohodnotí.": "Divák appku a recepty jen prohlíží — nic nepřidá, neupraví ani neohodnotí.",
+  "Verejná registrácia nie je, účty vytváraš tu.": "Veřejná registrace není, účty vytváříš tady.",
+  "Pozvánka do rodiny": "Pozvánka do rodiny",
+  "Pridaj sa k našej rodine v appke Recepty:": "Přidej se k naší rodině v appce Recepty:",
+  "Tvoja rodina je v appke zablokovaná. Ozvi sa správcovi appky.": "Tvoje rodina je v appce zablokovaná. Ozvi se správci appky.",
+  "Písmená bez diakritiky, číslice, bodka, pomlčka alebo podčiarkovník": "Písmena bez diakritiky, číslice, tečka, pomlčka nebo podtržítko",
+  "Písmená bez diakritiky, číslice, bodka, pomlčka alebo podčiarkovník. Uvidia ho členovia rodiny.": "Písmena bez diakritiky, číslice, tečka, pomlčka nebo podtržítko. Uvidí ho členové rodiny.",
+  "Pozývací kód:": "Zvací kód:",
+  "Rola pre:": "Role pro:",
+  "Odkaz je označený. Podrž na ňom prst a vyber Kopírovať.": "Odkaz je označený. Podrž na něm prst a vyber Kopírovat.",
+  "Nikdy viac neponúkať prehliadku": "Už nikdy nenabízet prohlídku",
+  "Späť na Rodinu": "Zpět na Rodinu",
+  "Správcu appky z rodiny vyhodiť nejde.": "Správce appky z rodiny vyhodit nejde.",
+  "Používateľ zmazaný. Bol posledný v rodine, preto sa zmazala aj celá rodina s receptami.": "Uživatel smazán. Byl poslední v rodině, proto se smazala i celá rodina s recepty."
  },
  "vzory": [
   [

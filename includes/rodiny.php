@@ -295,7 +295,7 @@ function rodina_pocet_spravcov(PDO $pdo, int $rodinaId): int
 /** Člen rodiny podľa id — len z danej rodiny (správca inej rodiny ho nenájde). */
 function rodina_clen(PDO $pdo, int $rodinaId, int $userId): ?array
 {
-    $stmt = $pdo->prepare('SELECT id, username, rola_rodiny FROM users WHERE id = ? AND family_id = ?');
+    $stmt = $pdo->prepare('SELECT id, username, role, rola_rodiny FROM users WHERE id = ? AND family_id = ?');
     $stmt->execute([$userId, $rodinaId]);
     $clen = $stmt->fetch(PDO::FETCH_ASSOC);
     return $clen ?: null;
@@ -333,6 +333,9 @@ function rodina_vyhod(PDO $pdo, int $rodinaId, int $spravcaId, int $clenId): arr
     }
     if ($clen['rola_rodiny'] === 'family_admin') {
         return ['success' => false, 'error' => 'Správcu rodiny vyhodiť nejde. Najprv mu zmeň rolu.'];
+    }
+    if (($clen['role'] ?? '') === 'admin') {
+        return ['success' => false, 'error' => 'Správcu appky z rodiny vyhodiť nejde.'];
     }
     $pdo->prepare('UPDATE users SET family_id = NULL, rola_rodiny = NULL WHERE id = ? AND family_id = ?')->execute([$clenId, $rodinaId]);
     foreach (['DELETE FROM auth_tokens WHERE user_id = ?', 'DELETE FROM push_subscriptions WHERE user_id = ?', 'DELETE FROM ai_pripojenia WHERE user_id = ?'] as $sql) {
@@ -390,7 +393,7 @@ function rodina_cudzi_zaznam(PDO $pdo, array $vstup): bool
 
 function registracia_ip(): string
 {
-    return 'registracia|' . (string) ($_SERVER['REMOTE_ADDR'] ?? '?');
+    return '#registracia|' . (string) ($_SERVER['REMOTE_ADDR'] ?? '?'); // # — žiadne prihlasovacie meno ho nemá
 }
 
 function registracia_brzda(PDO $pdo): bool
@@ -431,6 +434,11 @@ function registruj_pouzivatela(PDO $pdo, string $username, string $email, string
     $stmt->execute([$username, $email, $username, $email]);
     $zhoda = $stmt->fetch(PDO::FETCH_ASSOC);
     if ($zhoda) {
+        try { // 4.0: aj neúspešný pokus — obsadené e-maily sa nedajú skúšať bez obmedzenia
+            $pdo->prepare('INSERT INTO login_attempts (identifier) VALUES (?)')->execute([registracia_ip()]);
+        } catch (Throwable $e) {
+            // bez tabuľky brzdy
+        }
         return ['success' => false, 'error' => $zhoda['meno'] ? 'Toto prihlasovacie meno už niekto má. Vyber si iné.' : 'S týmto e-mailom už účet existuje. Prihlás sa.'];
     }
     try {
@@ -562,10 +570,16 @@ function zmaz_rodinu(PDO $pdo, int $rodinaId): void
         $pdo->prepare($sql)->execute([$rodinaId]);
     }
     try {
-        $stmt = $pdo->prepare('SELECT id FROM kucharky WHERE family_id = ?');
+        $stmt = $pdo->prepare('SELECT id, subor FROM kucharky WHERE family_id = ?');
         $stmt->execute([$rodinaId]);
-        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $kucharkaId) {
-            $pdo->prepare('DELETE FROM kucharky_strany WHERE kucharka_id = ?')->execute([(int) $kucharkaId]);
+        $priecinok = function_exists('kucharky_priecinok') ? kucharky_priecinok() : dirname(__DIR__) . '/kucharky';
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $k) {
+            $pdo->prepare('DELETE FROM kucharky_strany WHERE kucharka_id = ?')->execute([(int) $k['id']]);
+            // 4.0: aj PDF súbor (GDPR; inak by ho cron spracoval znova)
+            $subor = basename((string) $k['subor']);
+            if ($subor !== '' && $subor[0] !== '.' && is_file($priecinok . '/' . $subor)) {
+                @unlink($priecinok . '/' . $subor);
+            }
         }
         $pdo->prepare('DELETE FROM kucharky WHERE family_id = ?')->execute([$rodinaId]);
     } catch (Throwable $e) {

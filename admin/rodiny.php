@@ -106,7 +106,7 @@ sprava_zaciatok($pdo, 'rodiny', 'Rodiny');
                             <input type="number" min="0" step="1" inputmode="numeric" class="form-control" id="limit-<?= $id ?>-<?= $kluc ?>"
                                    name="limit[<?= $kluc ?>]" value="<?= ($r[$kluc] ?? null) === null ? '' : (int) $r[$kluc] ?>"
                                    placeholder="<?= htmlspecialchars('predvolené ' . $limitText($predvolene[$kluc])) ?>" aria-describedby="limit-<?= $id ?>-<?= $kluc ?>-popis">
-                            <div class="sprava-pomoc" id="limit-<?= $id ?>-<?= $kluc ?>-popis"><?= htmlspecialchars($jednotka) ?></div>
+                            <div class="sprava-pomoc" id="limit-<?= $id ?>-<?= $kluc ?>-popis"><span><?= htmlspecialchars($jednotka) ?></span> · <span><?= htmlspecialchars('predvolené ' . $limitText($predvolene[$kluc])) ?></span></div>
                         </div>
                         <?php endforeach; ?>
                         <div class="sprava-limit sprava-limit-siroky">

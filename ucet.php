@@ -8,6 +8,7 @@ const APP_BEZ_RODINY = true;
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/stranka.php';
+require_once __DIR__ . '/includes/kucharky.php'; // 4.0: posledný člen — zmaže sa aj kuchárka rodiny (priečinok)
 
 require_login();
 enforce_session_idle_timeout();
@@ -42,7 +43,8 @@ $rodina = rodiny_zapnute($pdo) && !empty($ja['family_id']) ? rodina_info($pdo, (
 $prekazka = ucet_zmazanie_prekazka($pdo, $userId);
 $poslednyVRodine = $rodina && count(rodina_clenovia($pdo, (int) $rodina['id'])) === 1;
 
-stranka_zaciatok('Môj účet', $rodina || !rodiny_zapnute($pdo) ? 'index.php' : 'rodina.php');
+$doAppky = $rodina || !rodiny_zapnute($pdo);
+stranka_zaciatok('Môj účet', $doAppky ? 'index.php' : 'rodina.php', $doAppky ? 'Späť do appky' : 'Späť na Rodinu');
 stranka_vypis_hlasku($hlaska);
 ?>
     <ul class="sukromie-zoznam ucet-udaje">

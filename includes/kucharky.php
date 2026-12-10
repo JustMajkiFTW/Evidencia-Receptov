@@ -169,6 +169,10 @@ function kucharky_spracuj(PDO $pdo, string $subor): array
         $pdo->prepare('INSERT INTO kucharky (subor, nazov, velkost, zmenene, pocet_stran, stav, chyba) VALUES (?, ?, ?, ?, 0, \'chyba\', ?)
             ON DUPLICATE KEY UPDATE velkost = VALUES(velkost), zmenene = VALUES(zmenene), stav = \'chyba\', chyba = VALUES(chyba), spracovane_at = NOW()')
             ->execute([$subor, kucharky_nazov_zo_suboru($subor), $velkost, $zmenene, mb_substr($chyba, 0, 255, 'UTF-8')]);
+        if (rodiny_zapnute($pdo)) { // 4.0: aj nečitateľná kuchárka patrí rodine (zoznam, limit, zmazanie)
+            $pdo->prepare('UPDATE kucharky SET family_id = ? WHERE subor = ? AND family_id IS NULL')
+                ->execute([kucharky_rodina_zo_suboru($pdo, $subor), $subor]);
+        }
         debug_log('KUCHÁRKY: ' . $subor . ' sa nepodarilo prečítať: ' . $chyba);
         return ['success' => false, 'error' => $chyba];
     };
@@ -266,8 +270,8 @@ function kucharky_zmaz(PDO $pdo, string $subor): array
 /** 4.0: rodina kuchárky podľa názvu súboru — „r12-…pdf" nahral správca rodiny 12, inak rodina správcu appky. */
 function kucharky_rodina_zo_suboru(PDO $pdo, string $subor): ?int
 {
-    if (preg_match('/^r(\d+)-/', $subor, $m) && rodina_info($pdo, (int) $m[1])) {
-        return (int) $m[1];
+    if (preg_match('/^r(\d+)-/', $subor, $m)) {
+        return rodina_info($pdo, (int) $m[1]) ? (int) $m[1] : null; // zmazaná rodina — nikomu inému
     }
     return rodina_hlavna($pdo);
 }
