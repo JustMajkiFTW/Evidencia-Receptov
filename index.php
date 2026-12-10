@@ -335,10 +335,10 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         case 'ai_pripojenie_zrus':
             if (!ai_pripojenia_available($pdo)) {
                 $result = ['success' => false, 'error' => 'Pripojenie k AI asistentovi ešte nie je v databáze pripravené.'];
-            } elseif ($action === 'ai_pripojenie_vytvor' && !$spravcaRodiny) {
-                // 3.7: nové pripojenie k Claude vytvára len admin (appka má vlastnú AI asistentku); 4.0: správca rodiny
+            } elseif ($action === 'ai_pripojenie_vytvor' && !is_admin()) { // 4.0: len správca appky, nie správca rodiny
+                // 3.7: nové pripojenie k Claude vytvára len admin (appka má vlastnú AI asistentku); 4.0: aj naďalej len správca appky
                 http_response_code(403);
-                $result = ['success' => false, 'error' => 'Pripojenie k Claude môže vytvoriť len správca rodiny.'];
+                $result = ['success' => false, 'error' => 'Pripojenie k Claude môže vytvoriť len správca appky.'];
             } elseif ($action === 'ai_pripojenie_vytvor') {
                 $result = ai_pripojenie_vytvor($pdo, $userId, (string) ($_POST['nazov'] ?? ''));
             } elseif ($action === 'ai_pripojenie_zrus') {
@@ -575,7 +575,7 @@ $objednavkyHodnotenia = objednavky_maju_hodnotenia($pdo); // verzia 2.5, bez mig
 $aiEnabled = ai_dostupne() && $currentUserId !== null;
 $aiZostava = $aiEnabled ? ai_zostava($pdo, $currentUserId) : null;
 // AI asistent (Claude…) cez MCP, verzia 2.6: bez sql/migracia-2.6.sql sa v nastaveniach neukáže.
-$aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null && $spravcaRodiny; // 3.7: len admin (appka má vlastnú AI); 4.0: správca rodiny
+$aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null && is_admin(); // 3.7: len admin (appka má vlastnú AI); 4.0: len správca appky, správca rodiny nie
 // 4.0: rodina prihláseného (názov v okne Viac, odkaz na stránku Rodina)
 $rodinyZapnute = rodiny_zapnute($pdo);
 $mojaRodina = $rodinyZapnute && rodina_id() !== null ? rodina_info($pdo, (int) rodina_id()) : null;

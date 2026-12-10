@@ -329,7 +329,7 @@ Od 4.0 (`sql/migracia-4.0.sql`) môže appku používať viac rodín naraz, kaž
 
 - **Registrácia** (`registracia.php`, odkaz na prihlásení): prihlasovacie meno, e-mail a heslo. Celé meno sa nepýta. Z jednej IP adresy najviac 5 účtov za hodinu.
 - **Rodina** (`rodina.php`): bez rodiny sa dá založiť nová (zakladateľ je správca rodiny) alebo pripojiť kódom. Správca rodiny vidí pozývací kód a odkaz `registracia.php?pozvanka=KOD` (Poslať = zdieľanie alebo skopírovanie), vie vygenerovať nový kód (starý prestane platiť), zmeniť rolu člena (Správca rodiny, Člen, Pozerateľ) a člena vyhodiť. V rodine ostane vždy aspoň jeden správca.
-- **Správca rodiny** upraví a zmaže ktorýkoľvek recept a fotku svojej rodiny a vytvorí pripojenie k Claude. Do Správy nemá prístup.
+- **Správca rodiny** upraví a zmaže ktorýkoľvek recept a fotku svojej rodiny. Do Správy nemá prístup a pripojenie k Claude nevidí (to má len správca appky).
 - **Správca appky** (`users.role = 'admin'`) má Správu: AI hlas, suroviny, kategórie, kuchárske weby, kuchárky a **Rodiny** (prehľad a zablokovanie — zablokovaná rodina sa neprihlási, jej dáta ostanú). Je zároveň členom svojej rodiny; do dát iných rodín nevidí.
 - **Môj účet** (`ucet.php`): stiahnutie údajov a zmazanie vlastného účtu (potvrdí sa heslom). Jediný správca rodiny s ďalšími členmi ani jediný správca appky sa zmazať nemôže. Posledný člen sa zmaže aj s celou rodinou (recepty, fotky, nákup, objednávky, kuchárky).
 - **Zabudnuté heslo** zatiaľ nie je — na prihlásení je len informácia s adresou recepty@cambalik.eu.

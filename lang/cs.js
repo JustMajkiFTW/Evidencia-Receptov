@@ -1114,7 +1114,7 @@ window.APP_PREKLAD = {
   "Si jediný správca rodiny a sú v nej aj ďalší členovia. Najprv v časti Rodina urob správcom niekoho iného.": "Jsi jediný správce rodiny a jsou v ní i další členové. Nejdřív v části Rodina udělej správcem někoho jiného.",
   "Prihlasovacie meno:": "Přihlašovací jméno:",
   "Fotky môže mazať len správca rodiny.": "Fotky může mazat jen správce rodiny.",
-  "Pripojenie k Claude môže vytvoriť len správca rodiny.": "Připojení ke Claude může vytvořit jen správce rodiny.",
+  "Pripojenie k Claude môže vytvoriť len správca appky.": "Připojení ke Claude může vytvořit jen správce appky.",
   "Appku spravuje správca appky. S otázkami o tvojich údajoch sa obráť naňho alebo napíš na recepty@cambalik.eu:": "Appku spravuje správce appky. S otázkami o tvých údajích se obrať na něj nebo napiš na recepty@cambalik.eu:",
   "Prihlasovacie meno a e-mail. Celé meno appka nepýta. Heslo len ako nečitateľný odtlačok, nie samotné heslo.": "Přihlašovací jméno a e-mail. Celé jméno appka nechce. Heslo jen jako nečitelný otisk, ne samotné heslo.",
   "Rodinu, v ktorej si, a tvoju rolu v nej.": "Rodinu, ve které jsi, a tvou roli v ní.",
