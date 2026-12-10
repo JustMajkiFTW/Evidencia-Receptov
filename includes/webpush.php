@@ -148,6 +148,33 @@ function webpush_encrypt(string $payload, string $p256dh, string $auth, $ephemer
 }
 
 /**
+ * 3.21: adresa odberu (endpoint) musí patriť známej push službe prehliadača
+ * a ísť cez https. Inak by si ktokoľvek prihlásený mohol uložiť adresu
+ * v domácej sieti (router, NAS) a server by na ňu pri každom upozornení posielal POST.
+ */
+function webpush_endpoint_povoleny(string $endpoint): bool
+{
+    $casti = parse_url($endpoint);
+    if (!is_array($casti) || strtolower($casti['scheme'] ?? '') !== 'https' || empty($casti['host'])
+        || isset($casti['user']) || isset($casti['pass']) || (isset($casti['port']) && (int) $casti['port'] !== 443)) {
+        return false;
+    }
+    $host = strtolower($casti['host']);
+    // Chrome, Edge (nový), Opera, Samsung… = FCM; Firefox = Mozilla; Safari/iPhone = Apple; starý Edge = Windows.
+    foreach (['fcm.googleapis.com', 'android.googleapis.com', 'web.push.apple.com'] as $presne) {
+        if ($host === $presne) {
+            return true;
+        }
+    }
+    foreach (['.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com'] as $koniec) {
+        if (str_ends_with($host, $koniec)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
  * Odošle jedno upozornenie na jedno zariadenie.
  * Návrat: ['status' => HTTP kód (0 = spojenie zlyhalo), 'error' => text chyby alebo null]
  * Kódy 404 a 410 znamenajú, že zariadenie odber zrušilo a záznam treba zmazať.
@@ -157,6 +184,9 @@ function webpush_send(string $endpoint, string $p256dh, string $auth, string $pa
     try {
         if (strlen($payload) > 3900) {
             throw new RuntimeException('Správa je príliš dlhá.');
+        }
+        if (!webpush_endpoint_povoleny($endpoint)) {
+            throw new RuntimeException('Adresa odberu nepatrí známej push službe.');
         }
         $body = webpush_encrypt($payload, $p256dh, $auth);
         $authorization = webpush_vapid_authorization($endpoint, $subject, $vapidPublic, $vapidPrivate);
@@ -168,6 +198,8 @@ function webpush_send(string $endpoint, string $p256dh, string $auth, string $pa
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_TIMEOUT        => 10,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS, // 3.21: len https, žiadne presmerovanie inam
+            CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_HTTPHEADER     => [
                 'Content-Type: application/octet-stream',
                 'Content-Encoding: aes128gcm',

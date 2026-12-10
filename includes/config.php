@@ -27,6 +27,17 @@ if (!defined('APP_BEZ_SESSION') && session_status() === PHP_SESSION_NONE) {
 
     session_start();
 }
+// 3.21: bezpečnostné hlavičky pre každú stránku appky.
+// - X-Frame-Options + frame-ancestors: cudzia stránka nevloží appku (ani Správu) do
+//   neviditeľného rámu a nenaláka na klik na „Zmazať" (clickjacking).
+// - nosniff: prehliadač nehádá typ súboru (text nespustí ako skript).
+// - Referrer-Policy: cudzie weby (odkaz na recept, náhľad obrázka) uvidia len adresu appky, nie celú cestu.
+if (!headers_sent()) {
+    header('X-Frame-Options: SAMEORIGIN');
+    header("Content-Security-Policy: frame-ancestors 'self'");
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+}
 /**
  * Spracovanie chýb.
  *

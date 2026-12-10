@@ -86,6 +86,22 @@ function auth_obnov_rolu(PDO $pdo): void
     } catch (Throwable $e) {
         return; // databáza na chvíľu nejde — ostane rola zo session
     }
+    // 3.21: účet medzitým zmazali, alebo mu admin zmenil heslo → odhlásiť aj otvorené
+    // prihlásenie (inak by fungovalo ďalej s rolou zo session, aj s rolou admin).
+    // Odtlačok hesla = kúsok SHA-256 z hashu hesla; samotný hash do session nedávame.
+    $odtlacok = $riadok ? substr(hash('sha256', (string) ($riadok['password_hash'] ?? '')), 0, 16) : null;
+    if (!$riadok || (isset($_SESSION['auth_heslo']) && !hash_equals($_SESSION['auth_heslo'], $odtlacok))) {
+        logout_user();
+        if (request_wants_json()) {
+            http_response_code(401);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'error' => 'Prihlásenie skončilo. Prihlás sa znova.']);
+            exit;
+        }
+        header('Location: ' . login_page_url());
+        exit;
+    }
+    $_SESSION['auth_heslo'] = $odtlacok;
     if ($riadok) {
         $_SESSION['auth_role'] = $riadok['role'] ?: 'user';
         $_SESSION['auth_full_name'] = $riadok['full_name'] ?: $riadok['username'];
@@ -161,6 +177,8 @@ function start_authenticated_session(array $user): void
     $_SESSION['auth_role']      = $user['role'] ?? 'user';
     $_SESSION['auth_full_name'] = $user['full_name'] ?: $user['username'];
     $_SESSION['last_activity']  = time();
+    // 3.21: odtlačok hesla sa zapíše pri ďalšej požiadavke (auth_obnov_rolu) — až po prípadnom prehashovaní
+    unset($_SESSION['auth_heslo']);
 }
 
 function logout_user(): void

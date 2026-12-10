@@ -87,6 +87,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([password_hash($newPassword, PASSWORD_DEFAULT), $userId]);
             // Nové heslo odhlási používateľa zo všetkých zapamätaných zariadení.
             remember_forget_user($pdo, $userId);
+            // 3.21: zmena hesla odhlási aj otvorené prihlásenia (auth_obnov_rolu) — admina,
+            // ktorý mení heslo sám sebe, ale nechá prihláseného na tomto zariadení.
+            if ($userId === (int) $currentUser['id']) {
+                unset($_SESSION['auth_heslo']);
+            }
             $message = "Nové heslo nastavené: {$newPassword}";
         } elseif ($action === 'hlas_vyber') {
             $hlas = (string) ($_POST['hlas'] ?? '');

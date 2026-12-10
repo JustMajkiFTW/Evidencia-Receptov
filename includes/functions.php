@@ -291,6 +291,31 @@ function parse_app_date($value): ?string
     return ($date >= '2000-01-01' && $date <= app_today()) ? $date : null;
 }
 
+/**
+ * 3.21: odkaz receptu (pôvodný web) — len webová adresa http/https. Odkaz
+ * `javascript:` alebo `data:` by po kliknutí spustil skript v appke pod účtom
+ * toho, kto klikol (aj admina). „www.recept.sk" bez https:// sa doplní.
+ * Návrat: platná adresa, '' pre prázdny vstup, null pre neplatnú adresu.
+ */
+function bezpecna_url($value): ?string
+{
+    if (!is_string($value)) {
+        return '';
+    }
+    $url = trim($value);
+    if ($url === '') {
+        return '';
+    }
+    // Bez schémy („www.recept.sk/...") → doplníme https://
+    if (!preg_match('~^[a-z][a-z0-9+.\-]*:~i', $url)) {
+        $url = 'https://' . ltrim($url, '/');
+    }
+    if (mb_strlen($url) > 512 || !preg_match('~^https?://~i', $url) || filter_var($url, FILTER_VALIDATE_URL) === false) {
+        return null;
+    }
+    return $url;
+}
+
 /** 2026-10-05 → „5. 10. 2026" (do histórie receptu). */
 function format_sk_date(string $date): string
 {

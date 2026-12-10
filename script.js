@@ -2228,7 +2228,8 @@ function openRecipeViewModal(data) {
     lastMadeBadge.className = 'badge ' + (data.badgeClass || 'text-bg-secondary');
 
     const urlLink = document.getElementById('viewRecipeUrl');
-    if (data.url) {
+    // 3.21: len http/https — starý odkaz javascript: sa neotvorí
+    if (data.url && /^https?:\/\//i.test(data.url)) {
         urlLink.href = data.url;
         urlLink.classList.remove('d-none');
     } else {

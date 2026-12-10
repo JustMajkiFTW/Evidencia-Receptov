@@ -73,7 +73,13 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
 
     // Spoločné načítanie nových polí pre oba prípady
     $ingredients = !empty($_POST['ingredients']) ? $_POST['ingredients'] : null;
-    $url = !empty($_POST['url']) ? $_POST['url'] : null;
+    // 3.21: odkaz len http/https (bez javascript:, data:) — pozri bezpecna_url()
+    $url = bezpecna_url($_POST['url'] ?? '');
+    if ($url === null && in_array($action, ['add_recipe', 'update_recipe'], true)) {
+        echo json_encode(['success' => false, 'error' => 'Odkaz na recept nie je platná webová adresa.']);
+        exit;
+    }
+    $url = ($url === '' || $url === null) ? null : $url;
     $prep_time = !empty($_POST['prep_time']) ? (int)$_POST['prep_time'] : null;
     $category = !empty($_POST['category']) ? $_POST['category'] : null;
     $last_made = !empty($_POST['last_made_date']) ? $_POST['last_made_date'] : null;
@@ -147,6 +153,10 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
     $sub = json_decode($_POST['subscription'] ?? '', true);
     if (!$sub || empty($sub['endpoint']) || empty($sub['keys']['p256dh']) || empty($sub['keys']['auth'])) {
         echo json_encode(['success' => false, 'error' => 'Neplatné dáta subscription.']);
+        exit;
+    }
+    if (!is_string($sub['endpoint']) || !webpush_endpoint_povoleny($sub['endpoint'])) { // 3.21: len známe push služby
+        echo json_encode(['success' => false, 'error' => 'Tento prehliadač posiela upozornenia cez neznámu službu.']);
         exit;
     }
 
@@ -1241,8 +1251,9 @@ header('X-Recepty-Offline: 1');
                     <div class="recipe-card-body">
                         <div class="recipe-card-title-row">
                             <span class="recipe-card-title" title="Zobraziť náhľad receptu"><?= htmlspecialchars($r['name']) ?></span>
-                            <?php if (!empty($r['url'])): ?>
-                                <a href="<?= htmlspecialchars($r['url']) ?>" target="_blank"
+                            <?php $odkazReceptu = bezpecna_url($r['url'] ?? ''); // 3.21: starý odkaz javascript: sa neukáže ?>
+                            <?php if (!empty($odkazReceptu)): ?>
+                                <a href="<?= htmlspecialchars($odkazReceptu) ?>" target="_blank" rel="noopener"
                                    class="btn btn-link btn-sm p-0 flex-shrink-0 text-primary"
                                    title="Otvoriť pôvodný web receptu">
                                     <i class="bi bi-box-arrow-up-right"></i>
@@ -2555,7 +2566,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=87"></script>
+<script src="script.js?v=88"></script>
 </body>
 </html>
 <?php
