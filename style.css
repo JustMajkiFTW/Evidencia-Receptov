@@ -3935,3 +3935,17 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 /* Varečka: tlačidlo Zastaviť len počas reči */
 .asistent-zastavit { display: none; min-height: 48px; padding: .4rem 1.1rem; border-radius: 14px; font-weight: 700; font-size: 1.05rem; }
 [data-stav="hovori"] .asistent-zastavit { display: inline-flex; align-items: center; gap: .4rem; }
+
+/* ── 3.23: Ochrana súkromia (sukromie.php) ── */
+.sukromie { max-width: 720px; margin: 0 auto; padding: 1.25rem 1.1rem calc(2.5rem + env(safe-area-inset-bottom, 0px)); font-size: 1.1rem; line-height: 1.55; }
+.sukromie h1 { font-size: 2rem; margin: 1rem 0 .75rem; }
+.sukromie h2 { font-size: 1.35rem; margin: 1.75rem 0 .5rem; }
+.sukromie-uvod { font-size: 1.15rem; }
+.sukromie-zoznam { padding-left: 1.3rem; }
+.sukromie-zoznam li + li { margin-top: .4rem; }
+.sukromie-spat, .sukromie-tlacidlo { min-height: 48px; display: inline-flex; align-items: center; font-weight: 700; border-radius: 14px; }
+.sukromie-spat { gap: .3rem; }
+.sukromie a:not(.btn) { color: var(--app-accent); }
+.login-sukromie { text-align: center; margin: .75rem 0 0; }
+.login-sukromie a { display: inline-flex; align-items: center; min-height: 44px; color: var(--app-muted-text); }
+.asistent-ai-pozn { margin-top: .75rem; font-weight: 600; }

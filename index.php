@@ -856,7 +856,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=79">
+    <link rel="stylesheet" href="style.css?v=80">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -937,6 +937,9 @@ header('X-Recepty-Offline: 1');
         <button type="button" class="app-bocna-polozka app-bocna-nastavenie" onclick="spustiPrehliadku()">
             <i class="bi bi-signpost-split" aria-hidden="true"></i><span class="app-bocna-text">Prehliadka appky</span>
         </button>
+        <a href="sukromie.php" class="app-bocna-polozka app-bocna-nastavenie" data-vyzaduje-siet>
+            <i class="bi bi-shield-check" aria-hidden="true"></i><span class="app-bocna-text">Súkromie a moje údaje</span>
+        </a>
         <?php if ($aiAsistentEnabled): ?>
         <button type="button" class="app-bocna-polozka app-bocna-nastavenie" onclick="openAiAsistent()" data-vyzaduje-siet>
             <i class="bi bi-plug" aria-hidden="true"></i><span class="app-bocna-text">Pripojiť k Claude</span>
@@ -2216,6 +2219,12 @@ header('X-Recepty-Offline: 1');
                         <span class="viac-text">Prehliadka appky<small><?= ASISTENT_MENO ?> ukáže, čo kde nájdeš</small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
+                    <!-- 3.23: Ochrana súkromia a Stiahnuť moje údaje -->
+                    <a href="sukromie.php" class="viac-riadok" data-vyzaduje-siet>
+                        <i class="bi bi-shield-check viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">Súkromie a moje údaje<small>Čo appka ukladá, stiahnuť údaje</small></span>
+                        <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
+                    </a>
                     <?php if (is_admin()): ?>
                     <a href="admin/index.php" class="viac-riadok" data-vyzaduje-siet>
                         <i class="bi bi-gear viac-ikona" aria-hidden="true"></i>
@@ -2264,6 +2273,7 @@ header('X-Recepty-Offline: 1');
                     <?php else: ?>
                     <p class="asistent-pozn"><?= ASISTENT_MENO ?> vie recepty hľadať, uložiť nový recept, zapísať, že ste varili, a pridať suroviny do nákupu. Zapisuje sa to pod tvojím menom. Odpovede povie aj nahlas.</p>
                     <?php endif; ?>
+                    <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Varečka je umelá inteligencia. Môže sa pomýliť, preto si recept vždy skontroluj.</p>
                 </div>
             </div>
             <div class="asistent-pata">
@@ -2571,7 +2581,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=89"></script>
+<script src="script.js?v=90"></script>
 </body>
 </html>
 <?php

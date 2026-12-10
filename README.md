@@ -345,6 +345,7 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 |---|---|
 | `index.php` | Hlavná stránka so všetkými oknami a spracovanie všetkých akcií. |
 | `login.php`, `logout.php` | Prihlásenie a odhlásenie. |
+| `sukromie.php`, `moje-udaje.php` | Ochrana súkromia (3.23): čo appka ukladá a komu čo posiela, verejná stránka (odkaz aj na prihlásení). Stiahnutie všetkých údajov prihláseného človeka ako JSON, bez tajných stĺpcov (hash hesla, kľúče, tokeny). |
 | `install.php` | Sprievodca prvou inštaláciou, potom sa maže. |
 | `cron.php` | Denné pripomienky, spracovanie nových kuchárok v PDF, doplnenie výživových hodnôt surovín a letáky (nové letáky, akcie, upozornenie), chránené kľúčom `CRON_KEY`. |
 | `mcp.php` | Vstup pre AI asistenta (MCP): overí kľúč z adresy a odpovie na správy JSON-RPC. Bez session a bez prihlásenia. |
@@ -479,6 +480,18 @@ Zálohovať treba databázu (export v phpMyAdmin), priečinok `uploads/` (recept
 
 Pri prenose na iný server stačí tieto tri veci preniesť a v `.env` upraviť údaje k databáze a `APP_HOST`. Pri zmene domény si každý musí znova zapnúť prihlásenie odtlačkom.
 
+## Únik údajov
+
+Keď sa niekto cudzí dostane k appke, databáze alebo súboru `includes/.env`:
+
+1. Zmeň heslo k databáze a všetky kľúče v `includes/.env` (AI služby, `CRON_KEY`, VAPID). Nové VAPID kľúče znamenajú, že si každý musí znova zapnúť upozornenia.
+2. Zruš všetky zapamätané prihlásenia: `DELETE FROM auth_tokens;` a v Správe nastav členom rodiny nové heslá. V Správe zruš aj adresy pre AI asistenta (Claude).
+3. Pozri `includes/debug-log.txt` a logy hostingu, čo sa stalo a odkedy.
+4. Daj vedieť rodine, čo sa stalo a čo si majú zmeniť.
+5. Keď appku používajú aj iní ľudia ako rodina a unikli osobné údaje, ohlás to do 72 hodín Úradu na ochranu osobných údajov SR (dataprotection.gov.sk).
+
+Bezpečnostné chyby sa hlásia podľa [SECURITY.md](SECURITY.md).
+
 ## Licencia
 
 Copyright (C) 2026 Marián Čambálik
@@ -489,6 +502,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
+- **3.23** **Ochrana súkromia (GDPR, AI Act)** z auditu: nová stránka **Ochrana súkromia** (`sukromie.php`, v ponuke „Súkromie a moje údaje“ aj na prihlásení) — kto appku spravuje, čo ukladá, ktorým AI službám čo posiela, práva a odkaz na zdrojový kód (AGPL). **Stiahnuť moje údaje** (`moje-udaje.php`): všetko o prihlásenom človeku v súbore JSON. **Zmazanie používateľa** v Správe maže aj jeho zapamätané prihlásenia, odtlačky (passkey), odber upozornení, záznamy o použití AI, adresy pre AI asistenta, tipy z letákov a pokusy o prihlásenie (predtým v databáze ostávali); recepty a história varenia ostanú bez mena. **Varečka** má v okne vetu, že je umelá inteligencia a môže sa pomýliť, a pri AI hlase hovorí „Hovorím AI hlasom…“. **Recepty z webov** sa nečítajú, keď si web vyhradil strojové čítanie (`tdm-reservation: 1`, `noai` v hlavičke alebo `<meta>`). **Cron** maže neúspešné pokusy o prihlásenie staršie ako 30 dní a otáča `debug-log.txt` nad 1 MB. Nový `SECURITY.md`, v README postup pri úniku údajov, v testoch kontrola knižníc (`composer audit`, len upozorní). Databáza sa nemení.
 - **3.22** **Prístupnosť** (z auditu podľa WCAG 2.2 AA, pre starších ľudí a čítačku VoiceOver): **recept sa otvorí aj z klávesnice** (názov receptu Enter / medzerník); v **sprievodcovi** pri kroku „Ťukni na zvýraznené miesto“ je aj tlačidlo **Otvoriť** a šípka vpravo (z klávesnice sa predtým nedalo pokračovať); po **zatvorení okna** sa fokus vráti na tlačidlo, ktorým sa otvorilo; krížiky majú popis „Zavrieť“ a okná názov; **viditeľný rámik fokusu** na všetkých tlačidlách; **okraj polí** formulára je tmavší (aspoň 3 : 1); v tmavej téme tmavý text na oranžovej (SK/CZ, Otvoriť leták, šípka Hore, sprievodca); **hviezdičky** výraznejšie, dajú sa vybrať Tabom a čítačka povie, koľko je vybraných; prihlásenie s popismi polí a `autocomplete` (heslo doplní správca hesiel); **chybové oznámenie** ostane, kým ho človek nezavrie, ostatné sa ukážu 8 s (predtým 3,5 s); **Varečka** má počas reči tlačidlo **Zastaviť** (len stíši, mikrofón nezapne); krížiky a malé tlačidlá aspoň 44 px; bublina sprievodcu sa pri veľkom písme dá posúvať; väčšie písmo „Nový recept“ a „Krok x z y“. Databáza sa nemení.
 - **3.21** **Bezpečnostné opravy** (z auditu appky): **odkaz na recept** prijme len webovú adresu `http`/`https` — odkaz `javascript:` by po kliknutí spustil skript pod účtom toho, kto klikol (aj admina); adresa bez `https://` („www.recept.sk“) sa doplní, neplatná vráti chybu a starý zlý odkaz sa v appke neukáže. **Upozornenia** sa posielajú len na známe push služby prehliadačov (Google, Mozilla, Apple, Microsoft) a len cez https — predtým sa dala uložiť adresa v domácej sieti a server na ňu posielal požiadavky. **Zmazaný účet a zmena hesla** odhlásia aj otvorené prihlásenie (predtým fungovalo ďalej s rolou zo session, aj s rolou admin, kým nevypršala nečinnosť); admin, ktorý mení heslo sám sebe, ostane prihlásený. Nové **bezpečnostné hlavičky** (`X-Frame-Options`, `frame-ancestors`, `nosniff`, `Referrer-Policy`) — cudzia stránka nevloží appku do skrytého rámu. Databáza sa nemení.
 - **3.20** **Varečka na iPhone už po dohratí nenecháva prehrávač na zamknutej obrazovke**: kým mal prehrávač AI hlasu v sebe zvuk, iPhone ho bral ako rozohrané médium a na zamknutej obrazovke a v ovládacom centre ukazoval „Evidencia receptov“ s tlačidlom ▶ (aj po chybe alebo zastavení). Po dohratí, chybe, zastavení aj po tichom odomknutí sa prehrávač vyprázdni (odomknutie ťuknutím mu ostáva). Sprievodca: v kroku s tipom na obed svieti na telefóne len fotka so štítkom „N surovín v akcii“ — text s tlačidlami (377 px) sa s bublinou medzi lišty nezmestil a bublina zakrývala tlačidlá. Databáza sa nemení.

@@ -4047,7 +4047,8 @@ const asistent = (function initAsistent() {
             : 'Ťukni na mikrofón a hovor.',
         pocuva: () => 'Počúvam… ťukni znova, keď skončíš.',
         premysla: () => 'Chvíľku, premýšľam…',
-        hovori: () => 'Hovorím… ťukni na mikrofón, ak chceš hovoriť ty.',
+        // 3.23: AI hlas je umelo vytvorený — povedať to (AI Act čl. 50)
+        hovori: () => ($('asistentHlasAi')?.checked ? 'Hovorím AI hlasom… ' : 'Hovorím… ') + 'ťukni na mikrofón, ak chceš hovoriť ty.',
     };
     // 3.7: aj keď Varečka hovorí, je na tlačidle mikrofón — ťuknutie ju preruší a hneď počúva (predtým reproduktor)
     const IKONA = { caka: 'bi-mic-fill', pocuva: 'bi-stop-fill', premysla: 'bi-hourglass-split', hovori: 'bi-mic-fill' };

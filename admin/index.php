@@ -115,9 +115,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($targetRole === 'admin' && $adminCount <= 1) {
                     $error = 'Nemôžeš zmazať posledného administrátora.';
                 } else {
-                    $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
-                    $stmt->execute([$userId]);
-                    $message = 'Používateľ zmazaný.';
+                    // 3.23: aj jeho prihlásenia, odtlačky, záznamy AI a pokusy o prihlásenie
+                    zmaz_pouzivatela($pdo, $userId);
+                    $message = 'Používateľ zmazaný aj s prihláseniami a záznamami o použití AI. Recepty a história varenia ostali bez mena.';
                 }
             }
         }

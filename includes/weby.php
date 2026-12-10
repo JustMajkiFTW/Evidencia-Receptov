@@ -338,10 +338,52 @@ function weby_cache_priecinok(): string
 }
 
 /** GET stránky webu. Návrat: [kód, telo, chyba]. */
+/**
+ * 3.23: web si vyhradil, že jeho obsah sa nesmie strojovo spracúvať (výhrada TDM podľa
+ * smernice EÚ 2019/790 čl. 4 — W3C TDMRep), alebo zakazuje AI (noai). Hlavička
+ * tdm-reservation: 1 / X-Robots-Tag: noai, alebo to isté v <meta> stránky.
+ */
+function weby_tdm_vyhradene(array $hlavicky, string $html): bool
+{
+    if (trim((string) ($hlavicky['tdm-reservation'] ?? '')) === '1') {
+        return true;
+    }
+    if (preg_match('/\bno(ai|imageai)\b/i', (string) ($hlavicky['x-robots-tag'] ?? ''))) {
+        return true;
+    }
+    $hlava = substr($html, 0, 200000); // stačí začiatok stránky
+    if (!preg_match_all('#<meta\b[^>]*>#i', $hlava, $m)) {
+        return false;
+    }
+    foreach ($m[0] as $tag) {
+        if (!preg_match('#\bname\s*=\s*(["\']?)([a-z-]+)\1#i', $tag, $n)
+                || !preg_match('#\bcontent\s*=\s*(["\'])(.*?)\1#is', $tag, $c)) {
+            continue;
+        }
+        $meno = strtolower($n[2]);
+        if (($meno === 'tdm-reservation' && trim($c[2]) === '1')
+                || ($meno === 'robots' && preg_match('/\bnoai\b/i', $c[2]))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function weby_http_get(string $url, int $timeout = 15): array
 {
+    $hlavicky = [];
     $ch = curl_init($url);
     curl_setopt_array($ch, [
+        // 3.23: hlavičky odpovede (výhrada TDM); pri presmerovaní platia tie posledné
+        CURLOPT_HEADERFUNCTION => static function ($ch, string $riadok) use (&$hlavicky): int {
+            if (preg_match('#^HTTP/#i', $riadok)) {
+                $hlavicky = [];
+            } elseif (strpos($riadok, ':') !== false) {
+                [$meno, $hodnota] = explode(':', $riadok, 2);
+                $hlavicky[strtolower(trim($meno))] = trim($hodnota);
+            }
+            return strlen($riadok);
+        },
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_MAXREDIRS      => 4,
@@ -365,7 +407,12 @@ function weby_http_get(string $url, int $timeout = 15): array
     if ($konecna !== '' && weby_web_z_adresy($konecna) === null) {
         return [0, '', 'presmerované mimo webu (' . $konecna . ')'];
     }
-    return [$kod, is_string($telo) ? $telo : '', $chyba];
+    $telo = is_string($telo) ? $telo : '';
+    // 3.23: výhrada TDM / noai — obsah sa nečíta (robots.txt sa číta vždy)
+    if ($kod === 200 && !str_ends_with((string) parse_url($url, PHP_URL_PATH), '/robots.txt') && weby_tdm_vyhradene($hlavicky, $telo)) {
+        return [451, '', 'web si vyhradil strojové čítanie (tdm-reservation / noai)'];
+    }
+    return [$kod, $telo, $chyba];
 }
 
 /* ----------------------------------------------------------------------
@@ -720,6 +767,9 @@ function weby_nacitaj(string $url, bool $znova = false): array
     [$kod, $html, $chyba] = weby_http_get($url);
     if ($kod !== 200 || $html === '') {
         debug_log('WEBY: ' . $url . ' sa nedá otvoriť (' . $kod . ($chyba !== '' ? ', ' . $chyba : '') . ')');
+        if ($kod === 451) { // 3.23: výhrada TDM
+            return ['chyba' => weby_nazov($web) . ' nedovoľuje, aby recepty čítali programy, otvor ho v prehliadači.'];
+        }
         return ['chyba' => 'Recept na ' . weby_nazov($web) . ' sa teraz nedá otvoriť' . ($kod === 404 ? ' (stránka už neexistuje)' : '') . '.'];
     }
     $recept = weby_recept_z_html($html);

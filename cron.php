@@ -68,3 +68,17 @@ if (letaky_available($pdo)) {
 if (ai_dostupne() && preklady_available($pdo)) {
     echo 'Preklady doplnené: ' . preklad_cron($pdo, 5) . "\n";
 }
+
+// 3.23: uchovávanie údajov (GDPR) — neúspešné pokusy o prihlásenie (meno + IP) najviac 30 dní,
+// log chýb najviac ~1 MB (starší diel ostane v debug-log.txt.1, ďalší sa prepíše).
+try {
+    $zmazane = $pdo->exec('DELETE FROM login_attempts WHERE attempted_at < (NOW() - INTERVAL 30 DAY)');
+    if ($zmazane) {
+        echo 'Staré pokusy o prihlásenie zmazané: ' . $zmazane . "\n";
+    }
+} catch (Throwable $e) {
+    echo 'Pokusy o prihlásenie sa nepodarilo upratať.' . "\n";
+}
+if (is_file(DEBUG_LOG_FILE) && (int) @filesize(DEBUG_LOG_FILE) > 1024 * 1024) {
+    echo (@rename(DEBUG_LOG_FILE, DEBUG_LOG_FILE . '.1') ? 'Log chýb otočený (debug-log.txt.1).' : 'Log chýb sa nepodarilo otočiť.') . "\n";
+}

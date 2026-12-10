@@ -63,6 +63,11 @@ jobs:
       - name: Knižnice (composer install)
         run: composer install --no-dev --no-progress --no-interaction
 
+      # 3.23: známe bezpečnostné chyby v knižniciach (composer.lock) — zatiaľ len upozorní, test nezastaví
+      - name: Kontrola knižníc (composer audit)
+        continue-on-error: true
+        run: composer audit --no-dev --locked --no-interaction
+
       - name: Testy
         env:
           TEST_DB_HOST: 127.0.0.1

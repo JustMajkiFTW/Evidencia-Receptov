@@ -454,3 +454,44 @@ function attempt_password_login(PDO $pdo, string $username, string $password): ?
         'full_name' => $row['full_name'],
     ];
 }
+
+/**
+ * 3.23: zmazanie používateľa so všetkými jeho osobnými záznamami (GDPR čl. 17).
+ * Časť tabuliek nemá cudzí kľúč s ON DELETE CASCADE, preto sa mažú tu:
+ * prihlásenia na zariadeniach, odtlačky (passkey), záznamy o použití AI,
+ * pridané tipy z letákov a pokusy o prihlásenie. Recepty, fotky, história
+ * varenia a nákup ostávajú rodine — bez mena (appka ich spája cez LEFT JOIN).
+ * Tabuľky z novších migrácií nemusia existovať, preto každá zvlášť v try.
+ */
+function zmaz_pouzivatela(PDO $pdo, int $userId): void
+{
+    $stmt = $pdo->prepare('SELECT username FROM users WHERE id = ?');
+    $stmt->execute([$userId]);
+    $username = $stmt->fetchColumn();
+
+    $vymaz = [
+        'DELETE FROM auth_tokens WHERE user_id = ?',
+        'DELETE FROM webauthn_credentials WHERE user_id = ?',
+        'DELETE FROM push_subscriptions WHERE user_id = ?',
+        'DELETE FROM ai_rozpoznania WHERE user_id = ?',
+        'DELETE FROM ai_pripojenia WHERE user_id = ?',
+        'DELETE FROM letaky_tipy_nakup WHERE user_id = ?',
+    ];
+    foreach ($vymaz as $sql) {
+        try {
+            $pdo->prepare($sql)->execute([$userId]);
+        } catch (Throwable $e) {
+            // tabuľka ešte nie je (databáza bez migrácie) — nie je čo mazať
+        }
+    }
+    if (is_string($username) && $username !== '') {
+        try {
+            // identifikátor je „meno|IP" (login_throttle_identifier)
+            $pdo->prepare("DELETE FROM login_attempts WHERE identifier LIKE CONCAT(?, '|%')")
+                ->execute([addcslashes(mb_strtolower(trim($username)), '%_\\')]);
+        } catch (Throwable $e) {
+            // bez tabuľky pokusov
+        }
+    }
+    $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
+}

@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=79">
+    <link rel="stylesheet" href="style.css?v=80">
 </head>
 <body class="d-flex align-items-center justify-content-center" style="min-height:100vh;">
 <button id="themeToggle" type="button" class="btn btn-outline-secondary theme-toggle-floating"
@@ -161,6 +161,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             <a href="?jazyk=<?= $kod ?>"<?= aktualny_jazyk() === $kod ? ' class="is-active" aria-current="true"' : '' ?>><?= $nazov ?></a>
             <?php endforeach; ?>
         </nav>
+        <!-- 3.23: Ochrana súkromia aj pred prihlásením -->
+        <p class="login-sukromie"><a href="sukromie.php">Ochrana súkromia</a></p>
     </div>
 </div>
 

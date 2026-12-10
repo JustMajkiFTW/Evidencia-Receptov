@@ -1018,7 +1018,42 @@ window.APP_PREKLAD = {
   "Tipy na obed z webov": "Tipy na oběd z webů",
   "Hľadať tipy znova": "Hledat tipy znovu",
   "Čo appka na weboch robila (záznam, najnovšie hore)": "Co appka na webech dělala (záznam, nejnovější nahoře)",
-  "…alebo napíš otázku": "…nebo napiš otázku"
+  "…alebo napíš otázku": "…nebo napiš otázku",
+  "Ochrana súkromia — Evidencia receptov": "Ochrana soukromí — Evidence receptů",
+  "Ochrana súkromia": "Ochrana soukromí",
+  "Späť do appky": "Zpět do appky",
+  "Evidencia receptov je rodinná appka. Tu je napísané, aké údaje o tebe ukladá, kto ich vidí a komu ich posiela.": "Evidence receptů je rodinná appka. Tady je napsáno, jaké údaje o tobě ukládá, kdo je vidí a komu je posílá.",
+  "Kto appku spravuje": "Kdo appku spravuje",
+  "Appku spravuje administrátor rodiny. S otázkami o tvojich údajoch sa obráť naňho:": "Appku spravuje administrátor rodiny. S otázkami o tvých údajích se obrať na něj:",
+  "Čo appka ukladá": "Co appka ukládá",
+  "Tvoje meno a prihlasovacie meno. Heslo len ako nečitateľný odtlačok, nie samotné heslo.": "Tvoje jméno a přihlašovací jméno. Heslo jen jako nečitelný otisk, ne samotné heslo.",
+  "Recepty, fotky, hodnotenia, nákupný zoznam a kedy ste čo varili. Pri každom je meno toho, kto ho pridal.": "Recepty, fotky, hodnocení, nákupní seznam a kdy jste co vařili. U každého je jméno toho, kdo ho přidal.",
+  "Objednané jedlo, ak ho do appky zapisuješ.": "Objednané jídlo, pokud ho do appky zapisuješ.",
+  "Zariadenia, na ktorých si zostal prihlásený, a odber upozornení.": "Zařízení, na kterých jsi zůstal přihlášený, a odběr upozornění.",
+  "Pri prihlásení odtlačkom prsta alebo Face ID len verejný kľúč zariadenia. Odtlačok prsta ani tvár appka nikdy nedostane.": "Při přihlášení otiskem prstu nebo Face ID jen veřejný klíč zařízení. Otisk prstu ani obličej appka nikdy nedostane.",
+  "Neúspešné pokusy o prihlásenie (meno, IP adresa a čas), aby nikto nemohol hádať heslo. Mažú sa po 30 dňoch.": "Neúspěšné pokusy o přihlášení (jméno, IP adresa a čas), aby nikdo nemohl hádat heslo. Mažou se po 30 dnech.",
+  "Všetko v appke vidia len prihlásení členovia rodiny.": "Všechno v appce vidí jen přihlášení členové rodiny.",
+  "Čo appka ukladá v telefóne": "Co appka ukládá v telefonu",
+  "Len to, čo potrebuje na fungovanie: prihlásenie, jazyk, tmavý motív, nastavenie hlasu a sprievodcu. Appka nemá reklamy ani sledovanie, preto nemá ani lištu so súhlasom s cookies.": "Jen to, co potřebuje k fungování: přihlášení, jazyk, tmavý motiv, nastavení hlasu a průvodce. Appka nemá reklamy ani sledování, proto nemá ani lištu se souhlasem s cookies.",
+  "Umelá inteligencia": "Umělá inteligence",
+  "Keď použiješ Varečku, recept z fotky, preklad do češtiny alebo AI hlas, appka pošle tvoju otázku, fotku alebo text jednej z týchto služieb:": "Když použiješ Vařečku, recept z fotky, překlad do češtiny nebo AI hlas, appka pošle tvou otázku, fotku nebo text jedné z těchto služeb:",
+  "Väčšina týchto služieb je v USA, Mistral je v Európskej únii. V otázke môžu byť aj mená členov rodiny a história varenia. Fotky sa pred odoslaním zmenšia a odstráni sa z nich poloha.": "Většina těchto služeb je v USA, Mistral je v Evropské unii. V otázce mohou být i jména členů rodiny a historie vaření. Fotky se před odesláním zmenší a odstraní se z nich poloha.",
+  "Varečka je umelá inteligencia. Môže sa pomýliť, preto si recept vždy skontroluj.": "Vařečka je umělá inteligence. Může se splést, proto si recept vždy zkontroluj.",
+  "Ďalšie služby": "Další služby",
+  "Vzhľad, písma a ikony sa načítajú zo služby jsDelivr. Tá vidí adresu tvojho pripojenia (IP adresu).": "Vzhled, písma a ikony se načítají ze služby jsDelivr. Ta vidí adresu tvého připojení (IP adresu).",
+  "Upozornenia doručuje služba výrobcu tvojho prehliadača (Google, Apple, Mozilla alebo Microsoft).": "Upozornění doručuje služba výrobce tvého prohlížeče (Google, Apple, Mozilla nebo Microsoft).",
+  "Recepty z kuchárskych webov appka číta len z verejných stránok a vždy uvedie odkaz na pôvodný recept.": "Recepty z kuchařských webů appka čte jen z veřejných stránek a vždy uvede odkaz na původní recept.",
+  "Tvoje práva": "Tvoje práva",
+  "Môžeš si stiahnuť všetky svoje údaje z appky.": "Můžeš si stáhnout všechny své údaje z appky.",
+  "Opraviť meno alebo zmazať účet ti pomôže administrátor.": "Opravit jméno nebo smazat účet ti pomůže administrátor.",
+  "Po zmazaní účtu appka zmaže tvoje prihlásenia, odtlačky, odber upozornení a záznamy o použití AI. Recepty a história varenia ostanú rodine, už bez tvojho mena.": "Po smazání účtu appka smaže tvá přihlášení, otisky, odběr upozornění a záznamy o použití AI. Recepty a historie vaření zůstanou rodině, už bez tvého jména.",
+  "Stiahnuť moje údaje": "Stáhnout moje údaje",
+  "Zdrojový kód": "Zdrojový kód",
+  "Appka je otvorený softvér s licenciou AGPL. Zdrojový kód je na GitHube:": "Appka je otevřený software s licencí AGPL. Zdrojový kód je na GitHubu:",
+  "Súkromie a moje údaje": "Soukromí a moje údaje",
+  "Čo appka ukladá, stiahnuť údaje": "Co appka ukládá, stáhnout údaje",
+  "Hovorím AI hlasom… ťukni na mikrofón, ak chceš hovoriť ty.": "Mluvím AI hlasem… klepni na mikrofon, pokud chceš mluvit ty.",
+  "Používateľ zmazaný aj s prihláseniami a záznamami o použití AI. Recepty a história varenia ostali bez mena.": "Uživatel smazán i s přihlášeními a záznamy o použití AI. Recepty a historie vaření zůstaly bez jména."
  },
  "vzory": [
   [
@@ -1760,6 +1795,10 @@ window.APP_PREKLAD = {
   [
    "Server odpovedal neočakávane (stav {x}).",
    "Server odpověděl neočekávaně (stav {x})."
+  ],
+  [
+   "{x} nedovoľuje, aby recepty čítali programy, otvor ho v prehliadači.",
+   "{x} nedovoluje, aby recepty četly programy, otevři ho v prohlížeči."
   ]
  ]
 };
