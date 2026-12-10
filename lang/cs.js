@@ -1132,7 +1132,40 @@ window.APP_PREKLAD = {
   "Vlastnú rodinu zablokovať nemôžeš.": "Vlastní rodinu zablokovat nemůžeš.",
   "bez rodiny": "bez rodiny",
   "Ľudia sa vedia zaregistrovať aj sami. Účet vytvorený tu bude v tvojej rodine.": "Lidé se umí zaregistrovat i sami. Účet vytvořený tady bude ve tvé rodině.",
-  "Správca appky má Správu: AI hlas, suroviny, weby a rodiny. Pozerateľa nastavuje správca rodiny v časti Rodina.": "Správce appky má Správu: AI hlas, suroviny, weby a rodiny. Diváka nastavuje správce rodiny v části Rodina."
+  "Správca appky má Správu: AI hlas, suroviny, weby a rodiny. Pozerateľa nastavuje správca rodiny v časti Rodina.": "Správce appky má Správu: AI hlas, suroviny, weby a rodiny. Diváka nastavuje správce rodiny v části Rodina.",
+  "Neskôr": "Později",
+  "Nikdy": "Nikdy",
+  "Varečka v kuchárkach rodiny hľadá recepty. Nahraj PDF s textom (nie sken).": "Varečka v kuchařkách rodiny hledá recepty. Nahraj PDF s textem (ne sken).",
+  "bez textu (sken)": "bez textu (sken)",
+  "nepodarilo sa prečítať": "nepodařilo se přečíst",
+  "Kuchárka (PDF)": "Kuchařka (PDF)",
+  "Nahrať kuchárku": "Nahrát kuchařku",
+  "Kuchárka je nahratá. Varečka v nej už vie hľadať.": "Kuchařka je nahraná. Varečka v ní už umí hledat.",
+  "Kuchárka sa nenašla.": "Kuchařka se nenašla.",
+  "Limity rodiny": "Limity rodiny",
+  "Limity nastavuje správca appky. Ak potrebujete viac, ozvi sa mu.": "Limity nastavuje správce appky. Pokud potřebujete víc, ozvi se mu.",
+  "bez limitu": "bez limitu",
+  "Recept z fotky": "Recept z fotky",
+  "Varečka": "Varečka",
+  "Preklad do češtiny": "Překlad do češtiny",
+  "fotiek na človeka za deň": "fotek na člověka za den",
+  "otázok na človeka za deň": "otázek na člověka za den",
+  "nových zvukov na človeka za deň": "nových zvuků na člověka za den",
+  "prekladov na človeka za deň": "překladů na člověka za den",
+  "receptov v rodine": "receptů v rodině",
+  "kuchárok v rodine": "kuchařek v rodině",
+  "členov v rodine": "členů v rodině",
+  "Limity": "Limity",
+  "Uložiť limity": "Uložit limity",
+  "(vidíš ju len ty)": "(vidíš ji jen ty)",
+  "napr. podporili projekt": "např. podpořili projekt",
+  "Limity rodiny sú uložené. Platia hneď.": "Limity rodiny jsou uložené. Platí hned.",
+  "Otvoriť Rodiny": "Otevřít Rodiny",
+  "Rodina sa nenašla.": "Rodina se nenašla.",
+  "Všetky rodiny, ich limity AI, receptov, kuchárok a členov a zablokovanie.": "Všechny rodiny, jejich limity AI, receptů, kuchařek a členů a zablokování.",
+  "Všetky rodiny v appke. Pri každej nastavíš limity: prázdne pole = predvolené pre všetky rodiny, 0 = bez limitu. Limity AI sú na jedného človeka za deň, celá rodina spolu môže najviac dvojnásobok. Zablokovaná rodina sa do appky neprihlási, jej recepty ostanú.": "Všechny rodiny v appce. U každé nastavíš limity: prázdné pole = výchozí pro všechny rodiny, 0 = bez limitu. Limity AI jsou na jednoho člověka za den, celá rodina dohromady může nejvýš dvojnásobek. Zablokovaná rodina se do appky nepřihlásí, její recepty zůstanou.",
+  "Zablokovať túto rodinu? Jej členovia sa neprihlásia.": "Zablokovat tuto rodinu? Její členové se nepřihlásí.",
+  "predvolené bez limitu": "výchozí bez limitu"
  },
  "vzory": [
   [
@@ -1862,6 +1895,30 @@ window.APP_PREKLAD = {
   [
    "Vitaj v rodine „{x}“.",
    "Vítej v rodině „{x}“."
+  ],
+  [
+   "{n} strán",
+   "{n} stran"
+  ],
+  [
+   "predvolené {n}",
+   "výchozí {n}"
+  ],
+  [
+   "Rodina má najviac receptov, koľko môže mať ({n}). Ozvi sa správcovi appky.",
+   "Rodina má nejvíc receptů, kolik může mít ({n}). Ozvi se správci appky."
+  ],
+  [
+   "Rodina má najviac kuchárok, koľko môže mať ({n}). Ozvi sa správcovi appky.",
+   "Rodina má nejvíc kuchařek, kolik může mít ({n}). Ozvi se správci appky."
+  ],
+  [
+   "Rodina je plná, môže mať najviac {n} členov. Ozvi sa správcovi appky.",
+   "Rodina je plná, může mít nejvíc {n} členů. Ozvi se správci appky."
+  ],
+  [
+   "Limit „{x}\" musí byť celé číslo (0 = bez limitu).",
+   "Limit „{x}\" musí být celé číslo (0 = bez limitu)."
   ]
  ]
 };

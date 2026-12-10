@@ -4,11 +4,17 @@
  * v rodine — názov, členovia a pozvánka. Správca rodiny (family_admin) vidí pozývací
  * kód a odkaz, vie vygenerovať nový kód, zmeniť rolu člena a vyhodiť člena.
  * Nastavenia celej appky (AI, suroviny, weby) má len správca appky v Správe.
+ * 4.0: správca rodiny vidí aj limity rodiny (nastavuje ich správca appky) a nahrá
+ * kuchárky v PDF rodiny (súbor r{id}-….pdf, limit max_kucharok).
  */
 const APP_BEZ_RODINY = true; // sem smie aj človek, ktorý ešte nemá rodinu (auth_obnov_rolu)
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/stranka.php';
+require_once __DIR__ . '/includes/ai.php';
+require_once __DIR__ . '/includes/asistent.php';
+require_once __DIR__ . '/includes/hlas.php';
+require_once __DIR__ . '/includes/kucharky.php';
 
 require_login();
 enforce_session_idle_timeout();
@@ -48,6 +54,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($rodinaId !== null && $spravca && $akcia === 'rola') {
         $v = rodina_zmen_rolu($pdo, $rodinaId, (int) ($_POST['clen'] ?? 0), (string) ($_POST['rola'] ?? ''));
         stranka_hlaska($v['success'] ? 'Rola je zmenená.' : $v['error'], $v['success'] ? 'success' : 'danger');
+    } elseif ($rodinaId !== null && $spravca && $akcia === 'kucharka_nahraj' && kucharky_available($pdo)) {
+        // 4.0: kuchárka rodiny — uloží sa a hneď spracuje (text strán pre Varečku)
+        if ($chyba = rodina_limit_prekroceny($pdo, 'max_kucharok', $rodinaId)) {
+            stranka_hlaska($chyba, 'danger');
+        } else {
+            $v = kucharky_nahraj($_FILES['kucharka'] ?? [], kucharky_predpona_rodiny($rodinaId));
+            if (!$v['success']) {
+                stranka_hlaska($v['error'], 'danger');
+            } else {
+                $s = kucharky_spracuj($pdo, $v['subor']);
+                stranka_hlaska($s['success'] ? 'Kuchárka je nahratá. Varečka v nej už vie hľadať.' : $s['error'], $s['success'] ? 'success' : 'danger');
+            }
+        }
+    } elseif ($rodinaId !== null && $spravca && $akcia === 'kucharka_zmaz' && kucharky_available($pdo)) {
+        $stmt = $pdo->prepare('SELECT subor FROM kucharky WHERE id = ? AND family_id = ?');
+        $stmt->execute([(int) ($_POST['kucharka'] ?? 0), $rodinaId]);
+        $subor = $stmt->fetchColumn();
+        $v = $subor !== false ? kucharky_zmaz($pdo, (string) $subor) : ['success' => false, 'error' => 'Kuchárka sa nenašla.'];
+        stranka_hlaska($v['success'] ? 'Kuchárka je zmazaná.' : $v['error'], $v['success'] ? 'success' : 'danger');
     } elseif ($rodinaId !== null && $spravca && $akcia === 'vyhodit') {
         $v = rodina_vyhod($pdo, $rodinaId, $userId, (int) ($_POST['clen'] ?? 0));
         stranka_hlaska($v['success'] ? 'Člen už v rodine nie je.' : $v['error'], $v['success'] ? 'success' : 'danger');
@@ -62,6 +87,21 @@ $hlaska = stranka_hlaska();
 $rodina = $rodinaId !== null ? rodina_info($pdo, $rodinaId) : null;
 $clenovia = $rodina ? rodina_clenovia($pdo, $rodinaId) : [];
 $csrf = csrf_token();
+// 4.0: limity rodiny a kuchárky (len pre správcu rodiny)
+$limity = [];
+$kucharkyRodiny = [];
+if ($rodina && $spravca && rodina_limity_zapnute($pdo)) {
+    $pocty = rodina_pocty($pdo, $rodinaId);
+    foreach (RODINA_LIMITY as $kluc => [$nazov, $jednotka, $ikona]) {
+        $limity[$kluc] = ['nazov' => $nazov, 'jednotka' => $jednotka, 'ikona' => $ikona, 'pocet' => $pocty[$kluc] ?? null,
+            'max' => rodina_limit($kluc, rodina_limit_predvoleny($kluc), $rodinaId)];
+    }
+}
+if ($rodina && $spravca && kucharky_available($pdo)) {
+    $stmt = $pdo->prepare('SELECT id, nazov, stav, pocet_stran FROM kucharky WHERE family_id = ? ORDER BY nazov');
+    $stmt->execute([$rodinaId]);
+    $kucharkyRodiny = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
 
 stranka_zaciatok($rodina ? 'Rodina' : 'Vyber si rodinu', $rodina ? 'index.php' : null);
 stranka_vypis_hlasku($hlaska);
@@ -143,6 +183,47 @@ if (!$rodina): ?>
         </li>
         <?php endforeach; ?>
     </ul>
+    <?php if ($spravca && kucharky_available($pdo)): ?>
+    <h2>Kuchárky v PDF</h2>
+    <p>Varečka v kuchárkach rodiny hľadá recepty. Nahraj PDF s textom (nie sken).</p>
+    <?php if ($kucharkyRodiny): ?>
+    <ul class="list-unstyled rodina-clenovia">
+        <?php foreach ($kucharkyRodiny as $k): ?>
+        <li class="rodina-clen rodina-kucharka">
+            <div class="rodina-clen-meno"><i class="bi bi-book me-2" aria-hidden="true"></i><span translate="no"><?= htmlspecialchars((string) $k['nazov']) ?></span>
+                <small class="d-block"><?= $k['stav'] === 'ok' ? (int) $k['pocet_stran'] . ' strán' : ($k['stav'] === 'bez_textu' ? 'bez textu (sken)' : 'nepodarilo sa prečítať') ?></small></div>
+            <form method="post" class="rodina-clen-akcie" onsubmit="return confirm('Zmazať túto kuchárku?');">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+                <input type="hidden" name="akcia" value="kucharka_zmaz">
+                <input type="hidden" name="kucharka" value="<?= (int) $k['id'] ?>">
+                <button type="submit" class="btn btn-outline-danger btn-lg">Zmazať</button>
+            </form>
+        </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
+    <form method="post" enctype="multipart/form-data" class="stranka-formular">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+        <input type="hidden" name="akcia" value="kucharka_nahraj">
+        <label class="form-label" for="rodinaKucharka">Kuchárka (PDF)</label>
+        <input type="file" class="form-control form-control-lg mb-3" id="rodinaKucharka" name="kucharka" accept="application/pdf,.pdf" required>
+        <button type="submit" class="btn btn-outline-primary btn-lg w-100 sukromie-tlacidlo">
+            <i class="bi bi-upload me-2" aria-hidden="true"></i>Nahrať kuchárku
+        </button>
+    </form>
+    <?php endif; ?>
+
+    <?php if ($limity): ?>
+    <h2>Limity rodiny</h2>
+    <p>Limity nastavuje správca appky. Ak potrebujete viac, ozvi sa mu.</p>
+    <ul class="list-unstyled rodina-limity">
+        <?php foreach ($limity as $l): ?>
+        <li><i class="bi <?= $l['ikona'] ?> me-2" aria-hidden="true"></i><span><?= htmlspecialchars($l['nazov']) ?></span>:
+            <b><?= $l['pocet'] !== null ? (int) $l['pocet'] . ' / ' : '' ?><?= $l['max'] > 0 ? (int) $l['max'] : 'bez limitu' ?></b>
+            <small><?= htmlspecialchars($l['jednotka']) ?></small></li>
+        <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
     <p class="mt-4"><a href="ucet.php">Môj účet</a></p>
     <?php if ($spravca): ?>
     <script>

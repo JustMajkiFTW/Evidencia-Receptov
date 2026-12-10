@@ -42,6 +42,7 @@ if ($zapnuta && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     header('Location: index.php');
                     exit;
                 }
+                stranka_hlaska($pripojenie['error'], 'danger'); // 4.0: napr. rodina je plná
             }
             header('Location: rodina.php');
             exit;

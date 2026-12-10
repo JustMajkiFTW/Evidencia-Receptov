@@ -209,9 +209,11 @@ function kucharky_spracuj(PDO $pdo, string $subor): array
             ON DUPLICATE KEY UPDATE nazov = VALUES(nazov), velkost = VALUES(velkost), zmenene = VALUES(zmenene),
                 pocet_stran = VALUES(pocet_stran), stav = VALUES(stav), chyba = NULL, spracovane_at = NOW()')
             ->execute([$subor, $nazov, $velkost, $zmenene, count($strany), $stav]);
-        // 4.0: kuchárky z priečinka kucharky/ nahráva správca appky — patria jeho rodine
+        // 4.0: kuchárka správcu rodiny má v názve súboru r{id rodiny}- (rodina.php), ostatné z priečinka
+        // kucharky/ nahráva správca appky — patria jeho rodine
         if (rodiny_zapnute($pdo)) {
-            $pdo->prepare('UPDATE kucharky SET family_id = ? WHERE subor = ? AND family_id IS NULL')->execute([rodina_hlavna($pdo), $subor]);
+            $pdo->prepare('UPDATE kucharky SET family_id = ? WHERE subor = ? AND family_id IS NULL')
+                ->execute([kucharky_rodina_zo_suboru($pdo, $subor), $subor]);
         }
         $najdi = $pdo->prepare('SELECT id FROM kucharky WHERE subor = ?');
         $najdi->execute([$subor]);
@@ -261,11 +263,27 @@ function kucharky_zmaz(PDO $pdo, string $subor): array
     return ['success' => true];
 }
 
+/** 4.0: rodina kuchárky podľa názvu súboru — „r12-…pdf" nahral správca rodiny 12, inak rodina správcu appky. */
+function kucharky_rodina_zo_suboru(PDO $pdo, string $subor): ?int
+{
+    if (preg_match('/^r(\d+)-/', $subor, $m) && rodina_info($pdo, (int) $m[1])) {
+        return (int) $m[1];
+    }
+    return rodina_hlavna($pdo);
+}
+
+/** 4.0: predpona súboru kuchárky, ktorú nahral správca rodiny (rodina.php). */
+function kucharky_predpona_rodiny(int $rodinaId): string
+{
+    return 'r' . $rodinaId . '-';
+}
+
 /**
  * Uloží PDF nahraté v Správe do priečinka (rovnaký názov prepíše). Názov súboru
  * sa zjednoduší na písmená bez diakritiky, čísla, pomlčky a podčiarkovníky.
+ * $predpona (4.0): r{id}- pri kuchárke správcu rodiny, aby sa súbory rodín nepomiešali.
  */
-function kucharky_nahraj(array $subor): array
+function kucharky_nahraj(array $subor, string $predpona = ''): array
 {
     if (($subor['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         $kod = (int) ($subor['error'] ?? UPLOAD_ERR_NO_FILE);
@@ -281,7 +299,7 @@ function kucharky_nahraj(array $subor): array
         return ['success' => false, 'error' => '„' . $povodny . '" nie je PDF.'];
     }
     $meno = trim(preg_replace('/[^a-z0-9_\-]+/', '-', surovina_key(preg_replace('/\.pdf$/i', '', $povodny))) ?? '', '-');
-    $meno = ($meno !== '' ? mb_substr($meno, 0, 120) : 'kucharka-' . date('Ymd-His')) . '.pdf';
+    $meno = $predpona . ($meno !== '' ? mb_substr($meno, 0, 120) : 'kucharka-' . date('Ymd-His')) . '.pdf';
 
     $priecinok = kucharky_priecinok();
     if (!is_dir($priecinok) && !@mkdir($priecinok, 0755, true)) {

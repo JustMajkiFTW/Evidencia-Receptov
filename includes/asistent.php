@@ -47,10 +47,17 @@ function asistent_post(string $url, array $hlavicky, array $telo, int $timeout, 
     return $vysledok;
 }
 
-function asistent_denny_limit(): int
+/** Limit pre všetky rodiny (.env AI_ASISTENT_DENNY_LIMIT, inak ASISTENT_DENNY_LIMIT_PREDVOLENY). */
+function asistent_denny_limit_predvoleny(): int
 {
     $hodnota = ai_env('AI_ASISTENT_DENNY_LIMIT');
     return ctype_digit($hodnota) ? (int) $hodnota : ASISTENT_DENNY_LIMIT_PREDVOLENY;
+}
+
+/** Limit prihláseného: 4.0 — rodina môže mať vlastný (Správa → Rodiny). */
+function asistent_denny_limit(): int
+{
+    return rodina_limit('ai_asistent', asistent_denny_limit_predvoleny());
 }
 
 function asistent_dnes_pouzite(PDO $pdo, int $userId): int

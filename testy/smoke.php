@@ -1599,6 +1599,25 @@ if (!$plny) {
     $o = $p->get('admin/index.php');
     over(str_contains($o->telo, 'Cudzia rodina ' . $znacka), 'Správca appky vidí novú rodinu v Správe', $o->popis());
 
+    // Limity rodiny (Správa → Rodiny): najviac 1 recept
+    $o = $p->get('admin/rodiny.php');
+    $idCudzej = preg_match('/Cudzia rodina ' . $znacka . '<\/strong>.*?name="rodina_id" value="(\d+)"/s', $o->telo, $m) ? $m[1] : '';
+    over($o->kod === 200 && bez_chyby($o) && $idCudzej !== '' && str_contains($o->telo, 'name="limit[max_receptov]"'),
+        'Správa → Rodiny ukáže rodinu aj s limitmi', $o->popis());
+    $o = $p->post('admin/rodiny.php', ['action' => 'rodina_limity', 'csrf_token' => (string) csrf_zo_stranky($o->telo), 'rodina_id' => $idCudzej,
+        'limit' => ['max_receptov' => '1', 'ai_foto' => '', 'ai_asistent' => '3'], 'poznamka' => 'podporili projekt']);
+    over($o->kod === 200 && str_contains($o->telo, 'Limity rodiny sú uložené') && str_contains($o->telo, 'podporili projekt'),
+        'Správca appky uloží limity a poznámku rodiny', $o->popis());
+    $o = akcia($cudzi, $csrfCudzi, 'add_recipe', ['name' => 'Prvý recept ' . $znacka, 'category' => 'Polievky']);
+    over(uspech($o), 'Rodina pridá recept do limitu', $o->popis());
+    $o = akcia($cudzi, $csrfCudzi, 'add_recipe', ['name' => 'Druhý recept ' . $znacka, 'category' => 'Polievky']);
+    over(($o->json()['success'] ?? null) === false && str_contains((string) ($o->json()['error'] ?? ''), 'najviac receptov'),
+        'Nad limit receptov rodina recept nepridá', $o->popis());
+    $o = $cudzi->get('rodina.php');
+    over(str_contains($o->telo, 'Limity rodiny') && str_contains($o->telo, '1 / 1'), 'Správca rodiny vidí limity rodiny', $o->popis());
+    $o = $cudzi->get('admin/rodiny.php');
+    over($o->kod === 403, 'Správca rodiny nemá Správu → Rodiny', $o->popis());
+
     // Pozvánka: registrácia cez odkaz → rovno v rodine
     $clen = new Prehliadac($adresa);
     $menoClen = 'clen' . $znacka;

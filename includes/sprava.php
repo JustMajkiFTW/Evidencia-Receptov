@@ -25,6 +25,7 @@ require_once __DIR__ . '/objednavky.php';
 /** Časti Správy: kľúč => [súbor v admin/, ikona, názov v ponuke, krátky názov na telefóne]. */
 const SPRAVA_CASTI = [
     'pouzivatelia' => ['index.php', 'bi-people', 'Používatelia', 'Používatelia'],
+    'rodiny'       => ['rodiny.php', 'bi-house-heart', 'Rodiny', 'Rodiny'], // 4.0: rodiny a ich limity
     'kategorie'    => ['kategorie.php', 'bi-tags', 'Kategórie receptov', 'Kategórie'],
     'suroviny'     => ['suroviny.php', 'bi-basket', 'Suroviny', 'Suroviny'],
     'kucharky'     => ['kucharky.php', 'bi-book', 'Kuchárky v PDF', 'Kuchárky'],
@@ -96,7 +97,7 @@ function sprava_zaciatok(PDO $pdo, string $aktivna, string $nadpis): void
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=83">
+    <link rel="stylesheet" href="../style.css?v=84">
 </head>
 <body class="ma-spodnu-listu sprava">
 

@@ -362,8 +362,15 @@ function hlas_uprac_cache(): void
 }
 
 /** 3.25: koľko nových zvukov AI hlasu smie jeden používateľ za deň vyrobiť. */
-function hlas_denny_limit(): int
+/** Limit pre všetky rodiny (.env HLAS_DENNY_LIMIT, inak HLAS_DENNY_LIMIT_PREDVOLENY). */
+function hlas_denny_limit_predvoleny(): int
 {
     $hodnota = ai_env('HLAS_DENNY_LIMIT');
     return ctype_digit($hodnota) ? (int) $hodnota : HLAS_DENNY_LIMIT_PREDVOLENY;
+}
+
+/** Limit prihláseného: 4.0 — rodina môže mať vlastný (Správa → Rodiny). */
+function hlas_denny_limit(): int
+{
+    return rodina_limit('ai_hlas', hlas_denny_limit_predvoleny());
 }

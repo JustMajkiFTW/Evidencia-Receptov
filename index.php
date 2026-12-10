@@ -368,8 +368,9 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $texty = json_decode((string) ($_POST['texty'] ?? '[]'), true);
             $texty = is_array($texty) ? array_slice(array_filter($texty, 'is_string'), 0, 120) : [];
             // 3.25: cez AI len do denného limitu používateľa, potom už len uložené preklady (bez AI)
-            $davok = denny_limit_pouzi('preklad', (int) $userId, PREKLAD_DENNY_LIMIT_POUZIVATEL)
-                && (rodina_id() === null || denny_limit_pouzi('preklad-rodina', (int) rodina_id(), 2 * PREKLAD_DENNY_LIMIT_POUZIVATEL)) ? 3 : 0;
+            // 4.0: limit rodiny zo Správy → Rodiny (preklad_denny_limit)
+            $davok = denny_limit_pouzi('preklad', (int) $userId, preklad_denny_limit())
+                && (rodina_id() === null || denny_limit_pouzi('preklad-rodina', (int) rodina_id(), 2 * preklad_denny_limit())) ? 3 : 0;
             $result = ['success' => true, 'preklady' => (object) preklady_doplnit($pdo, $texty, aktualny_jazyk(), $davok)];
             break;
 
@@ -774,7 +775,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=83">
+    <link rel="stylesheet" href="style.css?v=84">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2424,7 +2425,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=93"></script>
+<script src="script.js?v=94"></script>
 </body>
 </html>
 <?php

@@ -53,6 +53,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($username === '') {
                 $error = 'Meno je povinné.';
+            } elseif ($rodinyZapnute && ($chyba = rodina_limit_prekroceny($pdo, 'max_clenov'))) { // 4.0: limit členov rodiny
+                $error = $chyba;
             } else {
                 $check = $pdo->prepare('SELECT id FROM users WHERE username = ?');
                 $check->execute([$username]);
@@ -110,16 +112,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ? 'Hlas sa nepodarilo uložiť — appka nemôže zapisovať do priečinka includes/cache/hlas na serveri.'
                     : 'Vyber jeden z hlasov.';
             }
-        } elseif ($action === 'rodina_blok' && $rodinyZapnute) {
-            // 4.0: zablokovaná rodina sa neprihlási (auth_obnov_rolu), jej dáta ostanú
-            $rodinaId = (int) ($_POST['rodina_id'] ?? 0);
-            if ($rodinaId === (int) rodina_id()) {
-                $error = 'Vlastnú rodinu zablokovať nemôžeš.';
-            } else {
-                $zablokovat = !empty($_POST['zablokovat']);
-                rodina_zablokuj($pdo, $rodinaId, $zablokovat);
-                $message = $zablokovat ? 'Rodina je zablokovaná.' : 'Rodina je odblokovaná.';
-            }
         } elseif ($action === 'delete_user') {
             $userId = (int) ($_POST['user_id'] ?? 0);
             if ($userId === $currentUser['id']) {
@@ -150,7 +142,6 @@ $users = $pdo->query($rodinyZapnute
     ? 'SELECT u.id, u.username, u.full_name, u.role, u.created_at, u.rola_rodiny, r.nazov AS rodina
        FROM users u LEFT JOIN rodiny r ON r.id = u.family_id ORDER BY r.nazov IS NULL, r.nazov, u.id'
     : 'SELECT id, username, full_name, role, created_at FROM users ORDER BY id')->fetchAll();
-$rodiny = rodiny_prehlad($pdo); // 4.0
 
 $credCounts = [];
 foreach ($pdo->query('SELECT user_id, COUNT(*) c FROM webauthn_credentials GROUP BY user_id') as $row) {
@@ -303,33 +294,11 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
         </section>
 
         <?php if ($rodinyZapnute): ?>
-        <!-- Rodiny (4.0): prehľad a zablokovanie (napr. zneužívanie AI). Do dát rodín správca appky nevidí. -->
+        <!-- 4.0: rodiny, ich limity a zablokovanie sú na vlastnej stránke Správa → Rodiny -->
         <section class="sprava-karta" aria-labelledby="rodinyNadpis">
-            <h2 class="sprava-karta-nadpis" id="rodinyNadpis"><i class="bi bi-people" aria-hidden="true"></i>Rodiny <span class="sprava-pocet"><?= count($rodiny) ?></span></h2>
-            <p class="sprava-popis">Zablokovaná rodina sa do appky neprihlási. Jej recepty ostanú.</p>
-            <ul class="sprava-zoznam">
-                <?php foreach ($rodiny as $r): $vlastna = (int) $r['id'] === (int) rodina_id(); ?>
-                <li class="sprava-polozka">
-                    <div>
-                        <strong translate="no"><?= htmlspecialchars($r['nazov']) ?></strong>
-                        <?php if (!(int) $r['aktivna']): ?><span class="sprava-odznak je-pozeratel">Zablokovaná</span><?php endif; ?>
-                        <?php if ($vlastna): ?><span class="sprava-odznak je-ty">Tvoja</span><?php endif; ?>
-                        <div class="sprava-pouzivatel-detail">Členovia <?= (int) $r['clenov'] ?> · recepty <?= (int) $r['receptov'] ?> · od <?= htmlspecialchars(date('j. n. Y', strtotime((string) $r['created_at']))) ?></div>
-                    </div>
-                    <?php if (!$vlastna): ?>
-                    <form method="post" class="sprava-akcie">
-                        <input type="hidden" name="action" value="rodina_blok">
-                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
-                        <input type="hidden" name="rodina_id" value="<?= (int) $r['id'] ?>">
-                        <input type="hidden" name="zablokovat" value="<?= (int) $r['aktivna'] ? '1' : '' ?>">
-                        <button type="submit" class="btn sprava-tlacidlo <?= (int) $r['aktivna'] ? 'sprava-zmazat' : 'sprava-vedlajsie' ?>">
-                            <i class="bi <?= (int) $r['aktivna'] ? 'bi-slash-circle' : 'bi-check-circle' ?>" aria-hidden="true"></i><?= (int) $r['aktivna'] ? 'Zablokovať' : 'Odblokovať' ?>
-                        </button>
-                    </form>
-                    <?php endif; ?>
-                </li>
-                <?php endforeach; ?>
-            </ul>
+            <h2 class="sprava-karta-nadpis" id="rodinyNadpis"><i class="bi bi-house-heart" aria-hidden="true"></i>Rodiny</h2>
+            <p class="sprava-popis">Všetky rodiny, ich limity AI, receptov, kuchárok a členov a zablokovanie.</p>
+            <a href="rodiny.php" class="btn sprava-tlacidlo sprava-vedlajsie"><i class="bi bi-chevron-right" aria-hidden="true"></i>Otvoriť Rodiny</a>
         </section>
         <?php endif; ?>
 

@@ -227,6 +227,18 @@ function jazyk_volba_html(): string
    ====================================================================== */
 const PREKLAD_DENNY_LIMIT = 4000;  // najviac toľko nových prekladov cez AI za deň (poistka)
 const PREKLAD_DENNY_LIMIT_POUZIVATEL = 100; // požiadaviek na preklad cez AI na používateľa za deň (3.25, od 4.0 100; rodina 2×)
+
+/** Limit prekladov pre všetky rodiny. */
+function preklad_denny_limit_predvoleny(): int
+{
+    return PREKLAD_DENNY_LIMIT_POUZIVATEL;
+}
+
+/** Limit prekladov prihláseného: 4.0 — rodina môže mať vlastný (Správa → Rodiny). 0 = bez limitu. */
+function preklad_denny_limit(): int
+{
+    return rodina_limit('ai_preklad', preklad_denny_limit_predvoleny());
+}
 const PREKLAD_DAVKA = 40;          // textov v jednej otázke na AI
 const PREKLAD_MAX_ZNAKOV = 4000;   // dlhší text (postup) sa neprekladá
 

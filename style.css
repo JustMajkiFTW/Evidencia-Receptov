@@ -2274,7 +2274,14 @@ html[data-offline] .recipe-card .rating-star { cursor: default; }
 .sprava-formular-odoslat { grid-column: 1 / -1; justify-self: start; }
 .sprava-mriezka > * + * { margin-top: 1.75rem; }
 .sprava-stlpec > .sprava-karta { margin-bottom: 0; }
-.sprava-stlpec > * + * { margin-top: 1.75rem; } /* 4.0: Používatelia — karty vpravo na pevno */
+.sprava-stlpec > * + * { margin-top: 1.75rem; }
+/* 4.0: Správa → Rodiny */
+.sprava-rodina { flex-direction: column; align-items: stretch; }
+.sprava-rodina-nazov { font-size: 1.15rem; }
+.sprava-rodina-poznamka { margin-top: .35rem; color: var(--app-muted-text); }
+.sprava-limity { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .9rem; }
+.sprava-limity .form-control { min-height: 48px; font-size: 1.05rem; }
+.sprava-limit-siroky, .sprava-limity > button { grid-column: 1 / -1; } /* 4.0: Používatelia — karty vpravo na pevno */
 /* Široká obrazovka: účty vľavo, pridanie vpravo */
 @media (min-width: 1280px) {
     .sprava-mriezka { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(330px, 1fr); gap: 1.75rem; align-items: start; }
@@ -3747,6 +3754,8 @@ html.ukaz-instalaciu .theme-toggle-floating { display: none; }
 .prehliadka-tlacidla { flex-wrap: wrap; }
 .prehliadka-druhe { border: var(--app-okraj, 2px) solid var(--app-border); }
 .prehliadka-druhe[hidden] { display: none; }
+.prehliadka-nikdy { padding-left: .25rem; padding-right: .25rem; color: var(--app-muted-text, var(--app-muted)); text-decoration: underline; }
+.prehliadka-nikdy[hidden] { display: none; }
 
 /* Sprievodca (3.16): tlačidlo v bubline, ktoré rovno niečo zapne (Zapnúť upozornenia) */
 .prehliadka-akcia { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 54px; margin: -.2rem 0 .9rem;
@@ -3859,4 +3868,8 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .rodina-clen-akcie .btn { min-height: 48px; font-weight: 700; border-radius: 14px; }
 .login-zabudnute summary { min-height: 44px; display: flex; align-items: center; justify-content: center; color: var(--app-muted-text); cursor: pointer; }
 .login-zabudnute p { font-size: .95rem; }
+.rodina-limity li { padding: .45rem 0; font-size: 1.1rem; }
+.rodina-limity small { display: block; color: var(--app-muted-text); padding-left: 1.9rem; }
+.rodina-kucharka { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.rodina-kucharka .rodina-clen-akcie { margin-top: 0; }
 .viac-rodina { font-size: .95rem; color: var(--app-muted-text); margin-top: .15rem; }

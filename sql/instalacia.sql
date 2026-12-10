@@ -49,6 +49,15 @@ CREATE TABLE IF NOT EXISTS `rodiny` (
   `kod` varchar(20) NOT NULL,                   -- pozývací kód, správca ho vie vygenerovať nanovo
   `zalozil` int(11) DEFAULT NULL,               -- users.id zakladateľa
   `aktivna` tinyint(1) NOT NULL DEFAULT 1,      -- 0 = zablokovaná správcom appky (členovia sa neprihlásia)
+  -- Limity rodiny (4.0, Správa → Rodiny): NULL = predvolené pre všetky rodiny, 0 = bez limitu
+  `ai_foto` smallint(5) UNSIGNED DEFAULT NULL,       -- recept z fotky: na človeka za deň
+  `ai_asistent` smallint(5) UNSIGNED DEFAULT NULL,   -- otázky Varečke: na človeka za deň
+  `ai_hlas` smallint(5) UNSIGNED DEFAULT NULL,       -- nové zvuky AI hlasu: na človeka za deň
+  `ai_preklad` smallint(5) UNSIGNED DEFAULT NULL,    -- preklady cez AI: na človeka za deň
+  `max_receptov` int(10) UNSIGNED DEFAULT NULL,      -- receptov v rodine najviac
+  `max_kucharok` smallint(5) UNSIGNED DEFAULT NULL,  -- kuchárok v PDF najviac
+  `max_clenov` smallint(5) UNSIGNED DEFAULT NULL,    -- členov najviac
+  `poznamka` varchar(255) DEFAULT NULL,              -- poznámka správcu appky (napr. podporuje projekt)
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_rodiny_kod` (`kod`)

@@ -98,10 +98,17 @@ function ai_dostupne(): bool
     return function_exists('curl_init') && ai_poradie() !== [];
 }
 
-function ai_denny_limit(): int
+/** Limit pre všetky rodiny (.env AI_DENNY_LIMIT, inak AI_DENNY_LIMIT_PREDVOLENY). */
+function ai_denny_limit_predvoleny(): int
 {
     $hodnota = ai_env('AI_DENNY_LIMIT');
     return ctype_digit($hodnota) ? (int) $hodnota : AI_DENNY_LIMIT_PREDVOLENY;
+}
+
+/** Limit prihláseného: 4.0 — rodina môže mať vlastný (Správa → Rodiny). */
+function ai_denny_limit(): int
+{
+    return rodina_limit('ai_foto', ai_denny_limit_predvoleny());
 }
 
 /** Modely služby v poradí skúšania: AI_MODEL_GEMINI=model1,model2 alebo predvolené. */

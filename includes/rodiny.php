@@ -9,7 +9,7 @@
  *
  * Roly:
  *  - správca appky (app_admin) = users.role 'admin': Správa (AI hlas, suroviny,
- *    weby, kategórie), zoznam rodín, blokovanie rodín;
+ *    weby, kategórie), zoznam rodín, blokovanie rodín, limity rodín (RODINA_LIMITY);
  *  - správca rodiny (family_admin) = users.rola_rodiny: členovia rodiny,
  *    pozývací kód, úprava a mazanie všetkých receptov a objednávok rodiny;
  *  - člen (member) a pozerateľ (viewer, len pozerá).
@@ -243,6 +243,9 @@ function rodina_pripoj(PDO $pdo, int $userId, string $kod): array
     $rodina = rodina_podla_kodu($pdo, $kod);
     if (!$rodina) {
         return ['success' => false, 'error' => 'Pozývací kód nepoznám. Skontroluj ho, alebo si vypýtaj nový.'];
+    }
+    if ($chyba = rodina_limit_prekroceny($pdo, 'max_clenov', (int) $rodina['id'])) { // 4.0: limit členov
+        return ['success' => false, 'error' => $chyba];
     }
     $stmt = $pdo->prepare("UPDATE users SET family_id = ?, rola_rodiny = 'member' WHERE id = ? AND family_id IS NULL");
     $stmt->execute([(int) $rodina['id'], $userId]);
@@ -584,10 +587,16 @@ function rodiny_prehlad(PDO $pdo): array
     if (!rodiny_zapnute($pdo)) {
         return [];
     }
-    return $pdo->query('SELECT r.id, r.nazov, r.aktivna, r.created_at,
+    // 4.0: r.* = aj limity; kuchárky a dnešné použitie AI (úspešné fotky a otázky Varečke) do prehľadu
+    $kucharky = function_exists('kucharky_available') && kucharky_available($pdo)
+        ? '(SELECT COUNT(*) FROM kucharky k WHERE k.family_id = r.id)' : '0';
+    return $pdo->query("SELECT r.*,
             (SELECT COUNT(*) FROM users u WHERE u.family_id = r.id) AS clenov,
-            (SELECT COUNT(*) FROM recipes x WHERE x.family_id = r.id) AS receptov
-        FROM rodiny r ORDER BY r.created_at DESC, r.id DESC')->fetchAll(PDO::FETCH_ASSOC);
+            (SELECT COUNT(*) FROM recipes x WHERE x.family_id = r.id) AS receptov,
+            $kucharky AS kucharok,
+            (SELECT COUNT(*) FROM ai_rozpoznania a JOIN users u ON u.id = a.user_id
+              WHERE u.family_id = r.id AND a.uspech = 1 AND a.created_at >= CURDATE()) AS ai_dnes
+        FROM rodiny r ORDER BY r.created_at DESC, r.id DESC")->fetchAll(PDO::FETCH_ASSOC);
 }
 
 function rodina_zablokuj(PDO $pdo, int $rodinaId, bool $zablokovat): void
@@ -607,7 +616,11 @@ function rodina_pre_prveho_admina(PDO $pdo, array $riadok): void
     if ((int) $pdo->query('SELECT COUNT(*) FROM rodiny')->fetchColumn() > 0) {
         return;
     }
-    rodina_zaloz($pdo, (int) $riadok['id'], 'Naša rodina');
+    $v = rodina_zaloz($pdo, (int) $riadok['id'], 'Naša rodina');
+    // Rodina správcu appky nemá limit na recepty, kuchárky ani členov
+    if ($v['success'] && rodina_limity_zapnute($pdo)) {
+        $pdo->prepare('UPDATE rodiny SET max_receptov = 0, max_kucharok = 0, max_clenov = 0 WHERE id = ?')->execute([(int) $v['id']]);
+    }
 }
 
 /** Rodina správcu appky — kuchárky z priečinka kucharky/ (nahráva ich správca appky) patria jej. */
@@ -635,4 +648,144 @@ function rodina_ai_dnes(PDO $pdo, bool $asistent): int
         WHERE u.family_id = ? AND a.uspech = 1 AND a.created_at >= CURDATE() AND $podmienka");
     $stmt->execute([rodina_id()]);
     return (int) $stmt->fetchColumn();
+}
+
+/* ======================================================================
+   Limity rodiny (4.0): správca appky ich nastaví v Správe → Rodiny
+   (napr. rodine, ktorá podporí projekt, zvýši limity). Stĺpce v tabuľke
+   rodiny: NULL = predvolené pre všetky rodiny, 0 = bez limitu.
+   ====================================================================== */
+
+/** kľúč => [názov, jednotka, ikona]. ai_* = na človeka za deň (rodina spolu dvojnásobok), max_* = v celej rodine. */
+const RODINA_LIMITY = [
+    'ai_foto'      => ['Recept z fotky', 'fotiek na človeka za deň', 'bi-camera'],
+    'ai_asistent'  => ['Varečka', 'otázok na človeka za deň', 'bi-stars'],
+    'ai_hlas'      => ['AI hlas', 'nových zvukov na človeka za deň', 'bi-volume-up'],
+    'ai_preklad'   => ['Preklad do češtiny', 'prekladov na človeka za deň', 'bi-translate'],
+    'max_receptov' => ['Recepty', 'receptov v rodine', 'bi-journal-text'],
+    'max_kucharok' => ['Kuchárky v PDF', 'kuchárok v rodine', 'bi-book'],
+    'max_clenov'   => ['Členovia', 'členov v rodine', 'bi-people'],
+];
+/** Predvolené limity rodiny (prepíšu ich RODINA_MAX_RECEPTOV, RODINA_MAX_KUCHAROK, RODINA_MAX_CLENOV v .env). */
+const RODINA_MAX_PREDVOLENE = ['max_receptov' => 200, 'max_kucharok' => 2, 'max_clenov' => 10];
+
+/** Sú v tabuľke rodiny stĺpce s limitmi? (sql/migracia-4.0.sql, pridané neskôr v tej istej verzii) */
+function rodina_limity_zapnute(?PDO $pdo = null): bool
+{
+    static $zapnute = null;
+    if ($zapnute === null) {
+        $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+        $zapnute = false;
+        if ($pdo instanceof PDO && rodiny_zapnute($pdo)) {
+            try {
+                $pdo->query('SELECT ' . implode(', ', array_keys(RODINA_LIMITY)) . ', poznamka FROM rodiny LIMIT 0');
+                $zapnute = true;
+            } catch (Throwable $e) {
+                debug_log('RODINY: chýbajú stĺpce s limitmi rodín, spusti znova sql/migracia-4.0.sql');
+            }
+        }
+    }
+    return $zapnute;
+}
+
+/** Nastavené limity rodiny (len vyplnené; chýbajúci kľúč = predvolený). */
+function rodina_limity(?int $rodinaId = null): array
+{
+    static $cache = [];
+    $pdo = $GLOBALS['pdo'] ?? null;
+    $rodinaId = $rodinaId ?? rodina_id();
+    if (!$pdo instanceof PDO || $rodinaId === null || !rodina_limity_zapnute($pdo)) {
+        return [];
+    }
+    if (!array_key_exists($rodinaId, $cache)) {
+        $stmt = $pdo->prepare('SELECT ' . implode(', ', array_keys(RODINA_LIMITY)) . ' FROM rodiny WHERE id = ?');
+        $stmt->execute([$rodinaId]);
+        $cache[$rodinaId] = array_filter($stmt->fetch(PDO::FETCH_ASSOC) ?: [], static fn($v) => $v !== null);
+    }
+    return $cache[$rodinaId];
+}
+
+/** Limit rodiny: nastavený v Správe, inak $predvoleny. 0 = bez limitu. */
+function rodina_limit(string $kluc, int $predvoleny, ?int $rodinaId = null): int
+{
+    $hodnota = rodina_limity($rodinaId)[$kluc] ?? null;
+    return $hodnota === null ? $predvoleny : (int) $hodnota;
+}
+
+/** Predvolený limit pre všetky rodiny (z .env alebo z kódu). */
+function rodina_limit_predvoleny(string $kluc): int
+{
+    switch ($kluc) {
+        case 'ai_foto':     return function_exists('ai_denny_limit_predvoleny') ? ai_denny_limit_predvoleny() : 0;
+        case 'ai_asistent': return function_exists('asistent_denny_limit_predvoleny') ? asistent_denny_limit_predvoleny() : 0;
+        case 'ai_hlas':     return function_exists('hlas_denny_limit_predvoleny') ? hlas_denny_limit_predvoleny() : 0;
+        case 'ai_preklad':  return function_exists('preklad_denny_limit_predvoleny') ? preklad_denny_limit_predvoleny() : 0;
+    }
+    $env = getenv('RODINA_' . strtoupper($kluc));
+    return $env !== false && ctype_digit(trim($env)) ? (int) trim($env) : (RODINA_MAX_PREDVOLENE[$kluc] ?? 0);
+}
+
+/** Koľko toho rodina má: recepty, kuchárky, členovia. */
+function rodina_pocty(PDO $pdo, int $rodinaId): array
+{
+    $pocet = static function (string $sql) use ($pdo, $rodinaId): int {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$rodinaId]);
+        return (int) $stmt->fetchColumn();
+    };
+    $kucharky = 0;
+    try {
+        $kucharky = $pocet('SELECT COUNT(*) FROM kucharky WHERE family_id = ?');
+    } catch (Throwable $e) {
+        $kucharky = 0; // bez migrácie 2.8
+    }
+    return [
+        'max_receptov' => $pocet('SELECT COUNT(*) FROM recipes WHERE family_id = ?'),
+        'max_kucharok' => $kucharky,
+        'max_clenov'   => $pocet('SELECT COUNT(*) FROM users WHERE family_id = ?'),
+    ];
+}
+
+/** Chybová hláška, keď rodina už má najviac receptov / kuchárok / členov; inak null. */
+function rodina_limit_prekroceny(PDO $pdo, string $kluc, ?int $rodinaId = null): ?string
+{
+    $rodinaId = $rodinaId ?? rodina_id();
+    if ($rodinaId === null || !rodina_limity_zapnute($pdo) || !isset(RODINA_MAX_PREDVOLENE[$kluc])) {
+        return null;
+    }
+    $max = rodina_limit($kluc, rodina_limit_predvoleny($kluc), $rodinaId);
+    if ($max <= 0 || (rodina_pocty($pdo, $rodinaId)[$kluc] ?? 0) < $max) {
+        return null;
+    }
+    return match ($kluc) {
+        'max_receptov' => 'Rodina má najviac receptov, koľko môže mať (' . $max . '). Ozvi sa správcovi appky.',
+        'max_kucharok' => 'Rodina má najviac kuchárok, koľko môže mať (' . $max . '). Ozvi sa správcovi appky.',
+        default        => 'Rodina je plná, môže mať najviac ' . $max . ' členov. Ozvi sa správcovi appky.',
+    };
+}
+
+/**
+ * Uloží limity rodiny zo Správy. $hodnoty: kľúč => '' (predvolené) alebo číslo (0 = bez limitu).
+ * Návrat ['success' => bool, 'error' => ?string].
+ */
+function rodina_uloz_limity(PDO $pdo, int $rodinaId, array $hodnoty, string $poznamka): array
+{
+    if (!rodina_limity_zapnute($pdo) || !rodina_info($pdo, $rodinaId)) {
+        return ['success' => false, 'error' => 'Rodina sa nenašla.'];
+    }
+    $sety = [];
+    $parametre = [];
+    foreach (array_keys(RODINA_LIMITY) as $kluc) {
+        $text = trim((string) ($hodnoty[$kluc] ?? ''));
+        if ($text !== '' && (!ctype_digit($text) || (int) $text > ($kluc === 'max_receptov' ? 1000000 : 65000))) {
+            return ['success' => false, 'error' => 'Limit „' . RODINA_LIMITY[$kluc][0] . '" musí byť celé číslo (0 = bez limitu).'];
+        }
+        $sety[] = $kluc . ' = ?';
+        $parametre[] = $text === '' ? null : (int) $text;
+    }
+    $sety[] = 'poznamka = ?';
+    $parametre[] = trim($poznamka) === '' ? null : mb_substr(trim($poznamka), 0, 255, 'UTF-8');
+    $parametre[] = $rodinaId;
+    $pdo->prepare('UPDATE rodiny SET ' . implode(', ', $sety) . ' WHERE id = ?')->execute($parametre);
+    return ['success' => true, 'error' => null];
 }

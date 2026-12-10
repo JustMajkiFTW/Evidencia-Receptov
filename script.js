@@ -5762,6 +5762,8 @@ const prehliadka = (function initPrehliadka() {
             + '<button type="button" class="btn btn-primary prehliadka-akcia" hidden></button>'
             + '<div class="prehliadka-kapitoly" hidden></div>'
             + '<div class="prehliadka-tlacidla"><button type="button" class="btn prehliadka-preskocit"></button>'
+            // 4.0: Nikdy — sprievodca sa sám už neponúkne (ostane vo Viac → Prehliadka appky)
+            + '<button type="button" class="btn prehliadka-nikdy" hidden>Nikdy</button>'
             + '<button type="button" class="btn prehliadka-spat"><i class="bi bi-chevron-left" aria-hidden="true"></i><span class="visually-hidden">Späť</span></button>'
             + '<button type="button" class="btn prehliadka-druhe" hidden></button>'
             + '<button type="button" class="btn btn-primary prehliadka-dalej"></button></div>';
@@ -5772,6 +5774,7 @@ const prehliadka = (function initPrehliadka() {
         });
         bublina.querySelector('.prehliadka-pauza').addEventListener('click', () => nastavPauzu(!pauza));
         bublina.querySelector('.prehliadka-preskocit').addEventListener('click', () => skonci());
+        bublina.querySelector('.prehliadka-nikdy').addEventListener('click', () => skonci(true));
         bublina.querySelector('.prehliadka-otvorit').addEventListener('click', () => {
             if (kroky[index].tukni && aktivny && !prechod) tukol();
         });
@@ -6282,11 +6285,14 @@ const prehliadka = (function initPrehliadka() {
         druhe.hidden = !(krok.pokracuj || (krok.jedna && kroky[0].menu));
         druhe.textContent = krok.pokracuj ? 'Od začiatku' : 'Iná časť';
         const preskocit = bublina.querySelector('.prehliadka-preskocit');
-        preskocit.textContent = krok.uvod ? 'Teraz nie' : krok.menu ? 'Zavrieť' : krok.predel ? 'Stačilo' : 'Ukončiť';
+        // 4.0: úvod — Neskôr (ponúkne sa pri ďalšom otvorení appky) alebo Nikdy
+        preskocit.textContent = krok.uvod ? (krok.novinky ? 'Teraz nie' : 'Neskôr') : krok.menu ? 'Zavrieť' : krok.predel ? 'Stačilo' : 'Ukončiť';
         preskocit.hidden = !!krok.koniec;
+        bublina.querySelector('.prehliadka-nikdy').hidden = !(krok.uvod && !krok.novinky);
     }
 
-    function skonci() {
+    /** nikdy (4.0): sprievodca sa sám už neponúkne. Inak sa ponúkne až pri ďalšom otvorení appky, nie po obnovení stránky. */
+    function skonci(nikdy = false) {
         clearTimeout(cakaNaOkno);
         zrusCasovace();
         token++;
@@ -6315,8 +6321,10 @@ const prehliadka = (function initPrehliadka() {
         }
         // 3.15: všetky časti prejdené → viac sa sám neukáže (v účte aj v zariadení). Inak len odložený:
         // pri ďalšom otvorení sa ponúkne pokračovať (najviac PREHLIADKA_PONUK_NAJVIAC ponúk, rozhodne server).
-        if (vsetkoHotove()) zapamataj();
-        posliStav(vsetkoHotove() ? 'hotova' : 'zatvorena');
+        if (nikdy || vsetkoHotove()) zapamataj();
+        // 4.0: odložený sa v tomto otvorení appky (aj po obnovení stránky) už neukáže — sessionStorage
+        try { sessionStorage.setItem('prehliadkaOdlozena', '1'); } catch (err) { /* nič */ }
+        posliStav(nikdy ? 'nikdy' : vsetkoHotove() ? 'hotova' : 'zatvorena');
     }
 
     /** rezim: auto = sám pri otvorení appky (úvod, pokračovanie), novinky (3.17), inak ponuka častí (Viac → Prehliadka appky). */
@@ -6458,7 +6466,10 @@ const prehliadka = (function initPrehliadka() {
 
     // Prvé otvorenie appky: po načítaní úvodu (nie offline a nie pri príchode z upozornenia na konkrétnu vec)
     let hotovo = false;
-    try { hotovo = localStorage.getItem('prehliadkaHotova') === String(nastavenia.pouzivatel || 1); } catch (err) { /* nič */ }
+    try {
+        hotovo = localStorage.getItem('prehliadkaHotova') === String(nastavenia.pouzivatel || 1)
+            || sessionStorage.getItem('prehliadkaOdlozena') === '1'; // 4.0: Neskôr = až pri ďalšom otvorení appky
+    } catch (err) { /* nič */ }
     const bezCiela = !Number(window.APP_OPEN_RECIPE)
         && !Number(window.APP_OPEN_OBJEDNAVKA) && !new URLSearchParams(location.search).has('otvor');
     const offline = () => typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny();

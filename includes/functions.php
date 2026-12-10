@@ -474,7 +474,8 @@ function prehliadka_kapitoly_cisti(string $text): array
  *   ponuknuta — sprievodca sa práve sám ukázal; po PREHLIADKA_PONUK_NAJVIAC ponukách sa už sám neukáže,
  *   priebeh   — dokončená časť (ak appku zavrie, nabudúce pokračuje od ďalšej),
  *   zatvorena — Teraz nie / Ukončiť / Stačilo: len odložený (bez migrácie 3.15 ako predtým hotový),
- *   hotova    — prešiel všetky časti.
+ *   hotova    — prešiel všetky časti,
+ *   nikdy     — 4.0: Nikdy pri ponuke, sám sa už neukáže (ostane vo Viac → Prehliadka appky).
  * Vráti, či sa má sprievodca pri ďalšom otvorení ešte sám ukázať.
  */
 function prehliadka_stav(PDO $pdo, int $userId, string $stav, string $kapitoly): bool
@@ -483,7 +484,7 @@ function prehliadka_stav(PDO $pdo, int $userId, string $stav, string $kapitoly):
         return false;
     }
     if (!prehliadka_kapitoly_available($pdo)) {
-        if ($stav === 'hotova' || $stav === 'zatvorena') {
+        if ($stav === 'hotova' || $stav === 'zatvorena' || $stav === 'nikdy') {
             prehliadka_hotova($pdo, $userId);
         }
         return prehliadka_ukazat($pdo, $userId);
@@ -494,7 +495,7 @@ function prehliadka_stav(PDO $pdo, int $userId, string $stav, string $kapitoly):
         $pdo->prepare('UPDATE users SET prehliadka_ponuky = LEAST(prehliadka_ponuky + 1, 255) WHERE id = ?')->execute([$userId]);
         $pdo->prepare('UPDATE users SET prehliadka_at = NOW() WHERE id = ? AND prehliadka_at IS NULL AND prehliadka_ponuky >= ?')
             ->execute([$userId, PREHLIADKA_PONUK_NAJVIAC]);
-    } elseif ($stav === 'hotova') {
+    } elseif ($stav === 'hotova' || $stav === 'nikdy') {
         prehliadka_hotova($pdo, $userId);
     }
     if ($stav === 'hotova' || $stav === 'novinky') {
@@ -1814,6 +1815,9 @@ function add_recipe(PDO $pdo, int $userId, string $name, ?string $ingredients, ?
 {
     if (empty(trim($name))) {
         return ['success' => false, 'error' => 'Názov receptu je povinný.'];
+    }
+    if ($chyba = rodina_limit_prekroceny($pdo, 'max_receptov')) { // 4.0: limit receptov rodiny (Správa → Rodiny)
+        return ['success' => false, 'error' => $chyba];
     }
 
     try {
