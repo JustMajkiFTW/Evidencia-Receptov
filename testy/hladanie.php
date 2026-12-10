@@ -86,6 +86,7 @@ if (getenv('TEST_DB_NAME')) {
     $port = getenv('TEST_DB_PORT') ?: '3306';
     $pdo = new PDO('mysql:host=' . (getenv('TEST_DB_HOST') ?: '127.0.0.1') . ';port=' . $port . ';dbname=' . getenv('TEST_DB_NAME') . ';charset=utf8mb4',
         getenv('TEST_DB_USER') ?: 'root', (string) getenv('TEST_DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    rodina_vsetky(); // 4.0: test beží bez prihlásenia (bez rodiny) — dáta všetkých rodín ako v crone
     $kto = 987654; // používateľ, ktorý v testovacej databáze nie je — riadky sa dajú bezpečne zmazať
     $pdo->prepare('INSERT INTO recipes (name, created_by) VALUES (?, ?)')->execute(['Kuracia cigánska (test nákupu)', $kto]);
     $receptId = (int) $pdo->lastInsertId();

@@ -66,6 +66,7 @@ if (getenv('TEST_DB_NAME')) {
     $pdo = new PDO('mysql:host=' . (getenv('TEST_DB_HOST') ?: '127.0.0.1') . ';port=' . (getenv('TEST_DB_PORT') ?: '3306') . ';dbname='
         . getenv('TEST_DB_NAME') . ';charset=utf8mb4', getenv('TEST_DB_USER') ?: 'root', (string) getenv('TEST_DB_PASS'),
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    rodina_vsetky(); // 4.0: test beží bez prihlásenia (bez rodiny) — dáta všetkých rodín ako v crone
     over(vyziva_available($pdo), 'Tabuľka suroviny_vyziva existuje');
     $znacka = 'vyziva-test-' . bin2hex(random_bytes(3));
     $ids = [];

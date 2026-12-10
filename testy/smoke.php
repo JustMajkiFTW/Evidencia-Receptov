@@ -1242,7 +1242,9 @@ if ($plny || str_contains($o->telo, 'value="web_pridat"')) {
     over(str_contains($o->telo, 'web-vypnuty'), 'Web sa dá vypnúť');
     $o = $webyPost(['action' => 'web_zmazat', 'web_id' => $novyId]);
     over(!in_array($domena, $poradieWebov($o->telo), true) && count($poradieWebov($o->telo)) === 3, 'Web sa dá zmazať');
-    over(str_contains($o->telo, 'Tipy na obed z webov') && str_contains($o->telo, 'value="web_tipy_znova"'), 'Správa ukáže stav tipov z webov pre obchody');
+    // 3.24: tipy na obed sa ukážu, len keď appka na weboch hľadá (kľúč k AI) — inak Správa povie prečo
+    over((str_contains($o->telo, 'Tipy na obed z webov') && str_contains($o->telo, 'value="web_tipy_znova"'))
+        || str_contains($o->telo, 'Na hľadanie treba v includes/.env kľúč'), 'Správa ukáže stav tipov z webov (alebo prečo sa nehľadá)');
     if (str_contains($o->telo, 'value="web_hladanie"')) { // 3.11: adresa hľadania na webe
         preg_match('~name="web_id" value="(\d+)"~', $o->telo, $prvy);
         $o = $webyPost(['action' => 'web_hladanie', 'web_id' => (int) ($prvy[1] ?? 0), 'hladanie' => 'https://iny-web.sk/hladaj?q=test']);
@@ -1605,8 +1607,10 @@ if (!$plny) {
     over($o->kod === 200 && bez_chyby($o) && $idCudzej !== '' && str_contains($o->telo, 'name="limit[max_receptov]"'),
         'Správa → Rodiny ukáže rodinu aj s limitmi', $o->popis());
     $o = $p->post('admin/rodiny.php', ['action' => 'rodina_limity', 'csrf_token' => (string) csrf_zo_stranky($o->telo), 'rodina_id' => $idCudzej,
-        'limit' => ['max_receptov' => '1', 'ai_foto' => '', 'ai_asistent' => '3'], 'poznamka' => 'podporili projekt']);
-    over($o->kod === 200 && str_contains($o->telo, 'Limity rodiny sú uložené') && str_contains($o->telo, 'podporili projekt'),
+        // curl (CURLOPT_POSTFIELDS) vnorené pole nepošle — kľúče limit[...] treba vypísať
+        'limit[max_receptov]' => '1', 'limit[ai_foto]' => '', 'limit[ai_asistent]' => '3', 'poznamka' => 'podporili projekt ' . $znacka]);
+    over($o->kod === 200 && str_contains($o->telo, 'Limity rodiny sú uložené') && str_contains($o->telo, 'value="podporili projekt ' . $znacka . '"')
+        && str_contains($o->telo, 'name="limit[max_receptov]" value="1"'),
         'Správca appky uloží limity a poznámku rodiny', $o->popis());
     $o = akcia($cudzi, $csrfCudzi, 'add_recipe', ['name' => 'Prvý recept ' . $znacka, 'category' => 'Polievky']);
     over(uspech($o), 'Rodina pridá recept do limitu', $o->popis());
@@ -1614,7 +1618,7 @@ if (!$plny) {
     over(($o->json()['success'] ?? null) === false && str_contains((string) ($o->json()['error'] ?? ''), 'najviac receptov'),
         'Nad limit receptov rodina recept nepridá', $o->popis());
     $o = $cudzi->get('rodina.php');
-    over(str_contains($o->telo, 'Limity rodiny') && str_contains($o->telo, '1 / 1'), 'Správca rodiny vidí limity rodiny', $o->popis());
+    over(str_contains($o->telo, 'Limity rodiny') && preg_match('~\b1 / 1\b~', $o->telo) === 1, 'Správca rodiny vidí limity rodiny', $o->popis());
     $o = $cudzi->get('admin/rodiny.php');
     over($o->kod === 403, 'Správca rodiny nemá Správu → Rodiny', $o->popis());
 
