@@ -16,6 +16,8 @@
 
 const HLAS_MAX_ZNAKOV = 2000;   // dlhší text (celý recept) prečíta hlas telefónu
 const HLAS_CACHE_DNI = 7;
+const HLAS_TRVALE_DNI = 90;         // 3.25: pevná veta, ktorú 90 dní nikto nepočul (zmenený text sprievodcu), sa zmaže
+const HLAS_DENNY_LIMIT_PREDVOLENY = 150; // 3.25: nových zvukov na používateľa za deň (HLAS_DENNY_LIMIT v .env, 0 = bez limitu)
 const HLAS_PREDVOLENE_MODELY_GEMINI = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
 const HLAS_PREDVOLENY_HLAS_GEMINI = 'Kore';
 // 3.7: Chirp 3 HD (od 12/2025 aj po slovensky) — ten istý ženský hlas Kore ako Gemini TTS, ale odpovie za zlomok sekundy
@@ -234,7 +236,7 @@ function hlas_google(string $text, ?string $hlas = null): array
  * Zvuk pre text odpovede. Návrat: ['ok' => true, 'mime' => …, 'data' => bajty]
  * alebo ['ok' => false, 'chyba' => …] — appka vtedy prečíta odpoveď hlasom telefónu.
  */
-function hlas_vyrob(string $text, bool $trvale = false): array
+function hlas_vyrob(string $text, bool $trvale = false, ?int $userId = null): array
 {
     $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
     if ($text === '') {
@@ -262,6 +264,10 @@ function hlas_vyrob(string $text, bool $trvale = false): array
                 return ['ok' => true, 'mime' => $mime, 'data' => (string) file_get_contents($subor), 'cache' => true];
             }
         }
+    }
+    // 3.25: nový zvuk (nie z cache) sa ráta do denného limitu používateľa — inak by sa dal AI hlas míňať bez konca
+    if ($userId !== null && !denny_limit_pouzi('hlas', $userId, hlas_denny_limit())) {
+        return ['ok' => false, 'chyba' => 'Dnešný limit AI hlasu je minutý.', 'limit_pouzivatela' => true];
     }
     if ($trvale && !is_dir(hlas_trvaly_priecinok())) {
         @mkdir(hlas_trvaly_priecinok(), 0775, true);
@@ -294,7 +300,7 @@ function hlas_vyrob(string $text, bool $trvale = false): array
  * len pár viet za minútu), uložené natrvalo. Pri prehratí sa potom už nič nevyrába, takže sa neminie limit
  * a nečíta ich robotický hlas telefónu. Dve prípravy naraz nebežia. Návrat: koľko viet je pripravených.
  */
-function hlas_priprav(array $texty): int
+function hlas_priprav(array $texty, ?int $userId = null): int
 {
     $texty = array_values(array_unique(array_filter(array_map(
         static fn($t) => is_string($t) ? trim(preg_replace('/\s+/u', ' ', $t) ?? '') : '', $texty),
@@ -317,7 +323,7 @@ function hlas_priprav(array $texty): int
             if ($vyrobene > 0) {
                 sleep(3); // medzi novými vetami pauza kvôli minútovému limitu
             }
-            $zvuk = hlas_vyrob($text, true);
+            $zvuk = hlas_vyrob($text, true, $userId);
             if (!$zvuk['ok']) {
                 break; // limit alebo výpadok — zvyšok skúsi ďalšie otvorenie appky
             }
@@ -345,4 +351,18 @@ function hlas_uprac_cache(): void
             @unlink($subor);
         }
     }
+    // 3.25: aj pevné vety, ktoré dlho nikto nepočul (prehratie súbor „dotkne"); voľba hlasu a ukážky ostanú
+    foreach (glob(hlas_trvaly_priecinok() . '/*') ?: [] as $subor) { // bez GLOB_BRACE — na niektorých serveroch nie je
+        if (preg_match('/\.(wav|mp3)$/', $subor) && !str_starts_with(basename($subor), 'ukazka-')
+            && filemtime($subor) < time() - HLAS_TRVALE_DNI * 86400) {
+            @unlink($subor);
+        }
+    }
+}
+
+/** 3.25: koľko nových zvukov AI hlasu smie jeden používateľ za deň vyrobiť. */
+function hlas_denny_limit(): int
+{
+    $hodnota = ai_env('HLAS_DENNY_LIMIT');
+    return ctype_digit($hodnota) ? (int) $hodnota : HLAS_DENNY_LIMIT_PREDVOLENY;
 }

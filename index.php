@@ -81,7 +81,12 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
     $url = ($url === '' || $url === null) ? null : $url;
     $prep_time = !empty($_POST['prep_time']) ? (int)$_POST['prep_time'] : null;
     $category = !empty($_POST['category']) ? $_POST['category'] : null;
-    $last_made = !empty($_POST['last_made_date']) ? $_POST['last_made_date'] : null;
+    // 3.25: dátum posledného varenia len platný a nie v budúcnosti (inak chyba databázy alebo „uvarené zajtra")
+    $last_made = parse_app_date($_POST['last_made_date'] ?? null);
+    if ($last_made === null && trim((string) ($_POST['last_made_date'] ?? '')) !== '') {
+        echo json_encode(['success' => false, 'error' => 'Dátum posledného varenia nie je platný alebo je v budúcnosti.']);
+        exit;
+    }
     // Suroviny vybrané z číselníka (JSON z formulára). null = formulár ich neposlal, nič sa nemení.
     $servings = parse_servings($_POST['servings'] ?? null);
     $surovinyRows = isset($_POST['suroviny_json']) ? parse_suroviny_rows($_POST['suroviny_json']) : null;
@@ -249,13 +254,13 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             ignore_user_abort(true);
             set_time_limit(300);
             $texty = json_decode((string) ($_POST['texty'] ?? '[]'), true);
-            $result = ['success' => true, 'pripravene' => hlas_priprav(is_array($texty) ? $texty : [])];
+            $result = ['success' => true, 'pripravene' => hlas_priprav(is_array($texty) ? $texty : [], (int) $userId)];
             break;
 
         case 'asistent_hlas':
             // Zvuk odpovede asistenta: WAV (Gemini) alebo MP3 (Google). Pri chybe JSON — appka prečíta hlasom telefónu.
             session_write_close();
-            $zvuk = hlas_vyrob((string) ($_POST['text'] ?? ''));
+            $zvuk = hlas_vyrob((string) ($_POST['text'] ?? ''), false, (int) $userId);
             if (!$zvuk['ok']) {
                 http_response_code(503);
                 $result = ['success' => false, 'error' => 'AI hlas teraz nejde.'] + (is_admin() ? ['detail' => $zvuk['chyba']] : []);
@@ -344,7 +349,8 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             session_write_close();
             ignore_user_abort(true);
             set_time_limit(600);
-            $result = ['success' => true, 'nove' => preklad_vsetko_vopred($pdo, aktualny_jazyk(), 25)];
+            // 3.25: celá appka vopred najviac 10-krát za deň na používateľa (inak by sa dalo opakovane míňať AI)
+            $result = ['success' => true, 'nove' => denny_limit_pouzi('preklad_vopred', (int) $userId, 10) ? preklad_vsetko_vopred($pdo, aktualny_jazyk(), 25) : 0];
             break;
 
         case 'preklad_doplnit':
@@ -352,7 +358,9 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             session_write_close();
             $texty = json_decode((string) ($_POST['texty'] ?? '[]'), true);
             $texty = is_array($texty) ? array_slice(array_filter($texty, 'is_string'), 0, 120) : [];
-            $result = ['success' => true, 'preklady' => (object) preklady_doplnit($pdo, $texty, aktualny_jazyk(), 3)];
+            // 3.25: cez AI len do denného limitu používateľa, potom už len uložené preklady (bez AI)
+            $davok = denny_limit_pouzi('preklad', (int) $userId, PREKLAD_DENNY_LIMIT_POUZIVATEL) ? 3 : 0;
+            $result = ['success' => true, 'preklady' => (object) preklady_doplnit($pdo, $texty, aktualny_jazyk(), $davok)];
             break;
 
         /* ---------------- Sprievodca appkou (3.7) ---------------- */
@@ -477,7 +485,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             if ($action === 'objednavka_ulozit') {
                 // Fotka (od 2.4) ide ako súbor 'foto', odstránenie doterajšej ako odstranit_foto=1.
                 $result = save_objednavka($pdo, (int) ($_POST['objednavka_id'] ?? 0), $userId, $_POST,
-                    $_FILES['foto'] ?? null, !empty($_POST['odstranit_foto']));
+                    $_FILES['foto'] ?? null, !empty($_POST['odstranit_foto']), is_admin());
                 // Nová objednávka → upozornenie všetkým ostatným (2.5), ako pri novom recepte.
                 if ($result['success'] && !empty($result['nova'])) {
                     $kto = $user['full_name'] ?? $user['username'] ?? 'Niekto';
@@ -521,7 +529,9 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
     } catch (Throwable $e) {
         debug_log('AJAX EXCEPTION (' . $action . '): ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
         http_response_code(500);
-        echo json_encode(['success' => false, 'error' => 'Nastala neočakávaná chyba: ' . $e->getMessage()]);
+        // 3.25: detail (aj text SQL) len do debug-log.txt, používateľ dostane všeobecnú hlášku (s APP_DEBUG=1 aj detail)
+        echo json_encode(['success' => false, 'error' => 'Nastala neočakávaná chyba. Skús to znova o chvíľu.'
+            . (app_debug_enabled() ? ' (' . $e->getMessage() . ')' : '')]);
         exit;
     }
 }
@@ -2377,7 +2387,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=91"></script>
+<script src="script.js?v=92"></script>
 </body>
 </html>
 <?php

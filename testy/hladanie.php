@@ -54,6 +54,10 @@ foreach ($pripady as [$otazka, $nazov, $podobne, $ocakavane]) {
         '„' . $otazka . '" ' . ($ocakavane ? 'nájde' : 'nenájde') . ' „' . $nazov . '"' . ($podobne ? ' (s preklepom)' : ''));
 }
 
+echo "\nKľúč suroviny (3.25)\n";
+over(surovina_key('  Crème   brûlée ') === 'creme brulee', 'surovina_key: francúzske písmená bez diakritiky', surovina_key('Crème brûlée'));
+over(surovina_key('Piña colada, Smörgåsbord, Ÿ') === 'pina colada, smorgasbord, y', 'surovina_key: ñ å ÿ ako normKey() v suroviny.js');
+
 echo "\nUpozornenie na uvarený recept (3.4)\n";
 $dnes = app_today();
 $vcera = (new DateTime($dnes))->modify('-1 day')->format('Y-m-d');

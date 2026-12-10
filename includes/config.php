@@ -1,4 +1,7 @@
 <?php
+// 3.25: appka beží v slovenskom čase aj na hostingu v UTC (denné limity AI, „dnes", date()).
+date_default_timezone_set('Europe/Bratislava');
+
 /**
  * Session — nastavenia cookie MUSIA byť zadané PRED session_start(). Po štarte
  * session ich PHP už neprijme (len vypíše varovanie), takže by sa vôbec
@@ -185,6 +188,9 @@ $options = [
 
 try {
     $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+    // 3.25: databáza v tom istom čase ako PHP (CURDATE() v denných limitoch, NOW()). Posun z PHP (+01:00 / +02:00),
+    // lebo MariaDB na hostingu nemusí mať tabuľky časových pásiem.
+    $pdo->exec("SET time_zone = '" . (new DateTime('now'))->format('P') . "'");
 } catch (PDOException $e) {
     debug_log('Pripojenie k DB zlyhalo: ' . $e->getMessage());
     render_fatal_error('Aplikácia sa nevie pripojiť k databáze. Skúste to prosím neskôr.', 'Pripojenie k DB zlyhalo: ' . $e->getMessage());

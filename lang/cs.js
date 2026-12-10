@@ -1017,7 +1017,13 @@ window.APP_PREKLAD = {
   "Ešte sa nehľadalo.": "Ještě se nehledalo.",
   "Nenašiel sa žiadny recept na hlavné jedlo.": "Nenašel se žádný recept na hlavní jídlo.",
   "Nenašiel sa žiadny recept. Pozri záznam nižšie.": "Nenašel se žádný recept. Podívej se na záznam níže.",
-  "Tipy z webov sa teraz hľadať nedajú (pozri upozornenie nižšie).": "Tipy z webů se teď hledat nedají (podívej se na upozornění níže)."
+  "Tipy z webov sa teraz hľadať nedajú (pozri upozornenie nižšie).": "Tipy z webů se teď hledat nedají (podívej se na upozornění níže).",
+  "Dátum posledného varenia nie je platný alebo je v budúcnosti.": "Datum posledního vaření není platné nebo je v budoucnosti.",
+  "Upraviť ju môže len ten, kto ju zapísal, alebo admin.": "Upravit ji může jen ten, kdo ji zapsal, nebo admin.",
+  "Nastala neočakávaná chyba. Skús to znova o chvíľu.": "Nastala neočekávaná chyba. Zkus to znovu za chvíli.",
+  "Prevod sa nepodarilo uložiť. Podrobnosti sú v debug-log.txt.": "Převod se nepodařilo uložit. Podrobnosti jsou v debug-log.txt.",
+  "Prihlásenie biometriou zlyhalo. Skús to znova alebo sa prihlás heslom.": "Přihlášení biometrií selhalo. Zkus to znovu nebo se přihlas heslem.",
+  "Nepodarilo sa uložiť biometriu. Skús to znova.": "Nepodařilo se uložit biometrii. Zkus to znovu."
  },
  "vzory": [
   [
@@ -1735,6 +1741,14 @@ window.APP_PREKLAD = {
   [
    "AI zlyhala: {x}",
    "AI selhala: {x}"
+  ],
+  [
+   "Prihlásenie biometriou zlyhalo: {x}",
+   "Přihlášení biometrií selhalo: {x}"
+  ],
+  [
+   "Nepodarilo sa uložiť biometriu: {x}",
+   "Nepodařilo se uložit biometrii: {x}"
   ]
  ]
 };

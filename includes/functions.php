@@ -278,6 +278,49 @@ function app_today(): string
     return (new DateTime('now', new DateTimeZone(APP_TIMEZONE)))->format('Y-m-d');
 }
 
+/**
+ * 3.25: denný limit na jedného používateľa bez databázy (AI hlas, preklad cez AI) — počítadlo v súbore
+ * includes/cache/limity/druh-ID-dátum.txt. Návrat: true = ešte smie (a jedno použitie sa započíta),
+ * false = dnes už nie. Keď sa do cache nedá zapisovať, appka nezlyhá (limit sa vtedy nepočíta).
+ */
+function denny_limit_pouzi(string $druh, int $userId, int $max): bool
+{
+    if ($max <= 0) {
+        return true;
+    }
+    $priecinok = __DIR__ . '/cache/limity';
+    if (!is_dir($priecinok)) {
+        @mkdir($priecinok, 0775, true);
+    }
+    $subor = $priecinok . '/' . preg_replace('/[^a-z0-9_-]/', '', $druh) . '-' . $userId . '-' . app_today() . '.txt';
+    if (!is_file($subor)) {
+        // prvé použitie dňa: staré počítadlá preč
+        foreach (glob($priecinok . '/*.txt') ?: [] as $stary) {
+            if (filemtime($stary) < time() - 2 * 86400) {
+                @unlink($stary);
+            }
+        }
+    }
+    $f = @fopen($subor, 'c+');
+    if (!$f) {
+        return true;
+    }
+    try {
+        flock($f, LOCK_EX);
+        $pocet = (int) stream_get_contents($f);
+        if ($pocet >= $max) {
+            return false;
+        }
+        ftruncate($f, 0);
+        rewind($f);
+        fwrite($f, (string) ($pocet + 1));
+        return true;
+    } finally {
+        flock($f, LOCK_UN);
+        fclose($f);
+    }
+}
+
 /** Dátum z formulára (Y-m-d) → ten istý reťazec, ak je platný a nie je v budúcnosti; inak null. */
 function parse_app_date($value): ?string
 {
@@ -939,6 +982,10 @@ function surovina_key(string $text): string
         'ĺ' => 'l', 'ľ' => 'l', 'ň' => 'n', 'ń' => 'n', 'ñ' => 'n', 'ó' => 'o', 'ô' => 'o', 'ö' => 'o',
         'ő' => 'o', 'ŕ' => 'r', 'ř' => 'r', 'š' => 's', 'ś' => 's', 'ť' => 't', 'ú' => 'u', 'ů' => 'u',
         'ü' => 'u', 'ű' => 'u', 'ý' => 'y', 'ž' => 'z', 'ź' => 'z', 'ż' => 'z',
+        // 3.25: aj ďalšie písmená, ktoré normKey() v suroviny.js zbaví diakritiky („Crème brûlée")
+        'ã' => 'a', 'å' => 'a', 'ā' => 'a', 'ą' => 'a', 'ē' => 'e', 'ę' => 'e', 'ė' => 'e', 'ì' => 'i', 'ī' => 'i',
+        'ò' => 'o', 'õ' => 'o', 'ō' => 'o', 'ù' => 'u', 'û' => 'u', 'ū' => 'u', 'ÿ' => 'y', 'ğ' => 'g', 'ş' => 's', 'ș' => 's',
+        'ţ' => 't', 'ț' => 't',
     ];
     $text = strtr($text, $map);
 

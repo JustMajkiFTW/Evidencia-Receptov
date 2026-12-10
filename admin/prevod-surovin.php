@@ -220,7 +220,7 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             debug_log('PREVOD SUROVIN zlyhal: ' . $e->getMessage());
             http_response_code(500);
-            echo json_encode(['success' => false, 'error' => 'Prevod sa nepodarilo uložiť: ' . $e->getMessage()]);
+            echo json_encode(['success' => false, 'error' => 'Prevod sa nepodarilo uložiť. Podrobnosti sú v debug-log.txt.']); // 3.25: bez textu SQL
         }
         exit;
     }

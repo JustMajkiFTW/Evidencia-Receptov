@@ -226,6 +226,7 @@ function jazyk_volba_html(): string
    vopred (migrácia), ostatné preloží AI raz a potom sa už len číta.
    ====================================================================== */
 const PREKLAD_DENNY_LIMIT = 4000;  // najviac toľko nových prekladov cez AI za deň (poistka)
+const PREKLAD_DENNY_LIMIT_POUZIVATEL = 300; // 3.25: požiadaviek na preklad cez AI na používateľa za deň
 const PREKLAD_DAVKA = 40;          // textov v jednej otázke na AI
 const PREKLAD_MAX_ZNAKOV = 4000;   // dlhší text (postup) sa neprekladá
 

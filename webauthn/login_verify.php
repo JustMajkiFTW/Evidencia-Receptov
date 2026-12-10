@@ -77,5 +77,7 @@ try {
 } catch (Throwable $e) {
     debug_log('WEBAUTHN LOGIN VERIFY ERROR: ' . $e->getMessage());
     http_response_code(400);
-    echo json_encode(['success' => false, 'error' => 'Prihlásenie biometriou zlyhalo: ' . $e->getMessage()]);
+    // 3.25: vlastné hlášky (RuntimeException vyššie) áno, technický detail knižnice len do logu
+    echo json_encode(['success' => false, 'error' => 'Prihlásenie biometriou zlyhalo'
+        . (get_class($e) === RuntimeException::class ? ': ' . $e->getMessage() : '. Skús to znova alebo sa prihlás heslom.')]);
 }

@@ -1053,6 +1053,12 @@ if ($mcpVDatabaze) {
     over(uspech(akcia($p, $csrf, 'get_logs', ['recipe_id' => $mcpId]))
         && array_column($vysledok($o)['structuredContent']['varenia'] ?? [], 'datum') === [$predvcerom],
         'Varenie opravené v recepte na skorší dátum sa v histórii neukáže', $o->popis());
+    // 3.25: budúci alebo neplatný dátum posledného varenia sa odmietne (predtým chyba databázy)
+    foreach ([(new DateTime('tomorrow', new DateTimeZone('Europe/Bratislava')))->format('Y-m-d'), '2025-02-30'] as $zlyDatum) {
+        $o = akcia($p, $csrf, 'update_recipe', ['recipe_id' => $mcpId, 'name' => $nazovMcp, 'category' => 'Dezerty', 'prep_time' => '60',
+            'servings' => '8', 'ingredients' => "1. Vymiešaj.\n2. Upeč.", 'last_made_date' => $zlyDatum]);
+        over(nespadla($o) && ($o->json()['success'] ?? null) === false, "Dátum posledného varenia $zlyDatum sa odmietne", $o->popis());
+    }
 
     $o = $volaj('pridaj_do_nakupu', ['id' => $mcpId, 'porcie' => 4]);
     over(($vysledok($o)['structuredContent']['pridane'] ?? 0) === 4, 'Asistent pridá suroviny do nákupu', $o->popis());

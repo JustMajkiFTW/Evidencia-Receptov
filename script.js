@@ -1560,6 +1560,7 @@ const objednavky = (function initObjednavky() {
         $('nahladJedlo').textContent = jedlo;
         $('nahladAutor').textContent = o.pridal ? 'Zapísal(a): ' + o.pridal : '';
         $('nahladZmazat').classList.toggle('d-none', !o.mozeZmazat);
+        $('nahladUpravit').classList.toggle('d-none', !o.mozeZmazat); // 3.25: upraviť smie len autor alebo admin
     }
 
     /* Hviezdičky: klik uloží, prejdenie myšou ukáže náhľad (ako pri receptoch). */

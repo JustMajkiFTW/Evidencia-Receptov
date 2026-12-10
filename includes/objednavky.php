@@ -202,7 +202,7 @@ function get_objednavky(PDO $pdo, ?int $userId, bool $jeAdmin): array
  * Fotka sa spracuje až po kontrole ostatných polí, aby po chybe neostal na disku zbytočný súbor.
  * Návrat: ['success' => bool, 'error' => ?string, 'id' => int]
  */
-function save_objednavka(PDO $pdo, int $id, int $userId, array $vstup, ?array $foto = null, bool $odstranitFotku = false): array
+function save_objednavka(PDO $pdo, int $id, int $userId, array $vstup, ?array $foto = null, bool $odstranitFotku = false, bool $jeAdmin = false): array
 {
     if (!objednavky_available($pdo)) {
         return ['success' => false, 'error' => 'Objednané jedlo ešte nie je v databáze pripravené (sql/migracia-2.2.sql).'];
@@ -234,13 +234,17 @@ function save_objednavka(PDO $pdo, int $id, int $userId, array $vstup, ?array $f
     $jeNova = $id <= 0; // nová objednávka → upozornenie ostatným (index.php)
     $staraFotka = null;
     if ($id > 0) {
-        $existuje = $pdo->prepare('SELECT ' . ($fotky ? 'foto' : "''") . ' FROM objednane_jedla WHERE id = ?');
+        $existuje = $pdo->prepare('SELECT pridal, ' . ($fotky ? 'foto' : "''") . ' AS foto FROM objednane_jedla WHERE id = ?');
         $existuje->execute([$id]);
-        $staraFotka = $existuje->fetchColumn();
-        if ($staraFotka === false) {
+        $povodna = $existuje->fetch(PDO::FETCH_ASSOC);
+        if ($povodna === false) {
             return ['success' => false, 'error' => 'Táto objednávka už neexistuje (niekto ju medzitým zmazal).'];
         }
-        $staraFotka = $staraFotka ?: null;
+        // 3.25: upraviť ju môže len ten, kto ju zapísal, alebo admin — rovnako ako zmazať (kontrola na serveri)
+        if (!$jeAdmin && (int) $povodna['pridal'] !== $userId) {
+            return ['success' => false, 'error' => 'Upraviť ju môže len ten, kto ju zapísal, alebo admin.'];
+        }
+        $staraFotka = $povodna['foto'] ?: null;
     }
 
     // Fotka: rovnaké spracovanie ako pri receptoch, len do uploads/objfood/.
