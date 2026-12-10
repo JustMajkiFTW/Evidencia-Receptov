@@ -266,6 +266,8 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
             </ul>
         </section>
 
+        <!-- 4.0: karty vpravo v jednom stĺpci a na pevno (nelepia sa pri scrollovaní, je ich viac) -->
+        <div class="sprava-stlpec">
         <section class="sprava-karta" aria-labelledby="novyNadpis">
             <h2 class="sprava-karta-nadpis" id="novyNadpis"><i class="bi bi-person-plus" aria-hidden="true"></i>Pridať používateľa</h2>
             <p class="sprava-popis"><?= $rodinyZapnute ? 'Ľudia sa vedia zaregistrovať aj sami. Účet vytvorený tu bude v tvojej rodine.' : 'Verejná registrácia nie je, účty vytváraš tu.' ?> Heslo mu potom pošli, appka ho ukáže len raz.</p>
@@ -371,6 +373,7 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
             </script>
             <?php endif; ?>
         </section>
+        </div>
     </div>
 <?php sprava_koniec($pdo); ?>
 </body>
