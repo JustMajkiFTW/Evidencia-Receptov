@@ -3,10 +3,9 @@
  * weby.php — test receptov z kuchárskych webov (verzia 3.9, správa webov a poradie 3.10), bez siete a bez databázy.
  *
  * Overí: ktoré adresy appka otvorí (len Varecha.sk, Recepty.sk, Dobrú chuť), čistenie adries,
- * pravidlá robots.txt, čítanie receptu zo stránky (schema.org Recipe v JSON-LD), kmene slov
- * a párovanie surovín v akcii na riadky surovín receptu (aj v inom páde, s množstvom),
- * text upozornenia na tip z webu a že bez kľúča k AI sa na weboch nič nehľadá; (3.10) adresa webu zo Správy,
- * kľúč nového webu, web podľa názvu v inom páde, poradie tipu na obed (weby → kuchárky → appka) a hľadanie
+ * pravidlá robots.txt, čítanie receptu zo stránky (schema.org Recipe v JSON-LD), kmene slov,
+ * tip na obed (3.24: náhodne zo zásoby hlavných jedál, nie ten istý ako minule) a že bez kľúča k AI sa na weboch
+ * nič nehľadá; (3.10) adresa webu zo Správy, kľúč nového webu, web podľa názvu v inom páde a hľadanie
  * podľa priority webov s falošnou AI (FALOSNA_AI=adresa, voliteľné).
  *
  * Použitie: php testy/weby.php   (návratový kód 0 = všetko sedí)
@@ -114,38 +113,57 @@ over($r3 !== null && $r3['nazov'] === 'Kurací perkelt s haluškami' && $r3['sur
     json_encode($r3, JSON_UNESCAPED_UNICODE));
 over(weby_recept_z_html('<html><body><h2>Suroviny</h2><p>Len text bez zoznamu.</p></body></html>') === null, 'Bez zoznamu surovín nie je recept');
 
-echo "Suroviny v akcii\n";
+echo "Kmene slov\n";
 over(weby_kmen('prsia') === 'prs' && weby_kmen('prs') === 'prs' && weby_kmen('kuracich') === 'kurac' && weby_kmen('kuracie') === 'kurac'
     && weby_kmen('papriky') === 'paprik' && weby_kmen('paprika') === 'paprik', 'Kmene slov bez pádovej koncovky');
 over(weby_kmen('maslo') !== weby_kmen('maso') && weby_kmen('ryza') === 'ryz' && weby_kmen('syr') === 'syr', 'Maslo ≠ mäso, krátke slová ostanú');
-$akcia = static fn(string $s, int $id, float $cena): array => ['surovina' => $s, 'surovina_id' => $id, 'produkt' => $s . ' v akcii', 'cena' => $cena,
-    'povodna_cena' => $cena + 1, 'podmienka' => null];
-$vAkcii = ['Kuracie prsia' => $akcia('Kuracie prsia', 1, 5.99), 'Paprika' => $akcia('Paprika', 2, 0.99), 'Smotana na varenie' => $akcia('Smotana na varenie', 3, 0.79),
-    'Ryža' => $akcia('Ryža', 4, 1.29), 'Maslo' => $akcia('Maslo', 5, 1.99), 'Kuracie stehná' => $akcia('Kuracie stehná', 6, 3.49)];
-$najdene = weby_suroviny_v_akcii($r['suroviny'] ?? [], $vAkcii);
-$mena = array_column($najdene, 'nazov');
-over($mena === ['Kuracie prsia', 'Paprika', 'Smotana na varenie', 'Ryža'], 'Nájde 4 suroviny v inom páde, maslo ani stehná nie', json_encode($mena, JSON_UNESCAPED_UNICODE));
-over(($najdene[0]['mnozstvo'] ?? null) === 500.0 && ($najdene[0]['jednotka'] ?? null) === 'g' && ($najdene[2]['mnozstvo'] ?? null) === 200.0
-    && ($najdene[2]['jednotka'] ?? null) === 'ml' && ($najdene[0]['cena'] ?? null) === 5.99 && ($najdene[0]['surovina_id'] ?? null) === 1,
-    'Množstvo a jednotka z riadku, cena a surovina z akcie', json_encode($najdene[0] ?? null, JSON_UNESCAPED_UNICODE));
-over(weby_suroviny_v_akcii(['200 g bravčového mäsa'], ['Maslo' => $akcia('Maslo', 5, 1.99)]) === [], 'Mäso sa nezamení s maslom');
-$akcie = [['obchod' => 'lidl', 'surovina' => 'Maslo'] + $akcia('Maslo', 5, 1.99), ['obchod' => 'lidl', 'surovina' => 'Maslo'] + $akcia('Maslo', 5, 1.49),
-    ['obchod' => 'tesco', 'surovina' => 'Ryža'] + $akcia('Ryža', 4, 1.29), ['obchod' => 'lidl', 'surovina' => 'Soľ'] + $akcia('Soľ', 9, 0.3)];
-$lidl = letaky_v_akcii_v_obchode($akcie, 'lidl');
-over(array_keys($lidl) === ['Maslo'] && $lidl['Maslo']['cena'] === 1.49, 'Suroviny v akcii v obchode: najlacnejšia akcia, soľ sa neráta');
 
-echo "Upozornenie a vypnutie\n";
-$u = letaky_upozornenie_text(['obchod' => 'lidl', 'nazov' => 'Kurací perkelt', 'web' => 'varecha', 'suroviny' => array_slice($najdene, 0, 3)]);
-over(str_contains($u['text'], 'recept z Varecha.sk') && str_contains($u['nadpis'], 'Kurací perkelt'), 'Upozornenie na tip týždňa uvedie web', $u['text']);
+echo "Vypnutie a tip na obed\n";
 putenv('ANTHROPIC_API_KEY=');
 putenv('GEMINI_API_KEY=');
-over(!weby_zapnute() && weby_hladaj('Nájdi recepty: guláš') === [] && weby_tipy_pre_obchod('lidl', []) === [], 'Bez kľúča Claude/Gemini sa na weboch nič nehľadá');
+over(!weby_zapnute() && weby_hladaj('Nájdi recepty: guláš') === [] && !weby_tip_treba_pripravit(), 'Bez kľúča Claude/Gemini sa na weboch nič nehľadá');
 putenv('GEMINI_API_KEY=test');
 putenv('RECEPTY_WEBY=0');
 over(!weby_zapnute(), 'RECEPTY_WEBY=0 recepty z webov vypne');
 putenv('RECEPTY_WEBY');
 over(weby_zapnute() && weby_ai_sluzby() === ['gemini'], 'S kľúčom Gemini je hľadanie zapnuté');
 over(isset(weby_nacitaj('https://zly-web.sk/recept')['chyba']), 'Recept z iného webu sa neotvorí');
+// 3.24: tip na obed — náhodne zo zásoby hlavných jedál, nie ten istý ako minule; zásoba platí týždeň a pre tie isté weby
+$tipSubor = weby_tip_subor();
+$tipZaloha = is_file($tipSubor) ? file_get_contents($tipSubor) : null;
+try {
+    $tipy = [['web' => 'varecha', 'url' => 'https://varecha.pravda.sk/recepty/a/1-recept.html', 'nazov' => 'Perkelt'],
+        ['web' => 'dobruchut', 'url' => 'https://dobruchut.aktuality.sk/recept/2/b/', 'nazov' => 'Rizoto']];
+    $ulozTipy = static fn(array $data) => file_put_contents($tipSubor, json_encode($data, JSON_UNESCAPED_UNICODE));
+    @unlink($tipSubor);
+    over(weby_tip_treba_pripravit() && weby_tip_nahodny() === null, 'Bez zásoby sa tip hľadá a na úvode žiadny nie je');
+    $ulozTipy(['znacka' => weby_tip_znacka(), 'cas' => time(), 'tipy' => $tipy, 'chyba' => null]);
+    $vybrane = [];
+    $ok = true;
+    $minule = null;
+    for ($i = 0; $i < 12; $i++) {
+        $t = weby_tip_nahodny($minule);
+        $ok = $ok && $t !== null && $t['url'] !== $minule;
+        $minule = $t['url'] ?? null;
+        $vybrane[$minule] = true;
+    }
+    over(!weby_tip_treba_pripravit() && $ok && count($vybrane) === 2, 'Tip zo zásoby: pri každom otvorení iný ako minule');
+    over(weby_tip_nahodny(null) !== null && (weby_tip_nahodny($tipy[0]['url'])['url'] ?? '') === $tipy[1]['url'], 'Nie ten istý ako minule');
+    $ulozTipy(['znacka' => weby_tip_znacka(), 'cas' => time() - 8 * 86400, 'tipy' => $tipy, 'chyba' => null]);
+    over(weby_tip_treba_pripravit() && weby_tip_nahodny() !== null, 'Zásoba staršia ako týždeň sa hľadá znova (dovtedy platí stará)');
+    $ulozTipy(['znacka' => 'ine-weby', 'cas' => time(), 'tipy' => $tipy, 'chyba' => null]);
+    over(weby_tip_treba_pripravit() && weby_tip_nahodny() === null, 'Po zmene webov v Správe stará zásoba neplatí');
+    $ulozTipy(['znacka' => weby_tip_znacka(), 'cas' => time() - 2 * 3600, 'tipy' => [], 'chyba' => 'Gemini: 429']);
+    $poChybe = weby_tip_treba_pripravit();
+    $ulozTipy(['znacka' => weby_tip_znacka(), 'cas' => time() - 2 * 3600, 'tipy' => [], 'chyba' => null]);
+    over($poChybe && !weby_tip_treba_pripravit(), 'Prázdna zásoba: po chybe AI znova o hodinu, inak až o 12 hodín');
+} finally {
+    if ($tipZaloha !== null) {
+        file_put_contents($tipSubor, $tipZaloha);
+    } else {
+        @unlink($tipSubor);
+    }
+}
 putenv('GEMINI_API_KEY=');
 
 echo "Správa webov a poradie (3.10)\n";
@@ -161,10 +179,6 @@ over(weby_novy_kluc('dobruchut.aktuality.sk', []) === 'dobruchut' && weby_novy_k
     && strlen(weby_novy_kluc('velmidlhynazovkucharskehowebu.sk', [])) <= 20, 'Kľúč nového webu: pôvodný späť, inak z domény, jedinečný, krátky');
 over(weby_najdi_web('Dobrej chuti') === 'dobruchut' && weby_najdi_web('na Varechu') === 'varecha' && weby_najdi_web('recepty.sk') === 'receptysk'
     && weby_najdi_web('dobruchut.aktuality.sk') === 'dobruchut' && weby_najdi_web('Toprecepty') === null, 'Web podľa názvu v inom páde alebo adresy');
-$zasoba = [['druh' => 'recept', 'kluc' => 'r1'], ['druh' => 'kucharka', 'kluc' => 'k1'], ['druh' => 'web', 'kluc' => 'w1'], ['druh' => 'web', 'kluc' => 'w2']];
-over(letaky_tip_zo_zasoby($zasoba, 'w1')['kluc'] === 'w2' && letaky_tip_zo_zasoby($zasoba, 'w2')['kluc'] === 'w1', 'Tip na obed najprv z webov (a nie ten istý ako minule)');
-over(letaky_tip_zo_zasoby(array_slice($zasoba, 0, 2), 'k1')['kluc'] === 'k1' && letaky_tip_zo_zasoby([$zasoba[0]])['kluc'] === 'r1'
-    && letaky_tip_zo_zasoby([]) === null, 'Bez webov kuchárky (aj keď je jediná), bez kuchárok recepty z appky');
 
 echo "Priame hľadanie na webe (3.10.2)\n";
 $uvodHtml = '<html><head><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","url":"https://dobruchut.aktuality.sk/",'
@@ -197,8 +211,6 @@ over(weby_odkazy_receptov($dcHtml, 'https://dobruchut.aktuality.sk/vyhladavanie/
     json_encode(weby_odkazy_receptov($dcHtml, 'https://dobruchut.aktuality.sk/vyhladavanie/?q=kuracie', 'dobruchut', 8)));
 over(weby_web_z_adresy('https://recepty.aktuality.sk/recept/123/gulas/') === 'receptysk' && weby_web_z_adresy('https://www.recepty.sk/x') === null,
     'Recepty.sk sú na recepty.aktuality.sk');
-over(weby_dotazy_z_akcii(['Banány' => [], 'Avokádo' => [], 'Bravčová krkovička' => [], 'Kuracie prsia' => []]) === ['Bravčová krkovička', 'Kuracie prsia']
-    && weby_dotazy_z_akcii(['Banány' => [], 'Avokádo' => []], 1) === ['Banány'], 'Na priame hľadanie tipov najprv mäso a ryby');
 
 // Hľadanie podľa priority s falošnou AI: na každý web sa pýta zvlášť, appka nechá len adresy z toho webu
 $falosna = getenv('FALOSNA_AI') ?: '';
@@ -217,12 +229,6 @@ if ($falosna !== '') {
     $GLOBALS['weby_chyba'] = null;
     over(weby_hladaj_na_webe('Nájdi recept „Guláš test ' . getmypid() . '“.', 'varecha', 3) === [] && ($GLOBALS['weby_chyba'] ?? null) === null,
         'Claude hľadá na webe bez chyby (bez polohy SK, len na jednom webe)', (string) ($GLOBALS['weby_chyba'] ?? ''));
-    // Letáky cez Claude (3.10.3): PDF letáka ako dokument, keď Gemini nestíha
-    $l = letaky_claude('AKCIOVÝ LETÁK (test)', ['text' => 'Vypíš potraviny v akcii.', 'subor' => __DIR__ . '/kucharka-test.pdf', 'mime' => 'application/pdf']);
-    $akcieL = $l['ok'] ? (ai_json_z_textu($l['text'])['akcie'] ?? []) : [];
-    over(($akcieL[0]['surovina'] ?? '') === 'Maslo', 'Leták prečíta aj Claude (PDF ako dokument)', $l['chyba'] ?? '');
-    putenv('GEMINI_API_KEY=');
-    over(letaky_ai_dostupne() && letaky_claude_dostupny(), 'Letáky sa dajú čítať aj len s kľúčom Claude');
     putenv('ANTHROPIC_API_KEY=');
     putenv('AI_PORADIE');
 }

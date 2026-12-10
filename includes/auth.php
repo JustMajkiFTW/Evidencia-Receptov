@@ -50,8 +50,8 @@ const ROLY = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ', 'admin' => 'A
 const ROLY_POPIS = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ (len pozerá)', 'admin' => 'Admin (aj Správa)'];
 
 /** Akcie appky (index.php), ktoré smie aj pozerateľ — len čítanie a jeho vlastné nastavenia. */
-const POZERATEL_AKCIE = ['get_logs', 'save_push_subscription', 'shopping_get', 'objednavky_get', 'letaky_get', 'letaky_kontrola',
-    'letaky_uvod_priprav', 'prehliadka_hotova', 'prehliadka_stav', 'prehliadka_rada', 'hlas_priprav', 'asistent_hlas', 'jazyk_nastav',
+const POZERATEL_AKCIE = ['get_logs', 'save_push_subscription', 'shopping_get', 'objednavky_get',
+    'web_tip_priprav', 'prehliadka_hotova', 'prehliadka_stav', 'prehliadka_rada', 'hlas_priprav', 'asistent_hlas', 'jazyk_nastav',
     'asistent', 'preklad_doplnit', 'preklad_vopred']; // AI asistentka áno, ale bez nástrojov, ktoré zapisujú (POZERATEL_BEZ_NASTROJOV)
 
 /** Nástroje AI asistentky, ktoré pozerateľ nedostane (3.8) — všetko, čo niečo zapisuje. */
@@ -459,7 +459,7 @@ function attempt_password_login(PDO $pdo, string $username, string $password): ?
  * 3.23: zmazanie používateľa so všetkými jeho osobnými záznamami (GDPR čl. 17).
  * Časť tabuliek nemá cudzí kľúč s ON DELETE CASCADE, preto sa mažú tu:
  * prihlásenia na zariadeniach, odtlačky (passkey), záznamy o použití AI,
- * pridané tipy z letákov a pokusy o prihlásenie. Recepty, fotky, história
+ * pridané tipy zo zrušených letákov (3.24) a pokusy o prihlásenie. Recepty, fotky, história
  * varenia a nákup ostávajú rodine — bez mena (appka ich spája cez LEFT JOIN).
  * Tabuľky z novších migrácií nemusia existovať, preto každá zvlášť v try.
  */

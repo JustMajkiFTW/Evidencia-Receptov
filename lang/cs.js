@@ -45,20 +45,17 @@ window.APP_PREKLAD = {
   "AI hlas teraz nejde, ťukni na reproduktor o chvíľu.": "AI hlas teď nefunguje, klepni na reproduktor za chvilku.",
   "AI hlas teraz nejde.": "AI hlas teď nefunguje.",
   "AI teraz hodnoty neodhadla. Skús to neskôr.": "AI teď hodnoty neodhadla. Zkus to později.",
-  "AI číta leták… (aj minútu, môžeš zatiaľ robiť niečo iné)": "AI čte leták… (i minutu, můžeš zatím dělat něco jiného)",
   "Admin": "Admin",
   "Admin (aj Správa)": "Admin (i Správa)",
   "Adresa je skopírovaná.": "Adresa je zkopírovaná.",
   "Adresa pre AI asistenta": "Adresa pro AI asistenta",
   "Adresu podrž prstom a skopíruj ručne.": "Adresu podrž prstem a zkopíruj ručně.",
   "Adresu sa nepodarilo vytvoriť.": "Adresu se nepodařilo vytvořit.",
-  "Ahoj, tu Varečka. Čo dnes uvaríme? Pozriem do receptov aj do letákov.": "Ahoj, tady Varečka. Co dnes uvaříme? Podívám se do receptů i do letáků.",
   "Aj v bezplatnej verzii Claude sa dá pridať jeden vlastný konektor. Funguje to aj s inými asistentmi, ktorí podporujú vlastné MCP konektory.": "I v bezplatné verzi Claude se dá přidat jeden vlastní konektor. Funguje to i s jinými asistenty, kteří podporují vlastní MCP konektory.",
   "Ak máš iOS starší než 16.4, notifikácie na tomto zariadení nie sú dostupné.": "Pokud máš iOS starší než 16.4, notifikace na tomto zařízení nejsou dostupné.",
   "Ak už appku na ploche máš, otvor ju odtiaľ.": "Pokud už appku na ploše máš, otevři ji odtud.",
   "Akcia zlyhala.": "Akce selhala.",
   "Akcie": "Akce",
-  "Akcie z letákov zatiaľ nie sú načítané.": "Akce z letáků zatím nejsou načtené.",
   "Ako chceš tento kľúč pomenovať?": "Jak chceš tento klíč pojmenovat?",
   "Ako chutilo?": "Jak chutnalo?",
   "Ako ich povoliť": "Jak je povolit",
@@ -66,13 +63,11 @@ window.APP_PREKLAD = {
   "Ako sa jedlo volá a ako dlho trvá": "Jak se jídlo jmenuje a jak dlouho trvá",
   "Ako sa jedlo volá a pre koľkých je": "Jak se jídlo jmenuje a pro kolik lidí je",
   "Ako sa varí a ako jedlo vyzerá": "Jak se vaří a jak jídlo vypadá",
-  "Aktuálny leták": "Aktuální leták",
   "Appka ich sama zapnúť nemôže. Povoľ ich v nastaveniach — ukážem ti kde.": "Appka je sama zapnout nemůže. Povol je v nastavení — ukážu ti kde.",
   "Appku": "Appku",
   "Appku otvor z ikony na ploche a klikni znova na": "Appku otevři z ikony na ploše a klikni znovu na",
   "Apríl": "Duben",
   "Asistent premýšľa": "Asistent přemýšlí",
-  "Aspoň tri suroviny receptu sú v akcii v jednom obchode.": "Aspoň tři suroviny receptu jsou v akci v jednom obchodě.",
   "August": "Srpen",
   "Bez internetu sa to nedá. Recepty si teraz môžeš len pozerať.": "Bez internetu to nejde. Recepty si teď můžeš jen prohlížet.",
   "Bez pripojenia": "Bez připojení",
@@ -163,7 +158,6 @@ window.APP_PREKLAD = {
   "Hotovo": "Hotovo",
   "Hotovo, túto časť už poznáš.": "Hotovo, tuhle část už znáš.",
   "Hľadanie receptov": "Hledání receptů",
-  "Letáky a objednané jedlo": "Letáky a objednané jídlo",
   "Ladenie sprievodcu": "Ladění průvodce",
   "Záznam sprievodcu": "Záznam průvodce",
   "Ladenie: zapnuté": "Ladění: zapnuto",
@@ -174,14 +168,12 @@ window.APP_PREKLAD = {
   "Sem napíšeš, čo treba kúpiť, aj s množstvom, napríklad 2 l mlieko. V obchode položku odškrtneš a ostatní to hneď uvidia.": "Sem napíšeš, co je potřeba koupit, i s množstvím, například 2 l mléko. V obchodě položku odškrtneš a ostatní to hned uvidí.",
   "Recept môžeš odfotiť a umelá inteligencia ho vyplní za teba, alebo ho napíšeš ručne. Uloží sa až tlačidlom Uložiť.": "Recept můžeš vyfotit a umělá inteligence ho vyplní za tebe, nebo ho napíšeš ručně. Uloží se až tlačítkem Uložit.",
   "Ťukni na mikrofón a povedz, čo potrebuješ, napríklad: čo uvariť na obed? Odpoviem aj nahlas.": "Klepni na mikrofon a řekni, co potřebuješ, například: co uvařit k obědu? Odpovím i nahlas.",
-  "Tu sú letáky obchodov. Ťukni na Akcie pri obchode a uvidíš, čo je v zľave. Pri receptoch ti appka ukáže suroviny v akcii.": "Tady jsou letáky obchodů. Klepni na Akce u obchodu a uvidíš, co je ve slevě. U receptů ti appka ukáže suroviny v akci.",
   "Sem si zapíšete jedlo, ktoré ste si objednali domov, aj s cenou. Appka spočíta, koľko ste za mesiac minuli.": "Sem si zapíšete jídlo, které jste si objednali domů, i s cenou. Appka spočítá, kolik jste za měsíc utratili.",
   "Zapnúť upozornenia": "Zapnout upozornění",
   "Tento tip je z kuchárskeho webu. Tlačidlom Uložiť do appky ho pridáš medzi vaše recepty, aj so surovinami a postupom.": "Tento tip je z kuchařského webu. Tlačítkem Uložit do appky ho přidáš mezi vaše recepty, i se surovinami a postupem.",
   "Takto vyzerá recept. Zatiaľ tu žiadny nie je, tak som pripravila ukážku. Ťukni naň a pozrieme sa dovnútra.": "Takhle vypadá recept. Zatím tu žádný není, tak jsem připravila ukázku. Klepni na něj a podíváme se dovnitř.",
   "Tu sú príklady, čo sa ma môžeš opýtať. Recept ti nájdem aj na kuchárskych weboch, stačí povedať: nájdi na internete recept na perkelt.": "Tady jsou příklady, na co se mě můžeš zeptat. Recept ti najdu i na kuchařských webech, stačí říct: najdi na internetu recept na perkelt.",
   "Tu si zapíšete jedlo, ktoré ste si objednali domov, napríklad z Woltu. Appka spočíta, koľko ste za mesiac minuli.": "Tady si zapíšete jídlo, které jste si objednali domů, například z Woltu. Appka spočítá, kolik jste za měsíc utratili.",
-  "Vľavo sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.": "Vlevo jsou letáky obchodů. Uvidíš, co je v akci, a u receptů, co se vyplatí koupit.",
   "Nastavenia sú tiež v ponuke Viac. Ťukni na ňu.": "Nastavení jsou také v nabídce Více. Klepni na ni.",
   "Tu zapneš upozornenia. Telefón ti dá vedieť, keď niekto pridá recept, niečo uvarí alebo pridá do nákupu.": "Tady zapneš upozornění. Telefon ti dá vědět, když někdo přidá recept, něco uvaří nebo přidá do nákupu.",
   "Tu zapneš upozornenia. Prehliadač ti dá vedieť, keď niekto pridá recept, niečo uvarí alebo pridá do nákupu.": "Tady zapneš upozornění. Prohlížeč ti dá vědět, když někdo přidá recept, něco uvaří nebo přidá do nákupu.",
@@ -222,7 +214,6 @@ window.APP_PREKLAD = {
   "Hľadať v akciách": "Hledat v akcích",
   "Hľadať v kuchárkach": "Hledat v kuchařkách",
   "Hľadať v objednanom jedle": "Hledat v objednaném jídle",
-  "Hľadať, napr. maslo…": "Hledat, např. máslo…",
   "Ikona na ploche, upozornenia": "Ikona na ploše, upozornění",
   "Internet je späť": "Internet je zpět",
   "Internet je späť. Najprv ťukni hore na „Načítať aktuálne recepty“.": "Internet je zpět. Nejdřív klepni nahoře na „Načíst aktuální recepty“.",
@@ -253,13 +244,10 @@ window.APP_PREKLAD = {
   "Kategórie receptov": "Kategorie receptů",
   "Kategórie receptov — Správa — Evidencia receptov": "Kategorie receptů — Správa — Evidence receptů",
   "Kategórie sú tlačidlá nad receptami a výber vo formulári, v tomto poradí. Premenovanie zmení názov pri všetkých receptoch tejto kategórie. Zmazať sa dá len kategória, ktorú nepoužíva žiadny recept.": "Kategorie jsou tlačítka nad recepty a výběr ve formuláři, v tomto pořadí. Přejmenování změní název u všech receptů této kategorie. Smazat jde jen kategorie, kterou nepoužívá žádný recept.",
-  "Kaufland, Tesco, Lidl, Billa": "Kaufland, Tesco, Lidl, Billa",
   "Kedy": "Kdy",
   "Kedy sa varilo": "Kdy se vařilo",
   "Kedy ste ho naposledy varili?": "Kdy jste ho naposledy vařili?",
-  "Keď appka akcie obchodu sama nenačíta, nahraj leták v PDF alebo fotku strany. AI z neho prečíta potraviny v akcii.": "Když appka akce obchodu sama nenačte, nahraj leták v PDF nebo fotku stránky. AI z něj přečte potraviny v akci.",
   "Keď si niečo objednáte, zapíš to tlačidlom": "Když si něco objednáte, zapiš to tlačítkem",
-  "Keď vyjde nový leták, príde upozornenie.": "Když vyjde nový leták, přijde upozornění.",
   "Klikni na": "Klikni na",
   "Konzervy": "Konzervy",
   "Kopírovať": "Kopírovat",
@@ -272,17 +260,7 @@ window.APP_PREKLAD = {
   "Kuchárky v PDF — Správa — Evidencia receptov": "Kuchařky v PDF — Správa — Evidence receptů",
   "Len kúpené": "Jen koupené",
   "Leták": "Leták",
-  "Leták je nahratý. AI z neho číta akcie, o chvíľu sa ukážu.": "Leták je nahraný. AI z něj čte akce, za chvilku se ukážou.",
-  "Leták môže nahrať len admin.": "Leták může nahrát jen admin.",
-  "Leták môže znova prečítať len admin.": "Leták může znovu přečíst jen admin.",
-  "Leták neexistuje.": "Leták neexistuje.",
-  "Leták od": "Leták od",
-  "Leták sa nepodarilo nahrať (možno je súbor príliš veľký).": "Leták se nepodařilo nahrát (možná je soubor příliš velký).",
-  "Leták v PDF alebo fotka": "Leták v PDF nebo fotka",
   "Letáky": "Letáky",
-  "Letáky alebo nákupný zoznam ešte nie sú v databáze pripravené.": "Letáky nebo nákupní seznam ještě nejsou v databázi připravené.",
-  "Letáky obchodov": "Letáky obchodů",
-  "Letáky sa nepodarilo načítať. Skús to znova.": "Letáky se nepodařilo načíst. Zkus to znovu.",
   "Marec": "Březen",
   "Mazanie zlyhalo, skúste to znova.": "Mazání selhalo, zkuste to znovu.",
   "Mazanie zlyhalo.": "Mazání selhalo.",
@@ -315,12 +293,8 @@ window.APP_PREKLAD = {
   "Na túto akciu nemáš oprávnenie.": "Na tuto akci nemáš oprávnění.",
   "Na webe obchodu ›": "Na webu obchodu ›",
   "Na zozname nie je nič na kúpenie.": "Na seznamu není nic ke koupi.",
-  "Nahraj leták v PDF alebo fotku (JPG, PNG).": "Nahraj leták v PDF nebo fotku (JPG, PNG).",
-  "Nahratý leták": "Nahraný leták",
-  "Nahratý leták sa neukladá — nahraj ho znova.": "Nahraný leták se neukládá — nahraj ho znovu.",
   "Nahrať": "Nahrát",
   "Nahrať kuchárky": "Nahrát kuchařky",
-  "Nahrať leták": "Nahrát leták",
   "Nahrávanie fotky zlyhalo, skús to znova.": "Nahrávání fotky selhalo, zkus to znovu.",
   "Nahrávka:": "Nahrávka:",
   "Nainštalovať appku": "Nainstalovat appku",
@@ -351,7 +325,6 @@ window.APP_PREKLAD = {
   "Načítaj aktuálne recepty, potom môžeš znova pridávať a upravovať.": "Načti aktuální recepty, pak můžeš znovu přidávat a upravovat.",
   "Načítavam dáta z databázy...": "Načítám data z databáze...",
   "Načítavam históriu...": "Načítám historii...",
-  "Načítavam letáky…": "Načítám letáky…",
   "Načítavam…": "Načítám…",
   "Načítať aktuálne recepty": "Načíst aktuální recepty",
   "Nechať tak": "Nechat být",
@@ -386,7 +359,6 @@ window.APP_PREKLAD = {
   "Nič sme nenašli": "Nic jsme nenašli",
   "Nič som nepočul. Ťukni na mikrofón a skús to znova.": "Nic jsem neslyšel. Klepni na mikrofon a zkus to znovu.",
   "Nič som nepočul. Ťukni na mikrofón a skús znova.": "Nic jsem neslyšel. Klepni na mikrofon a zkus znovu.",
-  "Nič také teraz v akcii nie je.": "Nic takového teď v akci není.",
   "Notifikácie": "Notifikace",
   "Notifikácie boli povolené!": "Notifikace byly povoleny!",
   "Notifikácie neboli povolené.": "Notifikace nebyly povoleny.",
@@ -402,7 +374,6 @@ window.APP_PREKLAD = {
   "Nové heslo": "Nové heslo",
   "Nové hodnotenie ⭐": "Nové hodnocení ⭐",
   "Novú fotku pridáš, keď jedlo uvaríte.": "Novou fotku přidáš, až jídlo uvaříte.",
-  "Nový leták": "Nový leták",
   "Nový recept": "Nový recept",
   "Nový recept z fotky": "Nový recept z fotky",
   "Nový recept 🍽️": "Nový recept 🍽️",
@@ -462,7 +433,6 @@ window.APP_PREKLAD = {
   "Ostatné": "Ostatní",
   "Otvor v prehliadači": "Otevři v prohlížeči",
   "Otvoriť": "Otevřít",
-  "Otvoriť leták": "Otevřít leták",
   "Otvoriť pôvodný recept": "Otevřít původní recept",
   "Otvoriť pôvodný web receptu": "Otevřít původní web receptu",
   "Otvoriť recept": "Otevřít recept",
@@ -511,7 +481,6 @@ window.APP_PREKLAD = {
   "Počet porcií": "Počet porcí",
   "Počúvam… ťukni znova, keď skončíš.": "Poslouchám… klepni znovu, až skončíš.",
   "Pre tento recept zatiaľ neexistuje žiadna história.": "Pro tento recept zatím neexistuje žádná historie.",
-  "Prehliadač nedovolil otvoriť okno s letákom.": "Prohlížeč nedovolil otevřít okno s letákem.",
   "Prehliadač nepodporuje priame zdieľanie — recept bol skopírovaný do schránky.": "Prohlížeč nepodporuje přímé sdílení — recept byl zkopírován do schránky.",
   "Prehliadač sa ešte opýta, či ju naozaj pridať — ťukni na": "Prohlížeč se ještě zeptá, jestli ji opravdu přidat — klepni na",
   "Prehliadka appky": "Prohlídka appky",
@@ -577,7 +546,6 @@ window.APP_PREKLAD = {
   "Recept bol vymazaný.": "Recept byl smazán.",
   "Recept môžeš odfotiť z kuchárky alebo z taniera a umelá inteligencia ho vyplní za teba, alebo ho napíšeš ručne. Teraz nič neukladáme, len sa pozeráme.": "Recept můžeš vyfotit z kuchařky nebo z talíře a umělá inteligence ho vyplní za tebe, nebo ho napíšeš ručně. Teď nic neukládáme, jen se díváme.",
   "Recept neexistuje.": "Recept neexistuje.",
-  "Recept z appky alebo z našich kuchárok, na ktorý sú suroviny v akcii v jednom obchode.": "Recept z appky nebo z našich kuchařek, na který jsou suroviny v akci v jednom obchodě.",
   "Recept z appky ›": "Recept z appky ›",
   "Recept z upozornenia sa nepodarilo otvoriť:": "Recept z upozornění se nepodařilo otevřít:",
   "Recept z upozornenia už neexistuje.": "Recept z upozornění už neexistuje.",
@@ -586,7 +554,6 @@ window.APP_PREKLAD = {
   "Recepty si môžeš pozerať ďalej. Pridávať a upravovať sa dá, až keď sa pripojenie vráti.": "Recepty si můžeš dál prohlížet. Přidávat a upravovat půjde, až se připojení vrátí.",
   "Recepty si môžeš pozerať, ale meniť ich teraz nemôžeš.": "Recepty si můžeš prohlížet, ale měnit je teď nemůžeš.",
   "Recepty z appky Claude": "Recepty z appky Claude",
-  "Recepty, na ktoré je teraz akcia": "Recepty, na které je teď akce",
   "Registrácia zlyhala.": "Registrace selhala.",
   "Reštartuj Brave a klikni znova na": "Restartuj Brave a klikni znovu na",
   "Reštaurácia": "Restaurace",
@@ -611,7 +578,6 @@ window.APP_PREKLAD = {
   "Skúsiť inú fotku": "Zkusit jinou fotku",
   "Skúsiť znova": "Zkusit znovu",
   "Soľ": "Sůl",
-  "Spojenie sa prerušilo, AI leták možno ešte číta. O chvíľu obnov Letáky.": "Spojení se přerušilo, AI leták možná ještě čte. Za chvilku obnov Letáky.",
   "Spracovaná": "Zpracovaná",
   "Spracovať": "Zpracovat",
   "Spracúvam…": "Zpracovávám…",
@@ -634,7 +600,6 @@ window.APP_PREKLAD = {
   "Suroviny bez kategórie": "Suroviny bez kategorie",
   "Suroviny pridané pri písaní receptov nemajú kategóriu, preto sú v nákupnom zozname v skupine „Ostatné“. Zaraď ich, oprav preklep v názve, alebo zlúč dve suroviny, ktoré sú to isté. Zmeny sa prejavia vo všetkých receptoch aj v nákupnom zozname.": "Suroviny přidané při psaní receptů nemají kategorii, proto jsou v nákupním seznamu ve skupině „Ostatní“. Zařaď je, oprav překlep v názvu, nebo slouč dvě suroviny, které jsou totéž. Změny se projeví ve všech receptech i v nákupním seznamu.",
   "Suroviny sa nepodarilo pridať do nákupu.": "Suroviny se nepodařilo přidat do nákupu.",
-  "Suroviny v akcii": "Suroviny v akci",
   "Suroviny — Správa — Evidencia receptov": "Suroviny — Správa — Evidence receptů",
   "Suroviny:": "Suroviny:",
   "Syry": "Sýry",
@@ -651,16 +616,12 @@ window.APP_PREKLAD = {
   "Tento tip už neplatí — akcie sa medzitým zmenili. Obnov stránku.": "Tento tip už neplatí — akce se mezitím změnily. Obnov stránku.",
   "Teraz nie": "Teď ne",
   "Tip na dnešný obed": "Tip na dnešní oběd",
-  "Tip na tento týždeň": "Tip na tento týden",
   "Tmavý motív": "Tmavý motiv",
   "Toto je recept. Ťukni naň a pozrieme sa dovnútra.": "Tohle je recept. Klepni na něj a podíváme se dovnitř.",
   "Toto používateľské meno už existuje.": "Toto uživatelské jméno už existuje.",
   "Tu hľadáš recepty. Pozri, napíšem sem kur a hneď sa ukážu recepty s kuracím mäsom.": "Tady hledáš recepty. Podívej, napíšu sem kur a hned se ukážou recepty s kuřecím masem.",
   "Tu je nákupný zoznam. Ťukni naň.": "Tady je nákupní seznam. Klepni na něj.",
-  "Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky je iný.": "Tady je tip na oběd: recept, na který jsou suroviny právě v akci. Při každém otevření appky je jiný.",
   "Tu pridáš nový recept. Skús to, ťukni naň.": "Tady přidáš nový recept. Zkus to, klepni na něj.",
-  "Tu sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.": "Tady jsou letáky obchodů. Uvidíš, co je v akci, a u receptů, co se vyplatí koupit.",
-  "Tu sú suroviny. Plusom a mínusom prepočítaš množstvá na viac alebo menej porcií. Zelený štítok ukáže, keď je surovina v akcii.": "Tady jsou suroviny. Plusem a mínusem přepočítáš množství na více nebo méně porcí. Zelený štítek ukáže, když je surovina v akci.",
   "Tu sú výživové hodnoty: kalórie, bielkoviny, sacharidy a tuky. Appka ich sama odhadne zo surovín.": "Tady jsou nutriční hodnoty: kalorie, bílkoviny, sacharidy a tuky. Appka je sama odhadne ze surovin.",
   "Tu vidíš kategóriu, ako dlho trvá príprava, pre koľko osôb je recept a kedy ste ho naposledy varili.": "Tady vidíš kategorii, jak dlouho trvá příprava, pro kolik osob je recept a kdy jste ho naposledy vařili.",
   "Tu vidíš, čo treba kúpiť. Zoznam spravujú ostatní v rodine a ty ho vidíš hneď, ako niečo pridajú.": "Tady vidíš, co je potřeba koupit. Seznam spravují ostatní v rodině a ty ho vidíš hned, jak něco přidají.",
@@ -752,7 +713,6 @@ window.APP_PREKLAD = {
   "Výživové hodnoty surovín": "Nutriční hodnoty surovin",
   "Včera": "Včera",
   "Vďaka za hodnotenie!": "Díky za hodnocení!",
-  "Vľavo nájdeš letáky obchodov a objednané jedlo.": "Vlevo najdeš letáky obchodů a objednané jídlo.",
   "Všeobecný odhad zo všetkých surovín.": "Obecný odhad ze všech surovin.",
   "Všeobecný odhad. Nezarátané (bez množstva alebo hodnôt):": "Obecný odhad. Nezapočítáno (bez množství nebo hodnot):",
   "Všetko": "Vše",
@@ -824,7 +784,6 @@ window.APP_PREKLAD = {
   "admin": "admin",
   "akcie sa nenačítali": "akce se nenačetly",
   "akcie sa čítajú…": "akce se čtou…",
-  "aktuálny leták": "aktuální leták",
   "alebo": "nebo",
   "alebo lístok s receptom": "nebo lístek s receptem",
   "apríla": "dubna",
@@ -866,8 +825,6 @@ window.APP_PREKLAD = {
   "ks": "ks",
   "kuchárky": "kuchařky",
   "l": "l",
-  "leták na webe obchodu": "leták na webu obchodu",
-  "leták v PDF": "leták v PDF",
   "láskavý": "laskavý",
   "marca": "března",
   "marci": "březnu",
@@ -929,8 +886,6 @@ window.APP_PREKLAD = {
   "ut": "út",
   "utorok": "úterý",
   "v Bille": "v Bille",
-  "v Kauflande": "v Kauflandu",
-  "v Lidli": "v Lidlu",
   "v Tescu": "v Tescu",
   "vytvorené": "vytvořeno",
   "včera": "včera",
@@ -954,7 +909,6 @@ window.APP_PREKLAD = {
   "Čas prípravy (najkratšie prvé)": "Čas přípravy (nejkratší první)",
   "Čas prípravy:": "Čas přípravy:",
   "Časti správy": "Části správy",
-  "Čo je v akcii": "Co je v akci",
   "Čo sme dlho nevarili?": "Co jsme dlouho nevařili?",
   "Čo sme mali": "Co jsme měli",
   "Čo treba kúpiť?": "Co je potřeba koupit?",
@@ -1053,7 +1007,17 @@ window.APP_PREKLAD = {
   "Súkromie a moje údaje": "Soukromí a moje údaje",
   "Čo appka ukladá, stiahnuť údaje": "Co appka ukládá, stáhnout údaje",
   "Hovorím AI hlasom… ťukni na mikrofón, ak chceš hovoriť ty.": "Mluvím AI hlasem… klepni na mikrofon, pokud chceš mluvit ty.",
-  "Používateľ zmazaný aj s prihláseniami a záznamami o použití AI. Recepty a história varenia ostali bez mena.": "Uživatel smazán i s přihlášeními a záznamy o použití AI. Recepty a historie vaření zůstaly bez jména."
+  "Používateľ zmazaný aj s prihláseniami a záznamami o použití AI. Recepty a história varenia ostali bez mena.": "Uživatel smazán i s přihlášeními a záznamy o použití AI. Recepty a historie vaření zůstaly bez jména.",
+  "Tu je tip na obed z kuchárskych webov. Pri každom otvorení appky je iný.": "Tady je tip na oběd z kuchařských webů. Při každém otevření appky je jiný.",
+  "Tlačidlom Uložiť do appky pridáš tip medzi vaše recepty, aj so surovinami a postupom.": "Tlačítkem Uložit do appky přidáš tip mezi vaše recepty, i se surovinami a postupem.",
+  "Tu sú suroviny. Plusom a mínusom prepočítaš množstvá na viac alebo menej porcií.": "Tady jsou suroviny. Plusem a mínusem přepočítáš množství na více nebo méně porcí.",
+  "Ahoj, tu Varečka. Čo dnes uvaríme? Pozriem do receptov aj na kuchárske weby.": "Ahoj, tady Varečka. Co dnes uvaříme? Podívám se do receptů i na kuchařské weby.",
+  "Recept na webe nemá zoznam surovín, otvor ho v prehliadači.": "Recept na webu nemá seznam surovin, otevři ho v prohlížeči.",
+  "Na úvode sa pri každom otvorení ukáže náhodne jeden z nich.": "Na úvodu se při každém otevření ukáže náhodně jeden z nich.",
+  "Ešte sa nehľadalo.": "Ještě se nehledalo.",
+  "Nenašiel sa žiadny recept na hlavné jedlo.": "Nenašel se žádný recept na hlavní jídlo.",
+  "Nenašiel sa žiadny recept. Pozri záznam nižšie.": "Nenašel se žádný recept. Podívej se na záznam níže.",
+  "Tipy z webov sa teraz hľadať nedajú (pozri upozornenie nižšie).": "Tipy z webů se teď hledat nedají (podívej se na upozornění níže)."
  },
  "vzory": [
   [
@@ -1393,10 +1357,6 @@ window.APP_PREKLAD = {
    "{x} a další ({n})"
   ],
   [
-   "v akcii {t} {x}",
-   "v akci {t} {x}"
-  ],
-  [
    "Ahoj {x}! Som {x}, tvoja pomocníčka v kuchyni. Prejdeme si appku spolu. Keď ťa poprosím, ťukni na miesto, ktoré ti ukážem.",
    "Ahoj {x}! Jsem {x}, tvoje pomocnice v kuchyni. Projdeme si appku spolu. Když tě poprosím, klepni na místo, které ti ukážu."
   ],
@@ -1451,30 +1411,6 @@ window.APP_PREKLAD = {
   [
    "krok {n} z {n}",
    "krok {n} z {n}"
-  ],
-  [
-   "{n} surovina v akcii",
-   "{n} surovina v akci"
-  ],
-  [
-   "{n} suroviny v akcii",
-   "{n} suroviny v akci"
-  ],
-  [
-   "{n} surovín v akcii",
-   "{n} surovin v akci"
-  ],
-  [
-   "Otvoriť leták {x}, aktuálny leták",
-   "Otevřít leták {x}, aktuální leták"
-  ],
-  [
-   "Otvoriť leták {x}",
-   "Otevřít leták {x}"
-  ],
-  [
-   "Leták od {t} {x}",
-   "Leták od {t} {x}"
   ],
   [
    "{t} {n} · {n} objednávka · {x}",
@@ -1713,28 +1649,8 @@ window.APP_PREKLAD = {
    "„{t}\" jste naposledy vařili před {n} dny. Co si ho zopakovat?"
   ],
   [
-   "Nový leták {x} 🗞️",
-   "Nový leták {x} 🗞️"
-  ],
-  [
-   "Leták {x} — ťukni a pozri si ho v appke.",
-   "Leták {x} — klepni a podívej se na něj v appce."
-  ],
-  [
-   "Nové letáky: {x} — ťukni a pozri si ho v appke.",
-   "Nové letáky: {x} — klepni a podívej se na ně v appce."
-  ],
-  [
    "Skús „{t}\" 🛒",
    "Zkus „{t}\" 🛒"
-  ],
-  [
-   "{x} sú v akcii {t} ({x}). Ťukni a pridám ich do nákupu.",
-   "{x} jsou v akci {t} ({x}). Klepni a přidám je do nákupu."
-  ],
-  [
-   "{x} sú v akcii {t}. Ťukni a pridám ich do nákupu.",
-   "{x} jsou v akci {t}. Klepni a přidám je do nákupu."
   ],
   [
    "Akcie sú prečítané ({n}).",
@@ -1743,10 +1659,6 @@ window.APP_PREKLAD = {
   [
    "Suroviny na „{t}\" už máš v nákupe.",
    "Suroviny na „{t}\" už máš v nákupu."
-  ],
-  [
-   "Na tento recept teraz v {x} nič v akcii nie je.",
-   "Na tento recept teď v {x} nic v akci není."
   ],
   [
    "Pozeráš recepty uložené v zariadení ({t}). Pridávať a upravovať sa dá, až keď bude internet.",
@@ -1799,6 +1711,30 @@ window.APP_PREKLAD = {
   [
    "{x} nedovoľuje, aby recepty čítali programy, otvor ho v prehliadači.",
    "{x} nedovoluje, aby recepty četly programy, otevři ho v prohlížeči."
+  ],
+  [
+   "Do nákupu som pridala suroviny na „{x}“ ({n}).",
+   "Do nákupu jsem přidala suroviny na „{x}“ ({n})."
+  ],
+  [
+   "Appka raz za týždeň nájde na weboch hore až {n} receptov na hlavné jedlo.",
+   "Appka jednou týdně najde na webech nahoře až {n} receptů na hlavní jídlo."
+  ],
+  [
+   "Hľadalo sa {x} (pre iné weby, bude sa hľadať znova).",
+   "Hledalo se {x} (pro jiné weby, bude se hledat znovu)."
+  ],
+  [
+   "Hľadalo sa {x}.",
+   "Hledalo se {x}."
+  ],
+  [
+   "Hotovo, receptov na tip: {n}. Podrobnosti sú nižšie.",
+   "Hotovo, receptů na tip: {n}. Podrobnosti jsou níže."
+  ],
+  [
+   "AI zlyhala: {x}",
+   "AI selhala: {x}"
   ]
  ]
 };

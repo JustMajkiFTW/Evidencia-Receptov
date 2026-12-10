@@ -1,7 +1,7 @@
 <?php
 /**
  * cron.php — pravidelná úloha appky: pripomienka „dlho ste nevarili", výživové hodnoty,
- * kuchárky v PDF a letáky obchodov (3.6: nové letáky, akcie cez AI, upozornenie na recepty v akcii).
+ * kuchárky v PDF a tip na dnešný obed z kuchárskych webov (3.24, letáky sú zrušené).
  *
  * Nastav v administrácii hostingu cron, ktorý raz denne (napr. o 17:00) zavolá:
  *   https://example.com/cron.php?key=TVOJ_KLUC
@@ -42,28 +42,14 @@ if (kucharky_available($pdo)) {
     }
 }
 
-// Letáky (3.6): nové letáky obchodov, akcie z nich (AI) a upozornenie na recepty, na ktoré sú suroviny v akcii.
+// Tip na dnešný obed (3.24, letáky sú zrušené): zásoba hlavných jedál z kuchárskych webov, raz za týždeň.
 require_once __DIR__ . '/includes/ai.php';
-require_once __DIR__ . '/includes/letaky.php';
-if (letaky_available($pdo)) {
-    if (letaky_automaticky()) {
-        foreach (letaky_zisti_nove($pdo) as $obchod => $poznamka) {
-            echo 'Leták ' . $obchod . ': ' . $poznamka . "\n";
-        }
-    }
-    foreach (letaky_precitaj_nove($pdo, 4) as $id => $vysledok) {
-        echo 'Akcie z letáka #' . $id . ': ' . ($vysledok['success'] ? $vysledok['pocet'] : $vysledok['error']) . "\n";
-    }
-    foreach (letaky_upozorni($pdo) as $text) {
-        echo 'Upozornenie: ' . $text . "\n";
-    }
-    $tipy = letaky_uvod_priprav($pdo); // tip na dnešný obed z kuchárok (3.7)
-    if ($tipy > 0) {
-        echo 'Tipy z kuchárok na úvod: ' . $tipy . "\n";
-    }
+require_once __DIR__ . '/includes/weby.php';
+if (weby_tip_treba_pripravit()) {
+    echo 'Tip na obed z webov: ' . count(weby_tip_priprav()) . " receptov\n";
 }
 
-// Čeština (3.8): čo ešte nemá preklad (recepty, suroviny, nákup, objednávky, nové akcie z letákov vyššie),
+// Čeština (3.8): čo ešte nemá preklad (recepty, suroviny, nákup, objednávky),
 // preloží AI vopred — appka je potom po česky hneď. Len keď má niekto češtinu.
 if (ai_dostupne() && preklady_available($pdo)) {
     echo 'Preklady doplnené: ' . preklad_cron($pdo, 5) . "\n";

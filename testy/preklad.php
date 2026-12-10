@@ -86,7 +86,7 @@ over(isset(ROLY['viewer'], ROLY['user'], ROLY['admin']) && rola_nazov('viewer') 
 over(rola_nazov('neznama') === 'Používateľ' && rola_nazov(null) === 'Používateľ', 'Neznáma rola sa ukáže ako Používateľ');
 $zapisy = ['add_recipe', 'update_recipe', 'delete_recipe', 'mark_made', 'rate_recipe', 'delete_photo', 'shopping_add_item', 'shopping_add_recipe',
     'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
-    'ai_rozpoznaj', 'ai_pripojenie_vytvor', 'letak_nahraj', 'letak_tip_do_nakupu', 'letak_recept_do_nakupu', 'letak_kucharka_do_nakupu'];
+    'ai_rozpoznaj', 'ai_pripojenie_vytvor', 'web_do_nakupu', 'web_recept'];
 over(!array_intersect($zapisy, POZERATEL_AKCIE), 'Pozerateľ nesmie žiadnu akciu, ktorá niečo zapisuje', implode(', ', array_intersect($zapisy, POZERATEL_AKCIE)));
 over(in_array('shopping_get', POZERATEL_AKCIE, true) && in_array('jazyk_nastav', POZERATEL_AKCIE, true), 'Pozerateľ smie čítať a zmeniť si jazyk');
 over(in_array('asistent', POZERATEL_AKCIE, true), 'Pozerateľ smie používať AI asistentku');

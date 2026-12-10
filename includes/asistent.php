@@ -81,7 +81,7 @@ function asistent_pokyny(PDO $pdo, array $pripojenie): string
     if (($pripojenie['role'] ?? '') === 'viewer') {
         // 3.8: pozerateľ appku len pozerá — Varečka mu hľadá, ukazuje a radí, ale nič nezapisuje
         $pokyny .= "\n\nPOZERATEĽ: Tento človek je v appke pozerateľ — recepty, nákup a históriu si môže len pozerať. "
-            . 'Nájdi mu recept, povedz alebo ukáž suroviny a postup, kedy a kto ho varil, ako chutil, čo je v akcii a čo by sa dalo uvariť, aj recept z kuchárky. '
+            . 'Nájdi mu recept, povedz alebo ukáž suroviny a postup, kedy a kto ho varil, ako chutil a čo by sa dalo uvariť, aj recept z kuchárky. '
             . 'Nič však neukladaj ani nemeň: nepridávaj recepty, neupravuj ich, nezapisuj varenie, nehodnoť a nepridávaj nič do nákupu — tie nástroje nemáš. '
             . 'Keď o to požiada, vľúdne povedz, že to v appke môže urobiť niekto iný z rodiny, a ponúkni, čo urobiť môžeš (napr. ukázať recept alebo ho uložiť do poznámok v telefóne).';
     }
@@ -140,10 +140,6 @@ function asistent_pokyny_sk(PDO $pdo, array $pripojenie): string
         . 'a zavolaj uprav_recept len so zmenami, bez potvrdene. Prehľad zmien (pred → po) ukáž pod ' . $o . ' a nahlas sa krátko opýtaj „Mám to uložiť?". '
         . 'Až po jasnom súhlase („áno", „ulož") zavolaj uprav_recept znova s tými istými zmenami a potvrdene: true. Opravu zapracuj a ukáž prehľad znova. '
         . 'Na úpravu nikdy nepoužívaj pridaj_recept. Mazať recepty ani fotky nevieš — na to nech použije appku. '
-        // 3.6: akcie v letákoch
-        . (letaky_available($pdo) && letaky_akcie_zapnute() ? 'Na otázky o akciách v obchodoch („čo je v akcii", „kde je lacné maslo", „je v akcii pivo alebo alkohol", „čo uvariť z akcií") použi akcie_v_letakoch — vráti ti recepty z appky aj strany našich kuchárok, na ktoré sú suroviny v akcii v jednom obchode, a tip týždňa; '
-            . 'nájdené recepty a tipy vypíš pod ' . $o . ' (názov, kuchárka a strana, obchod, suroviny v akcii s cenou). '
-            . 'Recept z kuchárky over cez hladaj_v_kucharkach a suroviny v akcii vieš pridať cez pridaj_do_nakupu. ' : '')
         . "\n\n"
         . (kucharky_pocet_stran($pdo) > 0
             ? 'Keď sa pýta, čo uvariť, alebo chce recept, ktorý v appke nie je, najprv pozri do rodinných kuchárok (hladaj_v_kucharkach) a odporuč recept odtiaľ aj s knihou a stranou; '

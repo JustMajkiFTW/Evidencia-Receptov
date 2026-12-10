@@ -16,7 +16,7 @@
     --app-font:        'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --app-font-nadpis: 'Newsreader Variable', 'Newsreader', Georgia, 'Times New Roman', serif;
     --app-font-cisla:  'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --app-akcia:       #166534;   /* šalviová: akcie v letákoch, kúpené v nákupe */
+    --app-akcia:       #166534;   /* šalviová: kúpené v nákupe, hotové kroky (3.24: letáky zrušené) */
     --app-on-akcia:    #FFFFFF;
 }
 
@@ -3119,86 +3119,6 @@ a.sprava-filter.is-active:hover { color: var(--app-on-accent); }
 .asistent-fotka-tlacidlo:focus-within { outline: 2px solid var(--app-accent); outline-offset: 2px; }
 .asistent-fotka-nahlad { display: block; max-width: 160px; max-height: 160px; margin-top: .4rem; border-radius: 10px; object-fit: cover; }
 
-/* ── Letáky (verzia 3.6) — samostatná stránka ako Objednané jedlo ── */
-.letaky-obsah,
-#strankaLetaky .app-hlavicka { max-width: 1100px; }
-@media (max-width: 767.98px) {
-    .letaky-obsah { padding: 1rem 1rem 0; }
-}
-.letaky-dlazdice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-@media (min-width: 768px) { .letaky-dlazdice { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.letak-obal { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
-/* Karta obchodu (3.7): biela karta v štýle appky, farba obchodu len v pásiku a v písmene */
-.letak-karta {
-    position: relative; gap: .5rem; padding: .875rem .875rem .875rem 1.125rem; overflow: hidden;
-    border: var(--app-okraj, 2px) solid var(--app-border); border-radius: 20px; background: var(--app-surface);
-}
-.letak-karta::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--obchod-farba); }
-.letak-hlava { display: flex; align-items: center; gap: .6rem; min-width: 0; }
-.letak-logo {
-    flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
-    background: var(--obchod-farba); color: var(--obchod-text); font-size: 1.3rem; font-weight: 800;
-}
-.letak-mena { display: flex; flex-direction: column; min-width: 0; }
-.letak-obchod { font-size: 1.15rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
-.letak-platnost { font-size: .9rem; color: var(--app-muted-text, var(--app-muted)); }
-.letak-pocet { font-size: .95rem; font-weight: 600; }
-.letak-tlacidla { display: flex; flex-direction: column; gap: .4rem; margin-top: auto; }
-.letak-tlacidla .btn { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: .4rem; font-weight: 700; border-radius: 14px; }
-.letak-otvorit { background: var(--app-accent); border-color: var(--app-accent); color: var(--app-on-accent); }
-.letak-otvorit:hover, .letak-otvorit:focus-visible { background: var(--app-accent); color: var(--app-on-accent); filter: brightness(1.08); }
-.letak-akcie-tlacidlo { border: var(--app-okraj, 2px) solid var(--app-border); background: var(--app-surface); color: inherit; }
-.letak-novy {
-    margin-left: auto; align-self: flex-start; padding: .15rem .5rem; border-radius: 999px;
-    background: #dc3545; color: #fff; font-size: .75rem; font-weight: 800; letter-spacing: .03em;
-}
-.letaky-admin summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: .25rem; }
-.letaky-admin summary small { font-weight: 400; color: var(--app-muted-text, var(--app-muted)); }
-.letaky-admin[open] summary { margin-bottom: .25rem; }
-.letak-chyba { font-size: .85rem; color: var(--bs-danger-text-emphasis, #b02a37); overflow-wrap: anywhere; }
-.letak-znova { align-self: flex-start; min-height: 40px; }
-.letak-dalsi { border: 0; background: none; padding: .2rem .1rem; text-align: left; font-size: .95rem; color: var(--bs-link-color); }
-.letaky-pozn { font-size: .9rem; color: var(--app-muted-text); margin: .5rem 0 0; }
-.letaky-sekcia { margin-top: 1.5rem; }
-.letaky-nadpis { font-weight: 700; font-size: 1.1rem; margin-bottom: .5rem; }
-.letaky-recept {
-    display: flex; flex-direction: column; align-items: flex-start; width: 100%; gap: .15rem; margin-bottom: .5rem;
-    padding: .75rem 1rem; border: 1px solid var(--app-border); border-radius: 14px; background: var(--app-surface); text-align: left; color: inherit;
-}
-.letaky-recept-nazov { font-size: 1.1rem; font-weight: 700; }
-.letaky-recept-obchod { font-size: .95rem; color: var(--app-muted-text); }
-/* 3.6: riadok receptu s tlačidlom Do nákupu a tip týždňa (recept z appky alebo kuchárky) */
-.letaky-recept-riadok { display: flex; gap: .5rem; align-items: stretch; margin-bottom: .5rem; }
-.letaky-recept-riadok .letaky-recept { margin-bottom: 0; flex: 1; min-width: 0; }
-.letaky-do-nakupu { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
-    min-width: 76px; border-radius: 14px; font-size: .85rem; font-weight: 600; }
-.letaky-do-nakupu .bi { font-size: 1.35rem; }
-.letaky-tip { border: 1px solid var(--app-border); border-left: 6px solid var(--obchod-farba); border-radius: 14px;
-    background: var(--app-surface); padding: .85rem 1rem 1rem; margin-bottom: .75rem; }
-.letaky-tip-hlava { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; width: 100%; padding: 0; border: 0;
-    background: none; color: inherit; text-align: left; margin-bottom: .5rem; }
-.letaky-tip-nazov { font-size: 1.2rem; font-weight: 700; }
-.letaky-tip-odkial { font-size: .95rem; color: var(--app-muted-text); }
-.letaky-tip-suroviny { list-style: none; padding: 0; margin: 0 0 .75rem; }
-.letaky-tip-suroviny li { display: flex; justify-content: space-between; gap: .75rem; padding: .35rem 0; border-top: 1px solid var(--app-border); font-size: 1.05rem; }
-.letaky-skupina { border: 1px solid var(--app-border); border-radius: 14px; margin-bottom: .5rem; padding: .25rem .75rem; }
-.letaky-skupina summary { font-weight: 700; font-size: 1.05rem; padding: .5rem 0; min-height: 44px; }
-.letaky-akcia { display: flex; justify-content: space-between; gap: .75rem; padding: .45rem 0; border-top: 1px solid var(--app-border); font-size: 1rem; }
-.letaky-akcia-nazov { min-width: 0; }
-.letaky-akcia-nazov small { display: block; color: var(--app-muted-text); font-size: .85rem; }
-.letaky-akcia-cena { flex-shrink: 0; font-weight: 700; text-align: right; }
-.letaky-akcia-cena s { display: block; font-weight: 400; font-size: .85rem; color: var(--app-muted-text); }
-.letaky-nahrat { display: flex; flex-wrap: wrap; gap: .5rem; }
-.letaky-nahrat .form-select { max-width: 160px; min-height: 46px; }
-.letaky-nahrat .form-control { flex: 1 1 220px; min-height: 46px; }
-.letaky-nahrat .btn { min-height: 46px; }
-.shopping-item-akcia { display: block; font-size: .85rem; font-weight: 600; color: var(--app-akcia); }
-[data-bs-theme="dark"] .shopping-item-akcia { color: #4ade80; }
-.recipe-akcie { border: 1px solid var(--app-border); border-radius: 14px; padding: .6rem .9rem; background: var(--app-accent-soft); }
-.recipe-akcie-obchod + .recipe-akcie-obchod { margin-top: .5rem; }
-.recipe-akcie-nazov { font-weight: 700; }
-.recipe-akcie .letaky-akcia { font-size: .95rem; }
-
 /* ============================================================
    Verzia 3.7 — vzhľad „Kuchynská tabuľa (Drevený stôl)"
    Písmo, farby Bootstrapu, 2 px okraje, zaoblenia, tlačidlá, odznaky,
@@ -3250,7 +3170,7 @@ h1, h2, h3, h4, .modal-title, .app-nadpis, .mobil-nadpis, .viac-nadpis, .recipe-
 h5, h6 { font-family: var(--app-font); font-weight: 700; }
 
 /* Gramáže, ceny, výživa, časy a počty: IBM Plex Mono s rovnako širokými číslicami */
-.cislo, .suroviny-view-qty, .shopping-item-qty, .vyziva-dlazdica strong, .letaky-akcia-cena,
+.cislo, .suroviny-view-qty, .shopping-item-qty, .vyziva-dlazdica strong,
 .spodna-lista-pocet, .app-bocna-pocet {
     font-family: var(--app-font-cisla);
     font-variant-numeric: tabular-nums;
@@ -3476,20 +3396,6 @@ html[data-offline] .offline-pasik, .upozornenia-pasik {
     font-size: 3rem;
 }
 .uvod-tip-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.uvod-tip-stitok {
-    position: absolute;
-    top: .75rem;
-    left: .75rem;
-    min-height: 32px;
-    padding: 0 .75rem;
-    border-radius: 9999px;
-    background: var(--app-akcia);
-    color: var(--app-on-akcia);
-    font-size: .9rem;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-}
 .uvod-tip-telo { padding: .875rem 1rem 1rem; display: flex; flex-direction: column; gap: .375rem; }
 .uvod-nadtitulok { font-size: .85rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--app-muted-text, var(--app-muted)); }
 .uvod-tip-nazov { margin: 0; font-size: 1.625rem; line-height: 1.1; }
@@ -3593,17 +3499,6 @@ html[data-offline] .offline-pasik, .upozornenia-pasik {
 .shopping-uprava-jednotka { width: auto; min-width: 92px; height: 52px; }
 .shopping-uprava-ulozit { height: 52px; font-weight: 700; padding: 0 1.1rem; }
 .shopping-uprava-zrusit { width: 52px; height: 52px; padding: 0; color: var(--app-muted-text, var(--app-muted)); }
-
-/* ── Náhľad receptu: štítok „v akcii" pri surovine (3.7) namiesto dlhého zoznamu akcií ── */
-li[data-surovina]::after { content: ""; display: block; clear: both; }
-.surovina-akcia-stitok {
-    float: right; display: inline-flex; align-items: center; gap: .3rem; margin: -.2rem 0 0 .5rem; min-height: 32px; padding: .15rem .65rem;
-    border: 0; border-radius: 999px; background: var(--app-akcia, #1F6F43); color: var(--app-on-akcia, #fff);
-    font-size: .85rem; font-weight: 700; white-space: nowrap;
-}
-.surovina-akcia-stitok .bi { font-size: .8rem; }
-.surovina-akcia-detail { clear: both; margin-top: .35rem; padding: .25rem .75rem; border-radius: 12px; background: var(--app-jemna, rgba(0,0,0,.04)); }
-.surovina-akcia-detail .letaky-akcia:first-child { border-top: 0; }
 
 /* ── Sprievodca appkou (3.7): stmavnutie, zvýraznené tlačidlo, bublina s Varečkou ── */
 .prehliadka { position: fixed; inset: 0; z-index: 2000; pointer-events: none; }
@@ -3748,7 +3643,6 @@ body.je-pozeratel [data-web-ulozit],
 body.je-pozeratel [data-objednavka-pridat],
 body.je-pozeratel #nahladUpravit,
 body.je-pozeratel #nahladZmazat,
-body.je-pozeratel .letaky-do-nakupu,
 body.je-pozeratel #shoppingModal .surovina-combo,
 body.je-pozeratel #shoppingModal .shopping-pridat-mnozstvo,
 body.je-pozeratel #shoppingModal .dropup,
@@ -3826,10 +3720,6 @@ html.ukaz-instalaciu .theme-toggle-floating { display: none; }
    ========================================================================== */
 .uvod-tip-tlacidla .uvod-tlacidlo-cele { grid-column: 1 / -1; }
 .uvod-tip-zdroj a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.letaky-tip-tlacidla { display: grid; gap: .5rem; }
-.letaky-tip-tlacidla .btn { min-height: 52px; white-space: nowrap; }
-a.letaky-tip-hlava { color: inherit; text-decoration: none; }
-a.letaky-tip-hlava .letaky-tip-odkial { text-decoration: underline; text-underline-offset: 3px; }
 .asistent-podrobnosti a { color: inherit; font-weight: 700; overflow-wrap: anywhere; text-underline-offset: 3px; }
 
 /* Správa → Kuchárske weby (3.10) */
@@ -3874,7 +3764,7 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
     animation: prehliadka-rada-in .25s ease-out;
 }
 @media (max-width: 767.98px) {
-    /* na stránke (Letáky, Objednané) nad spodnou lištou */
+    /* na stránke (Objednané) nad spodnou lištou */
     .prehliadka-rada.na-stranke { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 }
 .prehliadka-rada-telo { flex: 1; min-width: 0; }
@@ -3917,7 +3807,7 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .btn-close { box-sizing: border-box; width: 44px; height: 44px; padding: 0; background-size: 1rem; }
 /* Malé tlačidlá → aspoň 44 px */
 .photo-thumb-delete, .photo-pick-clear, .surovina-row-remove { min-width: 44px; min-height: 44px; }
-.surovina-akcia-stitok, .asistent-hlas .btn { min-height: 44px; }
+.asistent-hlas .btn { min-height: 44px; }
 .app-bocna-jazyk .jazyk-volba-tlacidlo { min-height: 44px; min-width: 44px; }
 .login-jazyk a { display: inline-flex; align-items: center; min-height: 44px; padding: .4rem .6rem; }
 /* Hviezdičky vo svetlej téme: plná aj prázdna aspoň 3 : 1 */

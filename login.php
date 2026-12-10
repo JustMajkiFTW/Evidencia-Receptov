@@ -7,10 +7,9 @@ require_once __DIR__ . '/includes/functions.php';
 $openRecipeId = (isset($_REQUEST['recept']) && ctype_digit((string) $_REQUEST['recept'])) ? (int) $_REQUEST['recept'] : 0;
 // Rovnako objednávka (login.php?objednavka=5, verzia 2.5) — po prihlásení sa otvorí jej náhľad.
 $openObjednavkaId = (isset($_REQUEST['objednavka']) && ctype_digit((string) $_REQUEST['objednavka'])) ? (int) $_REQUEST['objednavka'] : 0;
-// A tip „suroviny sú v akcii" (login.php?tip=3, verzia 3.6) — po prihlásení sa suroviny pridajú do nákupu.
-$openTipId = (isset($_REQUEST['tip']) && ctype_digit((string) $_REQUEST['tip'])) ? (int) $_REQUEST['tip'] : 0;
+// 3.24: tip „suroviny sú v akcii" (login.php?tip=3) je zrušený spolu s letákmi.
 $afterLoginUrl = 'index.php' . ($openRecipeId > 0 ? '?recept=' . $openRecipeId
-    : ($openObjednavkaId > 0 ? '?objednavka=' . $openObjednavkaId : ($openTipId > 0 ? '?tip=' . $openTipId : '')));
+    : ($openObjednavkaId > 0 ? '?objednavka=' . $openObjednavkaId : ''));
 
 // Jazyk prihlasovacej stránky (3.8): odkaz Slovenčina / Čeština dole — zapamätá sa v cookie.
 if (isset($_GET['jazyk']) && isset(JAZYKY[$_GET['jazyk']])) {
@@ -84,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=80">
+    <link rel="stylesheet" href="style.css?v=81">
 </head>
 <body class="d-flex align-items-center justify-content-center" style="min-height:100vh;">
 <button id="themeToggle" type="button" class="btn btn-outline-secondary theme-toggle-floating"
@@ -123,7 +122,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             <input type="hidden" name="action" value="password_login">
             <?php if ($openRecipeId > 0): ?><input type="hidden" name="recept" value="<?= $openRecipeId ?>"><?php endif; ?>
             <?php if ($openObjednavkaId > 0): ?><input type="hidden" name="objednavka" value="<?= $openObjednavkaId ?>"><?php endif; ?>
-            <?php if ($openTipId > 0): ?><input type="hidden" name="tip" value="<?= $openTipId ?>"><?php endif; ?>
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(csrf_token()); ?>">
             <div class="mb-3">
                 <label class="form-label" for="loginUsername">Používateľské meno</label>

@@ -222,36 +222,6 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
             ['inlineData' => ['mimeType' => 'audio/L16;codec=pcm;rate=24000', 'data' => base64_encode(str_repeat("\x00\x01", 2400))]],
         ]], 'finishReason' => 'STOP']]]);
     }
-    // Letáky (3.6): z nahratého PDF „prečíta" akcie — tri suroviny receptu z hlasu (Múka, Vajcia, Kakao) a jednu bez suroviny.
-    if (str_starts_with((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''), 'AKCIOVÝ LETÁK')) {
-        $subor = $telo['contents'][0]['parts'][0]['inline_data'] ?? null;
-        if (($subor['mime_type'] ?? '') !== 'application/pdf' || !str_starts_with((string) base64_decode((string) ($subor['data'] ?? '')), '%PDF')) {
-            chyba(400, 'Chýba PDF letáka.');
-        }
-        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => json_encode(['platne_od' => '', 'platne_do' => '', 'akcie' => [
-            ['produkt' => 'Múka hladká Kolárovo', 'surovina' => 'Múka hladká', 'cena' => 0.59, 'povodna_cena' => 0.89, 'mnozstvo' => '1 kg', 'podmienka' => ''],
-            ['produkt' => 'Vajcia M', 'surovina' => 'Vajcia', 'cena' => 1.99, 'povodna_cena' => 0, 'mnozstvo' => '10 ks', 'podmienka' => ''],
-            ['produkt' => 'Kakao Figa', 'surovina' => 'kakao', 'cena' => '1,29', 'povodna_cena' => 1.79, 'mnozstvo' => '100 g', 'podmienka' => 's Lidl Plus'],
-            ['produkt' => 'Banány', 'surovina' => '', 'cena' => 1.09, 'povodna_cena' => 0, 'mnozstvo' => '1 kg', 'podmienka' => ''],
-        ]], JSON_UNESCAPED_UNICODE)]]], 'finishReason' => 'STOP']]]);
-    }
-    // Tip z kuchárok (3.6): AI vyberie recept zo strán kuchárky — Ratatouille zo strany 7, jedna surovina mimo akcie sa zahodí.
-    if (str_starts_with((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''), 'Si skúsený domáci kuchár rodinnej appky')) {
-        $uloha = (string) ($telo['contents'][0]['parts'][0]['text'] ?? '');
-        if (!str_contains($uloha, 'SUROVINY V AKCII:') || !str_contains($uloha, 'strana 7')) {
-            chyba(400, 'Chýbajú suroviny v akcii alebo strana kuchárky.');
-        }
-        // od 3.7 viac receptov naraz: druhý má len 2 suroviny v akcii a appka ho zahodí
-        odpovedz(200, ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => json_encode(['recepty' => [[
-            'nazov' => 'Ratatouille', 'kucharka' => 'Testovacia zeleninová kuchárka', 'strana' => 7, 'suroviny' => [
-                ['surovina' => 'Cuketa', 'mnozstvo' => 2, 'jednotka' => 'ks'], ['surovina' => 'Baklažán', 'mnozstvo' => 1, 'jednotka' => 'ks'],
-                ['surovina' => 'rajčiny', 'mnozstvo' => 500, 'jednotka' => 'g'], ['surovina' => 'Cesnak', 'mnozstvo' => 3, 'jednotka' => 'strúčik'],
-                ['surovina' => 'Olivový olej', 'mnozstvo' => 4, 'jednotka' => 'PL'],
-            ]], [
-            'nazov' => 'Cuketový šalát', 'kucharka' => 'Testovacia zeleninová kuchárka', 'strana' => 7, 'suroviny' => [
-                ['surovina' => 'Cuketa', 'mnozstvo' => 1, 'jednotka' => 'ks'], ['surovina' => 'Cesnak', 'mnozstvo' => 1, 'jednotka' => 'strúčik'],
-            ]]]], JSON_UNESCAPED_UNICODE)]]], 'finishReason' => 'STOP']]]);
-    }
     // Recepty z webov (3.9): s nástrojom Google Search
     if (($weby = weby_odpoved((string) ($telo['systemInstruction']['parts'][0]['text'] ?? ''))) !== null) {
         if (!isset($telo['tools'][0]['google_search']) || !str_contains((string) ($telo['contents'][0]['parts'][0]['text'] ?? ''), 'site:' . $weby[1])) {
@@ -350,22 +320,6 @@ if (preg_match('~^/gemini/models/([^/:]+):generateContent$~', $cesta, $m)) {
 if ($cesta === '/claude/messages') {
     if (($_SERVER['HTTP_X_API_KEY'] ?? '') === '' || ($_SERVER['HTTP_ANTHROPIC_VERSION'] ?? '') === '') {
         chyba(401, 'Chýba kľúč alebo anthropic-version.');
-    }
-    // Letáky cez Claude (3.10.3): PDF ako dokument (base64) — akcie ako pri Gemini
-    if (str_starts_with((string) ($telo['system'] ?? ''), 'AKCIOVÝ LETÁK')) {
-        $dokument = null;
-        foreach ($telo['messages'][0]['content'] ?? [] as $blok) {
-            if (($blok['type'] ?? '') === 'document') {
-                $dokument = $blok;
-            }
-        }
-        if (($dokument['source']['media_type'] ?? '') !== 'application/pdf' || !str_starts_with((string) base64_decode((string) ($dokument['source']['data'] ?? '')), '%PDF')) {
-            chyba(400, 'Chýba PDF letáka (document).');
-        }
-        odpovedz(200, ['id' => 'msg_l', 'type' => 'message', 'role' => 'assistant', 'stop_reason' => 'end_turn',
-            'content' => [['type' => 'text', 'text' => json_encode(['platne_od' => '', 'platne_do' => '', 'akcie' => [
-                ['produkt' => 'Maslo Tatranské', 'surovina' => 'Maslo', 'cena' => 1.79, 'povodna_cena' => 2.49, 'mnozstvo' => '250 g', 'podmienka' => ''],
-            ]], JSON_UNESCAPED_UNICODE)]]]);
     }
     // Recepty z webov (3.9): nástroj web_search obmedzený na tri kuchárske weby
     if (($weby = weby_odpoved(is_string($telo['system'] ?? null) ? $telo['system'] : '')) !== null) {

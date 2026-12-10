@@ -462,7 +462,7 @@ function prehliadka_stav(PDO $pdo, int $userId, string $stav, string $kapitoly):
 // Kto videl staršiu, tomu sa raz ukážu len novinky. Pri nových krokoch s od: 'X.Y' ju zvýš.
 const PREHLIADKA_OBSAH = '3.16';
 // Rady pri prvom otvorení okna (RADY v script.js)
-const PREHLIADKA_RADY = ['nakup', 'pridat', 'varecka', 'letaky', 'objednane'];
+const PREHLIADKA_RADY = ['nakup', 'pridat', 'varecka', 'objednane']; // 3.24: bez rady k letákom (zrušené)
 
 /** Sú v tabuľke users stĺpce prehliadka_verzia a prehliadka_rady (sql/migracia-3.17.sql)? */
 function prehliadka_novinky_available(PDO $pdo): bool

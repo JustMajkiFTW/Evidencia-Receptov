@@ -390,30 +390,6 @@ if ($rezim === 'asistent') {
         $o = akcia($p, $csrf, 'asistent_hlas', ['text' => '']);
         over($o->kod === 503, 'Prázdny text AI hlas nevyrobí', $o->popis());
     }
-    // 3.6: letáky — admin nahrá PDF, AI z neho prečíta akcie, recept z hlasu má v akcii 3 suroviny
-    if ($sluzba === 'Gemini' && str_contains($stranka, 'id="strankaLetaky"')) {
-        $o = $p->post('index.php', ['action' => 'letak_nahraj', 'csrf_token' => $csrf, 'obchod' => 'lidl',
-            'letak' => new CURLFile(__DIR__ . '/kucharka-test.pdf', 'application/pdf', 'letak.pdf')]);
-        over(uspech($o), 'Admin nahrá leták v PDF', $o->popis());
-        $o = akcia($p, $csrf, 'letaky_get');
-        $l = $o->json() ?? [];
-        $lidl = array_column($l['obchody'] ?? [], null, 'kluc')['lidl'] ?? [];
-        over(uspech($o) && count($l['obchody'] ?? []) === 4 && ($lidl['letak']['pocet_akcii'] ?? 0) === 4 && ($lidl['letak']['nahraty'] ?? false) === true,
-            'AI z letáka prečíta akcie (4 potraviny v Lidli)', $o->popis());
-        $akcieL = array_column($l['akcie'] ?? [], null, 'produkt');
-        over(($akcieL['Kakao Figa']['surovina'] ?? '') === 'Kakao' && ($akcieL['Kakao Figa']['cena'] ?? 0) == 1.29
-            && ($akcieL['Kakao Figa']['podmienka'] ?? '') === 's Lidl Plus' && array_key_exists('surovina', $akcieL['Banány'] ?? []) && $akcieL['Banány']['surovina'] === null,
-            'Akcie sú napárované na suroviny appky (aj cena „1,29" a podmienka)', json_encode($l['akcie'] ?? null, JSON_UNESCAPED_UNICODE));
-        $vAkcii = array_column($l['recepty'] ?? [], null, 'id')[$receptId] ?? null;
-        over(($vAkcii['obchod'] ?? '') === 'lidl' && count($vAkcii['suroviny'] ?? []) === 3,
-            'Recept s 3 surovinami v akcii v jednom obchode je medzi „Recepty, na ktoré je teraz akcia"', json_encode($l['recepty'] ?? null, JSON_UNESCAPED_UNICODE));
-        $o = akcia($p, $csrf, 'letak_precitaj', ['letak_id' => 999999]);
-        over(($o->json()['success'] ?? null) === false, 'Prečítať znova neexistujúci leták sa odmietne', $o->popis());
-        $o = akcia($p, $csrf, 'letak_precitaj', ['letak_id' => (int) ($lidl['letak']['id'] ?? 0)]);
-        over(($o->json()['success'] ?? null) === false, 'Nahratý leták sa znova nečíta (neukladá sa)', $o->popis());
-        $o = akcia($p, $csrf, 'letak_nahraj', ['obchod' => 'neznamy']);
-        over(($o->json()['success'] ?? null) === false, 'Leták pre neznámy obchod sa odmietne', $o->popis());
-    }
     $o = $spytaj('Povedz mi celý recept');
     over(uspech($o) && ($o->json()['odpoved'] ?? '') === 'Tu je celý recept, podrobnosti máš na obrazovke.'
         && ($o->json()['podrobnosti'] ?? '') === "Palacinky\n- 250 g Múka hladká\n- 2 Vajcia\n1. Vymiešaj cesto.\n2. Opeč na panvici.",
@@ -823,41 +799,20 @@ if ($objednavkyVDb) {
 }
 
 /* ---------------------------------------------------------------------- */
-/* 5a2. Letáky (verzia 3.6, tabuľky z migracia-3.6.sql) — bez AI len obchody */
+/* 5a2. Tip na dnešný obed z kuchárskych webov (3.24, letáky sú zrušené)   */
 /* ---------------------------------------------------------------------- */
-echo "\nLetáky\n";
+echo "\nTip na obed z webov\n";
 $stranka = $p->get('index.php')->telo;
-$o = akcia($p, $csrf, 'letaky_get');
-// Databáza z verzie 3.6.0 a novšej už letáky má aj bez migrácie (ako pri Objednanom jedle).
-$letakyVDb = $plny || str_contains($stranka, 'id="strankaLetaky"');
-if ($letakyVDb) {
-    over(str_contains($stranka, 'id="strankaLetaky"') && str_contains($stranka, 'data-stranka="letaky"') && str_contains($stranka, 'onclick="openLetaky()"'),
-        'Letáky sú samostatná stránka (bočná ponuka, Viac), adresa index.php#letaky');
-    $obchody = array_column($o->json()['obchody'] ?? [], 'nazov');
-    over(uspech($o) && $obchody === ['Kaufland', 'Tesco', 'Lidl', 'Billa'] && ($o->json()['kontrola'] ?? null) === false,
-        'Letáky: obchody Kaufland, Tesco, Lidl, Billa (zoznam nečaká na kontrolu obchodov)', $o->popis());
-    $o = akcia($p, $csrf, 'letaky_kontrola');
-    over(uspech($o), 'Kontrola letákov je samostatná požiadavka', $o->popis());
-    $o = $p->post('index.php', ['action' => 'letak_nahraj', 'csrf_token' => $csrf, 'obchod' => 'lidl',
-        'letak' => new CURLFile(__DIR__ . '/kucharka-test.pdf', 'application/pdf', 'letak.pdf')]);
-    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Bez kľúča Gemini sa leták nenahrá (AI by ho neprečítalo)', $o->popis());
-    $o = akcia($p, $csrf, 'letaky_get');
-    over(is_array($o->json()['tipy'] ?? null) && str_contains($stranka, 'id="letakyTipy"'), 'Letáky majú sekciu Tip na tento týždeň', $o->popis());
-    $o = akcia($p, $csrf, 'letak_tip_do_nakupu', ['tip_id' => 999999]);
-    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Neexistujúci tip sa do nákupu nepridá', $o->popis());
-    $o = akcia($p, $csrf, 'letak_recept_do_nakupu', ['recipe_id' => 999999, 'obchod' => 'lidl']);
-    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Neexistujúci recept sa do nákupu z akcie nepridá', $o->popis());
-    $o = akcia($p, $csrf, 'letak_web_do_nakupu', ['obchod' => 'lidl', 'url' => 'https://varecha.pravda.sk/recepty/neexistuje/1-recept.html']);
-    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Neplatný tip z webu sa do nákupu nepridá (3.9)', $o->popis());
-    $o = akcia($p, $csrf, 'web_recept', ['url' => 'https://zly-web.sk/recept']);
-    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Uložiť do appky: recept z iného webu sa neotvorí (3.9)', $o->popis());
-    over($p->get('index.php?tip=5')->kod === 200 && str_contains($p->get('index.php?tip=5')->telo, 'window.APP_OPEN_TIP = 5;'),
-        'Odkaz z upozornenia na tip (index.php?tip=ID) appka pozná');
-} else {
-    over(nespadla($o) && !str_contains($stranka, 'id="strankaLetaky"'), 'Bez migrácie 3.6 letáky nie sú v ponuke a akcia nespadne', $o->popis());
-    $o = akcia($p, $csrf, 'letak_tip_do_nakupu', ['tip_id' => 1]);
-    over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Bez migrácie 3.6 tip do nákupu nespadne', $o->popis());
-}
+over(!str_contains($stranka, 'id="strankaLetaky"') && !str_contains($stranka, 'openLetaky()') && !str_contains($stranka, 'data-stranka="letaky"'),
+    'Letáky nie sú v ponuke ani ako stránka (3.24)');
+$o = akcia($p, $csrf, 'web_tip_priprav');
+over(uspech($o) && ($o->json()['nove'] ?? null) === 0, 'Príprava tipov na obed bez kľúča k AI nič nehľadá a nespadne', $o->popis());
+$o = akcia($p, $csrf, 'web_do_nakupu', ['url' => 'https://zly-web.sk/recept']);
+over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Do nákupu: recept z iného webu sa neotvorí', $o->popis());
+$o = akcia($p, $csrf, 'web_recept', ['url' => 'https://zly-web.sk/recept']);
+over(nespadla($o) && ($o->json()['success'] ?? null) === false, 'Uložiť do appky: recept z iného webu sa neotvorí (3.9)', $o->popis());
+$o = $p->get('index.php?tip=5');
+over($o->kod === 200 && bez_chyby($o) && !str_contains($o->telo, 'APP_OPEN_TIP'), 'Starý odkaz z upozornenia na tip (index.php?tip=ID) otvorí len appku', $o->popis());
 
 /* ---------------------------------------------------------------------- */
 /* 5b. Recept z fotky (AI, verzia 1.8) — test nemá kľúč k AI, funkcia musí  */
@@ -976,13 +931,7 @@ if ($mcpVDatabaze) {
         'Asistent vidí všetky nástroje', implode(', ', $nastroje));
 
     $volaj = static fn(string $nastroj, array $argumenty) => $mcp($kluc, 'tools/call', ['name' => $nastroj, 'arguments' => $argumenty]);
-    if (in_array('akcie_v_letakoch', $nastroje, true)) { // 3.6
-        $o = $volaj('akcie_v_letakoch', ['dotaz' => 'maslo']);
-        over(($o->json()['result']['isError'] ?? true) === false, 'Asistent vie pozrieť akcie v letákoch', $o->popis());
-        $o = $volaj('akcie_v_letakoch', []);
-        over(($o->json()['result']['isError'] ?? true) === false && is_array($o->json()['result']['structuredContent']['kucharky'] ?? null),
-            'Asistent pri akciách vidí aj strany kuchárok so surovinami v akcii', $o->popis());
-    }
+    over(!in_array('akcie_v_letakoch', $nastroje, true), 'Nástroj akcie_v_letakoch je preč (3.24: letáky zrušené)');
     if (in_array('recept_z_webu', $nastroje, true)) { // 3.9: recepty z kuchárskych webov
         over(in_array('hladaj_na_webe', $nastroje, true), 'Asistent má nástroje na recepty z kuchárskych webov');
         $o = $volaj('recept_z_webu', ['url' => 'https://zly-web.sk/recept/gulas']);
@@ -1300,7 +1249,7 @@ if ($plny || str_contains($o->telo, 'value="web_pridat"')) {
     $o = $webyPost(['action' => 'web_hladanie_skus', 'web' => 'varecha', 'slovo' => '']);
     over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'alert-danger'), 'Vyskúšať hľadanie bez slova povie, čo chýba');
     $o = $webyPost(['action' => 'web_tipy_znova']);
-    over($o->kod === 200 && bez_chyby($o) && (str_contains($o->telo, 'alert-danger') || str_contains($o->telo, 'Hotovo') || str_contains($o->telo, 'akcie')),
+    over($o->kod === 200 && bez_chyby($o) && (str_contains($o->telo, 'alert-danger') || str_contains($o->telo, 'Hotovo') || str_contains($o->telo, 'Nenašiel sa')),
         'Hľadať tipy znova nespadne (bez kľúča k AI povie prečo)', $o->popis());
     $o = $webyPost(['action' => 'web_skus', 'adresa' => 'https://zly-web.sk/recept']);
     over(str_contains($o->telo, 'web-skuska') && str_contains($o->telo, 'alert-danger'), 'Vyskúšať recept: iný web appka neotvorí');

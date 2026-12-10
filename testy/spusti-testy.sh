@@ -11,7 +11,7 @@
 #      hľadanie so skloňovaním a text upozornenia na nákup (testy/hladanie.php),
 #      výživové hodnoty — prepočet, ukladanie, text pre asistenta (testy/vyziva.php),
 #      slovník češtiny a akcie pozerateľa (testy/preklad.php, 3.8),
-#      recepty z kuchárskych webov — robots.txt, údaje receptu, suroviny v akcii (testy/weby.php, 3.9),
+#      recepty z kuchárskych webov — robots.txt, údaje receptu, tip na obed (testy/weby.php, 3.9),
 #      sprievodca appkou — miesta, ktoré zvýrazňuje, v appke sú, časti sedia (testy/prehliadka.php, 3.15),
 #   5. databázu z predchádzajúcej verzie BEZ migrácie — appka na nej musí bežať,
 #   6. migrácie na tej istej databáze (aj dvakrát po sebe), znova priechod appkou
@@ -136,7 +136,7 @@ spusti_server() { # $1 = databáza, ďalej nepovinné premenné prostredia NAZOV
     shift
     env DB_HOST="$APP_DB_HOST" DB_NAME="$databaza" DB_USER="$APP_DB_USER" DB_PASS="$APP_DB_PASS" DB_CHARSET=utf8mb4 \
         APP_HOST=localhost VAPID_PUBLIC_KEY=testovaci-verejny-kluc VAPID_PRIVATE_KEY=testovaci-sukromny-kluc \
-        VAPID_SUBJECT=mailto:test@example.com CRON_KEY="$CRON_KEY" APP_DEBUG=1 LETAKY_AUTOMATICKY=0 LETAKY_AKCIE=1 \
+        VAPID_SUBJECT=mailto:test@example.com CRON_KEY="$CRON_KEY" APP_DEBUG=1 \
         ZMENY_ZDROJ="$APP/testy/zmeny-vydania.json" "$@" \
         "$PHP" -d upload_max_filesize=16M -d post_max_size=16M -S "127.0.0.1:$PORT" -t "$APP" >"$APP/server.log" 2>&1 &
     SERVER_PID=$!

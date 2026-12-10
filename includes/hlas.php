@@ -27,7 +27,7 @@ const HLAS_GOOGLE_ZENSKE = [
     'Kore' => 'pevný a istý (doterajší)', 'Sulafat' => 'teplý', 'Achernar' => 'jemný', 'Vindemiatrix' => 'láskavý',
     'Aoede' => 'svieži a ľahký', 'Leda' => 'mladistvý', 'Despina' => 'hladký a pokojný', 'Gacrux' => 'zrelý',
 ];
-const HLAS_UKAZKA = 'Ahoj, tu Varečka. Čo dnes uvaríme? Pozriem do receptov aj do letákov.';    // koľko pevných viet (pozdrav, sprievodca) sa dá naraz pripraviť vopred (3.7)
+const HLAS_UKAZKA = 'Ahoj, tu Varečka. Čo dnes uvaríme? Pozriem do receptov aj na kuchárske weby.';    // koľko pevných viet (pozdrav, sprievodca) sa dá naraz pripraviť vopred (3.7)
 
 /** Služby AI hlasu v poradí — len tie s kľúčom. */
 function hlas_poradie(): array

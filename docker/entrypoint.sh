@@ -24,9 +24,9 @@ if [ "${RECEPTY_PRIPRAVA:-1}" != "0" ]; then
     fi
 
     # --- 2. Priečinky na zápis ----------------------------------------------------------
-    # includes/cache (3.7): AI hlas, letáky, tipy z kuchárok, výber hlasu. Na domácom serveri patrí priečinok
+    # includes/cache (3.7): AI hlas, recepty z webov a tip na obed, výber hlasu. Na domácom serveri patrí priečinok
     # projektu rootovi (git z aktualizátora), takže si ho Apache (www-data) sám vytvoriť nevedel a cache potichu nešla.
-    for priecinok in uploads uploads/recipes uploads/objfood kucharky includes/cache includes/cache/hlas includes/cache/hlas/trvale includes/cache/letaky; do
+    for priecinok in uploads uploads/recipes uploads/objfood kucharky includes/cache includes/cache/hlas includes/cache/hlas/trvale includes/cache/weby; do
         mkdir -p "$priecinok"
         if ! runuser -u www-data -- test -w "$priecinok"; then
             chown www-data:www-data "$priecinok" 2>/dev/null || chmod a+rwx "$priecinok" 2>/dev/null || true

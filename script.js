@@ -742,7 +742,6 @@ const shopping = (function initShopping() {
         const show = () => {
             bootstrap.Modal.getOrCreateInstance(modalEl).show();
             call('shopping_get').then(naplanujObnovu);
-            window.letakyApi?.nacitaj(); // 3.6: akcie z letákov pri položkách
         };
         // Ak je otvorené iné okno (napr. náhľad receptu), najprv ho zavrieme —
         // dve okná naraz Bootstrap nezvláda.
@@ -863,14 +862,6 @@ const shopping = (function initShopping() {
             zdroj.className = 'shopping-item-zdroj';
             zdroj.textContent = item.zdroj;
             text.appendChild(zdroj);
-        }
-        // 3.6: najlacnejšia akcia v letákoch („v akcii v Lidli 1,49 €")
-        const akcia = !item.kupene && window.letakyApi ? window.letakyApi.najlacnejsia(item.nazov) : null;
-        if (akcia) {
-            const znacka = document.createElement('span');
-            znacka.className = 'shopping-item-akcia';
-            znacka.textContent = 'v akcii ' + akcia.v + ' ' + akcia.cenaText + (akcia.podmienka ? ' (' + akcia.podmienka + ')' : '');
-            text.appendChild(znacka);
         }
         if (item.ukazka) {
             row.classList.add('je-ukazka');
@@ -1091,12 +1082,9 @@ const shopping = (function initShopping() {
         }
     });
 
-    // 3.6: keď sa načítajú akcie z letákov, prekreslí sa zoznam (značky „v akcii")
-    window.addEventListener('letaky-nacitane', () => { if (items.length) render(); });
-
     return {
         open: openModal,
-        obnov: () => call('shopping_get', null, { ticho: true }), // 3.6: po pridaní tipu z letákov (odznak s počtom)
+        obnov: () => call('shopping_get', null, { ticho: true }), // po pridaní tipu na obed do nákupu (odznak s počtom)
         ukazka: pridajUkazku, // 3.7: sprievodca — položka len na obrazovke
         async addRecipe(recipeId, servings, button) {
             if (button) button.disabled = true;
@@ -1415,8 +1403,6 @@ const objednavky = (function initObjednavky() {
             cast = 'nahlad';
             nahladId = Number(nahladZAdresy[1]);
             vykresliNahlad();
-        } else if (location.hash === '#letaky' && document.getElementById('strankaLetaky')) {
-            stranka = 'letaky'; // 3.6: Letáky sú samostatná stránka ako Objednané jedlo
         } else if (location.hash.startsWith('#objednane')) {
             stranka = 'objednane';
             // Formulár po obnovení stránky alebo zmazaná objednávka nemá čo ukázať — adresa sa vráti na zoznam.
@@ -1456,15 +1442,9 @@ const objednavky = (function initObjednavky() {
     }
     window.addEventListener('popstate', zobraz);
 
-    /** Prejde na stránku 'recepty', 'objednane' alebo 'letaky' (bočná ponuka, spodná lišta, Viac). */
+    /** Prejde na stránku 'recepty' alebo 'objednane' (bočná ponuka, spodná lišta, Viac). 3.24: Letáky zrušené. */
     function prejdi(stranka) {
-        if (stranka === 'letaky') {
-            if (location.hash === '#letaky') {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-                return;
-            }
-            history.pushState({ hlbka: hlbka() + 1 }, '', '#letaky');
-        } else if (stranka === 'objednane') {
+        if (stranka === 'objednane') {
             if (location.hash.startsWith('#objednane-')) {
                 // Z náhľadu alebo formulára späť na zoznam (zoznam je v histórii na úrovni 1).
                 if (hlbka() > 1) history.go(-(hlbka() - 1));
@@ -1480,7 +1460,7 @@ const objednavky = (function initObjednavky() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
         } else {
-            if (!location.hash.startsWith('#objednane') && location.hash !== '#letaky') {
+            if (!location.hash.startsWith('#objednane')) {
                 window.scrollTo({ top: 0, behavior: 'smooth' }); // už si na receptoch
                 return;
             }
@@ -2255,7 +2235,6 @@ function openRecipeViewModal(data) {
     }
 
     renderVyziva(data.vyziva);
-    window.letakyApi?.receptAkcie(data); // 3.6: suroviny receptu v akcii v letákoch
 
     // Kým recept nemá suroviny vybrané zo zoznamu, sú stále len v tomto texte.
     const ingredientsLabel = document.getElementById('viewRecipeIngredientsLabel');
@@ -2406,7 +2385,6 @@ function renderViewSuroviny(data, targetServings) {
             li.appendChild(qty);
         }
         li.appendChild(document.createTextNode(row.nazov));
-        li.dataset.surovina = row.nazov; // 3.7: štítok „v akcii" (letakyApi.stitkyAkcii)
         if (row.poznamka) {
             const note = document.createElement('span');
             note.className = 'suroviny-view-note';
@@ -2415,7 +2393,6 @@ function renderViewSuroviny(data, targetServings) {
         }
         return li;
     }));
-    window.letakyApi?.stitkyAkcii(list); // po prepočte porcií znova
 
     // „Do nákupu" pridá suroviny pre práve zobrazený počet porcií (pätička na telefóne, tlačidlo pod hodnotením na PC).
     ['viewRecipeShoppingBtn', 'viewPcNakup'].forEach((id) => {
@@ -3682,9 +3659,6 @@ window.webRecept = {
     /** Akcia položky lišty; volá ju aj horná lišta na telefóne (Pridať, Viac). */
     function akciaListy(nazov) {
         switch (nazov) {
-            case 'letaky':
-                openLetaky(); // sám zavrie otvorené okno a prepne stránku
-                break;
             case 'recepty':
             case 'objednane': {
                 // Otvorené okno (Nákup, Viac) najprv zavrieme, potom stránka (alebo posun hore, ak už na nej si).
@@ -4951,572 +4925,6 @@ function openAsistent() {
     if (asistent) asistent.otvor(true);
 })();
 
-/* ========================================================================
-   Letáky (verzia 3.6) — Kaufland, Tesco, Lidl, Billa.
-   Stránka Letáky (index.php#letaky, ako Objednané jedlo; prepína ju objednavky.prejdi): dlaždice obchodov (ťuknutie otvorí aktuálny leták z webu obchodu —
-   do vlastnej stránky ho obchody vložiť nedovolia, v appke z plochy sa otvorí
-   v okne nad appkou), recepty, na ktoré sú v jednom obchode v akcii aspoň tri
-   suroviny, a zoznam akcií. Akcie z letákov sa ukazujú aj pri položkách nákupu
-   a v náhľade receptu. Údaje dáva akcia letaky_get (includes/letaky.php).
-   ======================================================================== */
-const letaky = (function initLetaky() {
-    const strankaEl = document.getElementById('strankaLetaky');
-    if (!strankaEl) return null;
-    const S = window.Suroviny;
-    const $ = (id) => document.getElementById(id);
-    let data = null;
-    let nacitane = 0;
-    let nacitava = null;
-    let mapa = null; // kľúč suroviny → akcie od najlacnejšej
-
-    const DNI = ['ne', 'po', 'ut', 'st', 'št', 'pi', 'so'];
-    const den = (d) => {
-        if (!d) return '';
-        const x = new Date(d + 'T12:00:00');
-        return DNI[x.getDay()] + ' ' + x.getDate() + '. ' + (x.getMonth() + 1) + '.';
-    };
-    const cena = (c) => (c === null || c === undefined) ? ''
-        : c.toLocaleString(window.APP_JAZYK_KOD || 'sk-SK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-    const obchod = (kluc) => (data && data.obchody.find((o) => o.kluc === kluc)) || { nazov: kluc, v: '' };
-    const dnes = () => new Date().toISOString().slice(0, 10);
-
-    /* Ktoré letáky už človek videl (značka NOVÝ) — v tomto zariadení. */
-    function videne() {
-        try {
-            const ulozene = localStorage.getItem('letakyVidene');
-            return ulozene === null ? null : JSON.parse(ulozene);
-        } catch (err) { return []; }
-    }
-    function oznacVidene(ids) {
-        try {
-            localStorage.setItem('letakyVidene', JSON.stringify([...new Set([...(videne() || []), ...ids])].slice(-80)));
-        } catch (err) { /* súkromný režim */ }
-    }
-
-    async function nacitaj(nanovo = false) {
-        if (data && !nanovo && Date.now() - nacitane < 10 * 60 * 1000) return data;
-        if (nacitava) return nacitava;
-        const formData = new FormData();
-        formData.append('action', 'letaky_get');
-        formData.append('csrf_token', csrfToken());
-        nacitava = fetch('index.php', { method: 'POST', body: formData })
-            .then((odpoved) => odpoved.json())
-            .then((json) => {
-                if (json && json.success) {
-                    data = json;
-                    data.obchody.forEach((o) => { o.v = { kaufland: 'v Kauflande', tesco: 'v Tescu', lidl: 'v Lidli', billa: 'v Bille' }[o.kluc] || ''; });
-                    nacitane = Date.now();
-                    mapa = null;
-                    if (videne() === null) oznacVidene(data.obchody.flatMap((o) => o.letak ? [o.letak.id] : [])); // prvé otvorenie bez „NOVÝ"
-                    window.dispatchEvent(new Event('letaky-nacitane'));
-                }
-                return data;
-            })
-            .catch(() => data)
-            .finally(() => { nacitava = null; });
-        return nacitava;
-    }
-
-    /** Akcie podľa suroviny (kľúč bez diakritiky), najlacnejšia prvá. */
-    function akcieSuroviny(nazov) {
-        if (!data) return [];
-        if (!mapa) {
-            mapa = {};
-            data.akcie.forEach((a) => {
-                if (!a.surovina) return;
-                (mapa[S.normKey(a.surovina)] ||= []).push(a);
-            });
-            Object.values(mapa).forEach((zoznam) => zoznam.sort((a, b) => (a.cena ?? 1e9) - (b.cena ?? 1e9)));
-        }
-        return mapa[S.normKey(nazov)] || [];
-    }
-
-    function najlacnejsia(nazov) {
-        const a = akcieSuroviny(nazov)[0];
-        return a ? { ...a, v: obchod(a.obchod).v, cenaText: cena(a.cena) } : null;
-    }
-
-    /* ---------- Okno Letáky ---------- */
-    /**
-     * Karta obchodu (3.7): biela karta v štýle appky — farebný pásik a písmeno obchodu, platnosť, počet akcií,
-     * tlačidlá Otvoriť leták a Akcie (rozbalí akcie toho obchodu nižšie na stránke).
-     */
-    function dlazdica(o, nove) {
-        const wrap = document.createElement('div');
-        wrap.className = 'letak-obal letak-karta';
-        wrap.style.setProperty('--obchod-farba', o.farba);
-        wrap.style.setProperty('--obchod-text', o.text);
-        const l = o.letak;
-        const novy = l && nove.includes(l.id);
-        const platnost = l && l.platne_do
-            ? (l.platne_od && l.platne_od > dnes() ? 'od ' + den(l.platne_od) : 'do ' + den(l.platne_do)) : 'aktuálny leták';
-        // Akcie (len so zapnutým čítaním cez AI, LETAKY_AKCIE=1); inak či sa otvorí PDF
-        const akcie = !l ? 'leták na webe obchodu' : !data.ai ? (l.pdf ? 'leták v PDF' : 'leták na webe obchodu')
-            : l.pocet_akcii ? l.pocet_akcii + ' ' + (l.pocet_akcii === 1 ? 'potravina' : l.pocet_akcii <= 4 ? 'potraviny' : 'potravín') + ' v akcii'
-            : l.stav === 'chyba' ? 'akcie sa nenačítali' : 'akcie sa čítajú…';
-        wrap.innerHTML = '<div class="letak-hlava"><span class="letak-logo" aria-hidden="true"></span>'
-            + '<span class="letak-mena"><span class="letak-obchod"></span><span class="letak-platnost"></span></span></div>'
-            + '<span class="letak-pocet"></span><div class="letak-tlacidla"></div>';
-        wrap.querySelector('.letak-logo').textContent = o.nazov.charAt(0);
-        wrap.querySelector('.letak-obchod').textContent = o.nazov;
-        wrap.querySelector('.letak-platnost').textContent = platnost;
-        wrap.querySelector('.letak-pocet').textContent = akcie;
-        if (novy) {
-            const znacka = document.createElement('span');
-            znacka.className = 'letak-novy';
-            znacka.textContent = 'NOVÝ';
-            wrap.querySelector('.letak-hlava').append(znacka);
-        }
-        const tlacidla = wrap.querySelector('.letak-tlacidla');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn letak-otvorit';
-        btn.innerHTML = '<i class="bi ' + (l && l.pdf ? 'bi-file-earmark-pdf' : 'bi-box-arrow-up-right') + '" aria-hidden="true"></i><span>Leták</span>';
-        btn.setAttribute('aria-label', 'Otvoriť leták ' + o.nazov + ', ' + platnost + (novy ? ', nový' : ''));
-        btn.addEventListener('click', () => {
-            if (l) oznacVidene([l.id]);
-            otvorWeb(l ? l.adresa : o.stranka);
-            wrap.querySelector('.letak-novy')?.remove();
-        });
-        tlacidla.append(btn);
-        if (l && l.pocet_akcii && data.akcie.some((a) => a.obchod === o.kluc)) {
-            const vAkcii = document.createElement('button');
-            vAkcii.type = 'button';
-            vAkcii.className = 'btn letak-akcie-tlacidlo';
-            vAkcii.innerHTML = '<i class="bi bi-tag" aria-hidden="true"></i><span>Akcie</span>';
-            vAkcii.setAttribute('aria-label', 'Čo je v akcii ' + o.v);
-            vAkcii.addEventListener('click', () => ukazAkcieObchodu(o.kluc));
-            tlacidla.append(vAkcii);
-        }
-        // PDF je veľké (Lidl aj 100 MB) — leták sa dá pozrieť aj v prehliadači obchodu
-        if (l && l.pdf && l.web && l.web !== l.adresa) {
-            const web = document.createElement('button');
-            web.type = 'button';
-            web.className = 'letak-dalsi';
-            web.textContent = 'Na webe obchodu ›';
-            web.addEventListener('click', () => { oznacVidene([l.id]); otvorWeb(l.web); });
-            wrap.append(web);
-        }
-        // Admin: prečo sa akcie neprečítali a tlačidlo na nový pokus hneď
-        if (data.ai && l && l.stav === 'chyba' && l.chyba !== undefined) {
-            const dovod = document.createElement('div');
-            dovod.className = 'letak-chyba';
-            dovod.textContent = l.chyba || 'Neznámy dôvod.';
-            wrap.append(dovod);
-            if (!l.nahraty) {
-                const znova = document.createElement('button');
-                znova.type = 'button';
-                znova.className = 'btn btn-outline-primary btn-sm letak-znova';
-                znova.innerHTML = '<i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Skúsiť znova';
-                znova.addEventListener('click', async () => {
-                    znova.disabled = true;
-                    dovod.textContent = 'AI číta leták… (aj minútu, môžeš zatiaľ robiť niečo iné)';
-                    const formData = new FormData();
-                    formData.append('action', 'letak_precitaj');
-                    formData.append('csrf_token', csrfToken());
-                    formData.append('letak_id', l.id);
-                    try {
-                        const json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
-                        showToast(json.message || json.error || 'Hotovo.', !json.success);
-                    } catch (err) {
-                        showToast('Spojenie sa prerušilo, AI leták možno ešte číta. O chvíľu obnov Letáky.');
-                    }
-                    await nacitaj(true);
-                    if (!strankaEl.hidden) render();
-                });
-                wrap.append(znova);
-            }
-        }
-        // Ďalší leták toho istého obchodu (napr. Lidl od pondelka)
-        (o.dalsie || []).filter((d) => d.adresa !== (l && l.adresa)).slice(0, 2).forEach((d) => {
-            const odkaz = document.createElement('button');
-            odkaz.type = 'button';
-            odkaz.className = 'letak-dalsi';
-            odkaz.textContent = (d.platne_od ? 'Leták od ' + den(d.platne_od) : d.nazov) + ' ›';
-            odkaz.addEventListener('click', () => { oznacVidene([d.id]); otvorWeb(d.adresa); });
-            wrap.append(odkaz);
-        });
-        return wrap;
-    }
-
-    /**
-     * Leták z webu obchodu v samostatnom okne: na PC vyskakovacie okno vedľa appky, na telefóne
-     * okno nad appkou (iPhone: Safari s tlačidlom Hotovo, Android: Chrome). Bez 'noopener' vo window.open —
-     * s ním prehliadač nevráti okno a appka by si myslela, že sa neotvorilo.
-     */
-    function otvorWeb(adresa) {
-        const telefon = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
-        let okno = null;
-        if (telefon) {
-            okno = window.open(adresa, '_blank');
-        } else {
-            const sirka = Math.min(1200, screen.availWidth - 80);
-            const vyska = Math.min(950, screen.availHeight - 80);
-            const vlavo = Math.max(0, Math.round((screen.availWidth - sirka) / 2));
-            const hore = Math.max(0, Math.round((screen.availHeight - vyska) / 2));
-            okno = window.open(adresa, 'letak', 'popup=yes,width=' + sirka + ',height=' + vyska + ',left=' + vlavo + ',top=' + hore);
-        }
-        if (okno) {
-            try { okno.opener = null; } catch (err) { /* iný pôvod */ }
-            okno.focus?.();
-        } else {
-            showToast('Prehliadač nedovolil otvoriť okno s letákom.', true, { label: 'Otvoriť tu', onClick: () => { location.href = adresa; } });
-        }
-    }
-
-    function riadokAkcie(a, sObchodom = false) {
-        const el = document.createElement('div');
-        el.className = 'letaky-akcia';
-        const nazov = document.createElement('span');
-        nazov.className = 'letaky-akcia-nazov';
-        nazov.textContent = (sObchodom ? obchod(a.obchod).nazov + ': ' : '') + a.produkt + (a.mnozstvo ? ', ' + a.mnozstvo : '');
-        if (a.podmienka || a.platne_do) {
-            const pozn = document.createElement('small');
-            pozn.textContent = [a.podmienka, a.platne_do ? 'do ' + den(a.platne_do) : ''].filter(Boolean).join(' · ');
-            nazov.append(pozn);
-        }
-        const c = document.createElement('span');
-        c.className = 'letaky-akcia-cena';
-        c.textContent = cena(a.cena);
-        if (a.povodna_cena) {
-            const povodna = document.createElement('s');
-            povodna.textContent = cena(a.povodna_cena);
-            c.append(povodna);
-        }
-        el.append(nazov, c);
-        return el;
-    }
-
-    /** Tip „suroviny sú v akcii": recept (z appky alebo kuchárky), suroviny s cenou a tlačidlo Pridať do nákupu. */
-    function kartaTipu(t) {
-        const karta = document.createElement('div');
-        karta.className = 'letaky-tip';
-        karta.style.setProperty('--obchod-farba', obchod(t.obchod).farba || '#6c757d');
-        // 3.9: tip z kuchárskeho webu — hlavička je odkaz na pôvodný recept (zdroj je vždy vidno)
-        const hlava = document.createElement(t.recept_id ? 'button' : (t.web_url ? 'a' : 'div'));
-        hlava.className = 'letaky-tip-hlava';
-        if (t.recept_id) {
-            hlava.type = 'button';
-            hlava.addEventListener('click', () => otvorRecept(t.recept_id));
-        } else if (t.web_url) {
-            hlava.href = t.web_url;
-            hlava.target = '_blank';
-            hlava.rel = 'noopener';
-        }
-        const nazov = document.createElement('span');
-        nazov.className = 'letaky-tip-nazov';
-        nazov.textContent = t.nazov;
-        const odkial = document.createElement('span');
-        odkial.className = 'letaky-tip-odkial';
-        odkial.textContent = (t.kucharka ? '📖 ' + t.kucharka + (t.strana ? ', strana ' + t.strana : '')
-            : (t.web_url ? '🌐 Zdroj: ' + (t.web || 'web') + ' ›' : 'Recept z appky ›'))
-            + ' · ' + obchod(t.obchod).nazov;
-        hlava.append(nazov, odkial);
-        const zoznam = document.createElement('ul');
-        zoznam.className = 'letaky-tip-suroviny';
-        t.suroviny.forEach((s) => {
-            const li = document.createElement('li');
-            const meno = document.createElement('span');
-            meno.textContent = s.nazov + (s.mnozstvo ? ' (' + String(s.mnozstvo).replace('.', ',') + ' ' + (s.jednotka || '') + ')' : '');
-            const c = document.createElement('strong');
-            c.textContent = cena(s.cena);
-            li.append(meno, c);
-            zoznam.append(li);
-        });
-        const pridat = document.createElement('button');
-        pridat.type = 'button';
-        pridat.className = 'btn btn-primary btn-lg w-100 fw-semibold';
-        const vNakupe = () => {
-            pridat.disabled = true;
-            pridat.className = 'btn btn-outline-success btn-lg w-100 fw-semibold';
-            pridat.innerHTML = '<i class="bi bi-check-lg me-1" aria-hidden="true"></i>Už je v nákupe';
-        };
-        if (t.pridane) vNakupe();
-        else pridat.innerHTML = '<i class="bi bi-cart-plus me-1" aria-hidden="true"></i>Pridať do nákupu';
-        pridat.addEventListener('click', async () => {
-            const json = await doNakupu('letak_tip_do_nakupu', { tip_id: t.id }, pridat);
-            if (json && json.success) {
-                t.pridane = true;
-                vNakupe();
-            }
-        });
-        if (t.web_url && window.APP_AI && !window.APP_POZERATEL) {
-            // 3.9: recept z webu sa dá uložiť do appky (prepíše sa do formulára receptu)
-            const tlacidla = document.createElement('div');
-            tlacidla.className = 'letaky-tip-tlacidla';
-            const ulozit = document.createElement('button');
-            ulozit.type = 'button';
-            ulozit.className = 'btn btn-outline-primary btn-lg w-100 fw-semibold';
-            ulozit.dataset.webUlozit = '1';
-            ulozit.innerHTML = '<i class="bi bi-download me-1" aria-hidden="true"></i>Uložiť do appky';
-            ulozit.addEventListener('click', () => window.webRecept.uloz(t.web_url, ulozit));
-            tlacidla.append(pridat, ulozit);
-            karta.append(hlava, zoznam, tlacidla);
-            return karta;
-        }
-        karta.append(hlava, zoznam, pridat);
-        return karta;
-    }
-
-    /** Suroviny v akcii do nákupu (tip alebo recept zo zoznamu), hlásenie s tlačidlom Zobraziť zoznam. */
-    async function doNakupu(akcia, parametre, tlacidlo) {
-        const formData = new FormData();
-        formData.append('action', akcia);
-        formData.append('csrf_token', csrfToken());
-        Object.entries(parametre).forEach(([k, v]) => formData.append(k, v));
-        if (tlacidlo) tlacidlo.disabled = true;
-        let json = null;
-        try {
-            json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
-            showToast(json.message || json.error || 'Hotovo.', !json.success,
-                json.success && shopping ? { label: 'Zobraziť zoznam', onClick: () => shopping.open() } : undefined);
-            if (json.success) shopping?.obnov();
-        } catch (err) {
-            showToast('Do nákupu sa to nepodarilo pridať. Skús to znova.', true);
-        } finally {
-            if (tlacidlo && !(json && json.success && akcia === 'letak_tip_do_nakupu')) tlacidlo.disabled = false;
-        }
-        return json;
-    }
-
-    /**
-     * Príchod z upozornenia na tip (index.php?tip=ID): suroviny sa hneď pridajú do nákupu
-     * a otvorí sa stránka Letáky s tipom. Adresa sa vyčistí, aby obnovenie stránky nepridávalo znova.
-     */
-    const tipZUpozornenia = Number(window.APP_OPEN_TIP) || 0;
-    if (tipZUpozornenia > 0) {
-        history.replaceState(history.state, '', location.pathname);
-        setTimeout(() => {
-            doNakupu('letak_tip_do_nakupu', { tip_id: tipZUpozornenia }).then(() => open());
-        }, 300);
-    }
-
-    function otvorRecept(id) {
-        const karta = document.querySelector('.recipe-row[data-recipe-id="' + id + '"]');
-        if (karta) openRecipeViewModal(JSON.parse(karta.getAttribute('data-payload')));
-    }
-
-    function renderAkcie() {
-        const zoznam = $('letakyAkcieZoznam');
-        const hladane = S.normKey($('letakyHladaj').value);
-        // 3.14: „alkohol", „liehoviny" ukáže všetko pivo, víno a liehoviny (server ich označí v a.alkohol)
-        const alkohol = /(^|[^a-z0-9])(alkohol|liehovin|chlast)/.test(hladane);
-        zoznam.replaceChildren();
-        let pocet = 0;
-        data.obchody.forEach((o) => {
-            const akcie = data.akcie.filter((a) => a.obchod === o.kluc
-                && (!hladane || (alkohol ? !!a.alkohol : S.normKey(a.produkt + ' ' + (a.surovina || '')).includes(hladane))));
-            if (!akcie.length) return;
-            const skupina = document.createElement('details');
-            skupina.className = 'letaky-skupina';
-            skupina.dataset.obchod = o.kluc;
-            skupina.open = !!hladane;
-            const nadpis = document.createElement('summary');
-            nadpis.textContent = o.nazov + ' (' + akcie.length + ')';
-            skupina.append(nadpis);
-            akcie.slice(0, hladane ? 100 : 300).forEach((a) => skupina.append(riadokAkcie(a)));
-            zoznam.append(skupina);
-            pocet += akcie.length;
-        });
-        if (!pocet) {
-            const prazdne = document.createElement('p');
-            prazdne.className = 'text-secondary small';
-            prazdne.textContent = hladane ? 'Nič také teraz v akcii nie je.' : 'Akcie z letákov zatiaľ nie sú načítané.';
-            zoznam.append(prazdne);
-        }
-    }
-
-    function render() {
-        if (!data) return;
-        const nove = data.obchody.flatMap((o) => o.letak ? [o.letak.id] : []).filter((id) => !(videne() || []).includes(id));
-        $('letakyDlazdice').replaceChildren(...data.obchody.map((o) => dlazdica(o, nove)));
-
-        const tipy = data.tipy || [];
-        $('letakyTipyZoznam').replaceChildren(...tipy.map(kartaTipu));
-        $('letakyTipy').hidden = !tipy.length;
-
-        const recepty = $('letakyReceptyZoznam');
-        recepty.replaceChildren(...data.recepty.map((r) => {
-            const riadok = document.createElement('div');
-            riadok.className = 'letaky-recept-riadok';
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'letaky-recept';
-            const nazov = document.createElement('span');
-            nazov.className = 'letaky-recept-nazov';
-            nazov.textContent = r.nazov;
-            const kde = document.createElement('span');
-            kde.className = 'letaky-recept-obchod';
-            kde.textContent = obchod(r.obchod).v + ': ' + r.suroviny.map((s) => s.nazov.toLowerCase() + ' ' + cena(s.cena)).join(', ');
-            btn.append(nazov, kde);
-            btn.addEventListener('click', () => otvorRecept(r.id));
-            const pridat = document.createElement('button');
-            pridat.type = 'button';
-            pridat.className = 'btn btn-outline-primary letaky-do-nakupu';
-            pridat.setAttribute('aria-label', 'Suroviny v akcii ' + obchod(r.obchod).v + ' do nákupu: ' + r.nazov);
-            pridat.innerHTML = '<i class="bi bi-cart-plus" aria-hidden="true"></i><span>Do nákupu</span>';
-            pridat.addEventListener('click', () => doNakupu('letak_recept_do_nakupu', { recipe_id: r.id, obchod: r.obchod }, pridat));
-            riadok.append(btn, pridat);
-            return riadok;
-        }));
-        $('letakyRecepty').hidden = !data.recepty.length;
-        $('letakyAkcie').hidden = !data.akcie.length;
-        if (data.akcie.length) renderAkcie();
-    }
-
-    $('letakyHladaj')?.addEventListener('input', () => data && renderAkcie());
-
-    /** Tlačidlo Akcie na karte obchodu: rozbalí akcie toho obchodu a posunie stránku k nim. */
-    function ukazAkcieObchodu(kluc) {
-        if ($('letakyHladaj').value) {
-            $('letakyHladaj').value = '';
-            renderAkcie();
-        }
-        const skupina = document.querySelector('#letakyAkcieZoznam .letaky-skupina[data-obchod="' + kluc + '"]');
-        if (!skupina) return;
-        skupina.open = true;
-        skupina.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    // Admin: nahratie letáka (PDF alebo fotka), AI ho prečíta po odpovedi.
-    $('letakyNahratForm')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const form = e.currentTarget;
-        const tlacidlo = form.querySelector('button[type="submit"]');
-        const formData = new FormData(form);
-        formData.append('action', 'letak_nahraj');
-        formData.append('csrf_token', csrfToken());
-        tlacidlo.disabled = true;
-        try {
-            const json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
-            showToast(json.message || json.error || 'Hotovo.', !json.success);
-            if (json.success) {
-                form.reset();
-                setTimeout(() => nacitaj(true).then(render), 1500);
-            }
-        } catch (err) {
-            showToast('Leták sa nepodarilo nahrať (možno je súbor príliš veľký).', true);
-        } finally {
-            tlacidlo.disabled = false;
-        }
-    });
-
-    /** Príchod na stránku Letáky: ukáže, čo už je, a stiahne čerstvé údaje. */
-    async function prisiel() {
-        if (!data) $('letakyDlazdice').innerHTML = '<p class="text-secondary">Načítavam letáky…</p>';
-        else render();
-        await nacitaj(true);
-        if (data) render();
-        else $('letakyDlazdice').innerHTML = '<p class="text-danger">Letáky sa nepodarilo načítať. Skús to znova.</p>';
-        if (data && data.kontrola) skontroluj();
-    }
-
-    /** Nové letáky a akcie zisťuje server v samostatnej požiadavke (aj minúty); potom sa zoznam obnoví. */
-    let kontrolaBezi = false;
-    async function skontroluj() {
-        if (kontrolaBezi) return;
-        kontrolaBezi = true;
-        const formData = new FormData();
-        formData.append('action', 'letaky_kontrola');
-        formData.append('csrf_token', csrfToken());
-        try {
-            await fetch('index.php', { method: 'POST', body: formData });
-        } catch (err) { /* nevadí, skúsi sa pri ďalšom otvorení */ }
-        kontrolaBezi = false;
-        await nacitaj(true);
-        if (!strankaEl.hidden) render();
-    }
-    document.addEventListener('stranka-zmenena', (e) => { if (e.detail && e.detail.stranka === 'letaky') prisiel(); });
-
-    /** Prejde na stránku Letáky (z okna Viac ho najprv zavrie). */
-    function open() {
-        const prejdi = () => {
-            if (objednavky) {
-                objednavky.prejdi('letaky');
-                return;
-            }
-            // Bez Objednaného jedla (pred migráciou 2.2) nie je prepínanie stránok — ukážeme Letáky namiesto receptov.
-            document.querySelectorAll('.stranka[data-stranka]').forEach((el) => { el.hidden = el.dataset.stranka !== 'letaky'; });
-            window.scrollTo(0, 0);
-            prisiel();
-        };
-        const otvorene = document.querySelector('.modal.show');
-        if (otvorene) {
-            otvorene.addEventListener('hidden.bs.modal', prejdi, { once: true });
-            bootstrap.Modal.getInstance(otvorene)?.hide();
-        } else {
-            prejdi();
-        }
-    }
-    if (!objednavky) {
-        document.querySelectorAll('.app-bocna-polozka[data-stranka="letaky"]').forEach((btn) => btn.addEventListener('click', open));
-    }
-    if (location.hash === '#letaky' && objednavky) prisiel(); // príchod rovno na index.php#letaky (obnovenie stránky)
-
-    /**
-     * Náhľad receptu (3.7): pri surovine v akcii malý štítok s najlacnejším obchodom a cenou („Lidl 0,89 €",
-     * „+1" keď je v akcii aj inde). Ťuknutie ukáže všetky obchody. Dlhý zoznam akcií pod surovinami už nie je.
-     */
-    function receptAkcie(recept) {
-        $('viewRecipeAkcie')?.classList.add('d-none');
-        const zoznam = $('viewRecipeSuroviny');
-        if (!zoznam) return;
-        zoznam.dataset.receptId = recept.id;
-        if (data) stitkyAkcii(zoznam);
-        nacitaj().then(() => {
-            if (String(zoznam.dataset.receptId) === String(recept.id)) stitkyAkcii(zoznam);
-        });
-    }
-
-    /** Štítky akcií pri surovinách zoznamu (li[data-surovina]); volá ich aj prepočet porcií. */
-    function stitkyAkcii(zoznam) {
-        if (!data || !zoznam) return;
-        zoznam.querySelectorAll('li[data-surovina]').forEach((li) => {
-            li.querySelectorAll('.surovina-akcia-stitok, .surovina-akcia-detail').forEach((el) => el.remove());
-            const poObchodoch = [];
-            const videne = new Set();
-            akcieSuroviny(li.dataset.surovina).forEach((a) => { // najlacnejšia prvá, v každom obchode len jedna
-                if (videne.has(a.obchod)) return;
-                videne.add(a.obchod);
-                poObchodoch.push(a);
-            });
-            if (!poObchodoch.length) return;
-            const prva = poObchodoch[0];
-            const stitok = document.createElement('button');
-            stitok.type = 'button';
-            stitok.className = 'surovina-akcia-stitok';
-            stitok.setAttribute('aria-expanded', 'false');
-            stitok.setAttribute('aria-label', li.dataset.surovina + ' je v akcii ' + obchod(prva.obchod).v + ' za ' + cena(prva.cena)
-                + (poObchodoch.length > 1 ? ' a aj v ďalších obchodoch' : ''));
-            stitok.innerHTML = '<i class="bi bi-tag-fill" aria-hidden="true"></i><span></span>';
-            stitok.querySelector('span').textContent = obchod(prva.obchod).nazov + ' ' + cena(prva.cena)
-                + (poObchodoch.length > 1 ? ' +' + (poObchodoch.length - 1) : '');
-            stitok.addEventListener('click', () => {
-                const otvoreny = li.querySelector('.surovina-akcia-detail');
-                if (otvoreny) {
-                    otvoreny.remove();
-                    stitok.setAttribute('aria-expanded', 'false');
-                    return;
-                }
-                const detail = document.createElement('div');
-                detail.className = 'surovina-akcia-detail';
-                poObchodoch.forEach((a) => detail.append(riadokAkcie(a, true)));
-                li.append(detail);
-                stitok.setAttribute('aria-expanded', 'true');
-            });
-            li.append(stitok);
-        });
-    }
-
-    return { open, nacitaj, najlacnejsia, receptAkcie, stitkyAkcii, doNakupu };
-})();
-window.letakyApi = letaky;
-
-/** Letáky (stránka; bočná ponuka na PC, okno Viac na telefóne). */
-function openLetaky() {
-    if (letaky) letaky.open();
-}
-
 /** Objednané jedlo (okno Viac na telefóne): zavrie Viac a prepne stránku. */
 function openObjednane() {
     if (!objednavky) return;
@@ -5530,8 +4938,8 @@ function openObjednane() {
 }
 
 /* ========================================================================
-   Úvod receptov (3.7, „Kuchynská tabuľa"): tip na dnešný obed z letákov
-   (recept z appky alebo z rodinnej kuchárky), dlaždice kategórií
+   Úvod receptov (3.7, „Kuchynská tabuľa"): tip na dnešný obed z kuchárskych webov
+   (3.24: náhodné hlavné jedlo, predtým podľa akcií v letákoch), dlaždice kategórií
    a Objednané jedlá, pripomienka dlho nevareného receptu.
    Pri hľadaní alebo vybranej kategórii sa úvod skryje, aby boli výsledky
    hneď pod poľom hľadania.
@@ -5544,24 +4952,9 @@ function openObjednane() {
         const btn = e.target.closest('[data-uvod]');
         if (!btn || btn.disabled) return;
         switch (btn.dataset.uvod) {
-            case 'recept':
-                // Rovnako ako ťuknutie na kartu receptu v zozname.
-                document.querySelector('.recipe-row[data-recipe-id="' + btn.dataset.receptId + '"]')?.click();
-                break;
-            case 'tip-nakup':
-                // Suroviny receptu v akcii do nákupu, rovnako ako na stránke Letáky.
-                if (letaky?.doNakupu) letaky.doNakupu('letak_recept_do_nakupu', { recipe_id: btn.dataset.receptId, obchod: btn.dataset.obchod }, btn);
-                break;
-            case 'kucharka-recept':
-                // Recept z kuchárky nie je v appke — AI asistent ho nájde v kuchárke a povie po slovensky (a uloží, keď chceš).
-                if (asistent) asistent.opytaj(btn.dataset.otazka);
-                break;
-            case 'kucharka-nakup':
-                if (letaky?.doNakupu) letaky.doNakupu('letak_kucharka_do_nakupu', { obchod: btn.dataset.obchod, nazov: btn.dataset.nazov || '' }, btn);
-                break;
             case 'web-nakup':
-                // 3.9: tip z kuchárskeho webu — suroviny v akcii do nákupu
-                if (letaky?.doNakupu) letaky.doNakupu('letak_web_do_nakupu', { obchod: btn.dataset.obchod, url: btn.dataset.url }, btn);
+                // 3.24: všetky suroviny receptu z webu do nákupu
+                doNakupu(btn);
                 break;
             case 'web-ulozit':
                 window.webRecept.uloz(btn.dataset.url, btn);
@@ -5573,11 +4966,27 @@ function openObjednane() {
             case 'objednane':
                 openObjednane();
                 break;
-            case 'letaky':
-                openLetaky();
-                break;
         }
     });
+
+    /** Suroviny receptu z webu do nákupu, hlásenie s tlačidlom Zobraziť zoznam. */
+    async function doNakupu(btn) {
+        const formData = new FormData();
+        formData.append('action', 'web_do_nakupu');
+        formData.append('csrf_token', csrfToken());
+        formData.append('url', btn.dataset.url || '');
+        btn.disabled = true;
+        try {
+            const json = await (await fetch('index.php', { method: 'POST', body: formData })).json();
+            showToast(json.message || json.error || 'Hotovo.', !json.success,
+                json.success && shopping ? { label: 'Zobraziť zoznam', onClick: () => shopping.open() } : undefined);
+            if (json.success) shopping?.obnov();
+        } catch (err) {
+            showToast('Do nákupu sa to nepodarilo pridať. Skús to znova.', true);
+        } finally {
+            btn.disabled = false;
+        }
+    }
 
     // 3.13: náhľad tipu z webu je priamo z webu — keď ho web nepustí, ostane ikonka (nie rozbitý obrázok)
     uvod.querySelectorAll('img[data-web-obrazok]').forEach((img) => {
@@ -5600,11 +5009,11 @@ function openObjednane() {
     kategoria?.addEventListener('change', aktualizuj);
     aktualizuj();
 
-    // Tip z kuchárok pre aktuálne akcie ešte nie je vybraný: AI ho vyberie na pozadí (trvá desiatky sekúnd),
-    // ukáže sa pri ďalšom otvorení appky. Na odpoveď sa nečaká.
+    // Zásoba tipov z webov chýba alebo je staršia ako týždeň: AI ju nájde na pozadí (aj minútu),
+    // tip sa ukáže pri ďalšom otvorení appky. Na odpoveď sa nečaká.
     if (uvod.dataset.pripravTip === '1' && navigator.onLine !== false) {
         const formData = new FormData();
-        formData.append('action', 'letaky_uvod_priprav');
+        formData.append('action', 'web_tip_priprav');
         formData.append('csrf_token', csrfToken());
         fetch('index.php', { method: 'POST', body: formData }).catch(() => { /* skúsi sa pri ďalšom otvorení */ });
     }
@@ -5645,12 +5054,12 @@ const prehliadka = (function initPrehliadka() {
         { pozdrav: true, text: () => 'Ahoj' + (nastavenia.meno ? ' ' + nastavenia.meno : '') + '! Som ' + meno + ', tvoja pomocníčka v kuchyni. '
             + 'Prejdeme si appku spolu. Keď ťa poprosím, ťukni na miesto, ktoré ti ukážem.' },
         // 3.19: na telefóne užší cieľ — celý tip bol vysoký a bublina stála cez neho.
-        // 3.20: ani text s tlačidlami (377 px) sa s bublinou medzi lišty nezmestil — len fotka so štítkom „N surovín v akcii"
+        // 3.20: ani text s tlačidlami (377 px) sa s bublinou medzi lišty nezmestil — len fotka
         { kapitola: 'hladanie', ciel: [['.uvod-tip-foto', '.uvod-tip'], '.uvod-tip'],
-            text: () => 'Tu je tip na obed: recept, na ktorý sú suroviny práve v akcii. Pri každom otvorení appky je iný.' },
+            text: () => 'Tu je tip na obed z kuchárskych webov. Pri každom otvorení appky je iný.' },
         // 3.16: tip z kuchárskeho webu (len keď je na úvode a dá sa uložiť)
         { od: '3.16', upravy: true, ciel: ['.uvod-tip [data-uvod="web-ulozit"]', '.uvod-tip [data-uvod="web-ulozit"]'],
-            text: () => 'Tento tip je z kuchárskeho webu. Tlačidlom Uložiť do appky ho pridáš medzi vaše recepty, aj so surovinami a postupom.' },
+            text: () => 'Tlačidlom Uložiť do appky pridáš tip medzi vaše recepty, aj so surovinami a postupom.' },
         { ciel: ['#recipeSearch', '#recipeSearch'], demo: { pole: '#recipeSearch', text: 'kur', pod: 340 },
             text: () => 'Tu hľadáš recepty. Pozri, napíšem sem kur a hneď sa ukážu recepty s kuracím mäsom.' },
         { ciel: ['.kategoria-cipy', '.kategoria-cipy'],
@@ -5668,7 +5077,7 @@ const prehliadka = (function initPrehliadka() {
         { vOkne: true, volitelne: true, upravy: true, ciel: ['#viewRecipeRating', '#viewRecipeRating'],
             text: () => 'Hviezdičkami dáš receptu známku. Vedľa vidíš, ako chutil ostatným.' },
         { vOkne: true, volitelne: true, ciel: ['#viewRecipeSurovinyWrap', '#viewRecipeSurovinyWrap'], demo: { klik: '#viewServingsPlus', pod: 0 },
-            text: () => 'Tu sú suroviny. Plusom a mínusom prepočítaš množstvá na viac alebo menej porcií. Zelený štítok ukáže, keď je surovina v akcii.' },
+            text: () => 'Tu sú suroviny. Plusom a mínusom prepočítaš množstvá na viac alebo menej porcií.' },
         { vOkne: true, volitelne: true, ciel: ['#viewRecipeVyziva', '#viewRecipeVyziva'],
             text: () => 'Tu sú výživové hodnoty: kalórie, bielkoviny, sacharidy a tuky. Appka ich sama odhadne zo surovín.' },
         { vOkne: true, volitelne: true, ciel: ['#viewRecipeIngredientsWrap', '#viewRecipeIngredientsWrap'],
@@ -5708,12 +5117,8 @@ const prehliadka = (function initPrehliadka() {
             text: () => 'Tu sú príklady, čo sa ma môžeš opýtať. Recept ti nájdem aj na kuchárskych weboch, stačí povedať: nájdi na internete recept na perkelt.' },
         { kapitola: 'ostatne', ciel: ['#spodnaLista [data-lista="viac"]', null], tukni: true, okno: true,
             text: () => 'V ponuke Viac je zvyšok appky. Ťukni na ňu.' },
-        { vOkne: true, ciel: ['#viacModal button[onclick="openLetaky()"]', null],
-            text: () => 'Tu sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.' },
         { od: '3.16', vOkne: true, volitelne: true, ciel: ['#viacModal button[onclick="openObjednane()"]', null], zavri: true,
             text: () => 'Tu si zapíšete jedlo, ktoré ste si objednali domov, napríklad z Woltu. Appka spočíta, koľko ste za mesiac minuli.' },
-        { ciel: [null, '.app-bocna-polozka[data-stranka="letaky"]'],
-            text: () => 'Vľavo sú letáky obchodov. Uvidíš, čo je v akcii, a pri receptoch, čo sa oplatí kúpiť.' },
         { od: '3.16', ciel: [null, '.app-bocna-polozka[data-stranka="objednane"]'],
             text: () => 'Tu si zapíšete jedlo, ktoré ste si objednali domov, napríklad z Woltu. Appka spočíta, koľko ste za mesiac minuli.' },
         // 3.16: Nastavenia — upozornenia (aj s tlačidlom na zapnutie), odtlačok prsta, jazyk, prehliadka znova
@@ -5751,7 +5156,7 @@ const prehliadka = (function initPrehliadka() {
         { id: 'pridat', ikona: 'bi-plus-circle', nazov: () => 'Pridať recept' },
         { id: 'nakup', ikona: 'bi-cart3', nazov: () => 'Nákupný zoznam' },
         { id: 'varecka', ikona: 'bi-stars', nazov: () => meno },
-        { id: 'ostatne', ikona: 'bi-newspaper', nazov: () => 'Letáky a objednané jedlo' },
+        { id: 'ostatne', ikona: 'bi-bag', nazov: () => 'Objednané jedlo' }, // 3.24: bez letákov
         { id: 'nastavenia', ikona: 'bi-gear', nazov: () => 'Nastavenia' }, // 3.16
     ];
     const hotove = new Set(Array.isArray(nastavenia.kapitoly) ? nastavenia.kapitoly : []);
@@ -6980,8 +6385,6 @@ const prehliadka = (function initPrehliadka() {
             text: () => 'Recept môžeš odfotiť a umelá inteligencia ho vyplní za teba, alebo ho napíšeš ručne. Uloží sa až tlačidlom Uložiť.' },
         { id: 'varecka', kapitola: 'varecka', okna: ['asistentModal'],
             text: () => 'Ťukni na mikrofón a povedz, čo potrebuješ, napríklad: čo uvariť na obed? Odpoviem aj nahlas.' },
-        { id: 'letaky', kapitola: 'ostatne', stranka: 'letaky',
-            text: () => 'Tu sú letáky obchodov. Ťukni na Akcie pri obchode a uvidíš, čo je v zľave. Pri receptoch ti appka ukáže suroviny v akcii.' },
         { id: 'objednane', kapitola: 'ostatne', stranka: 'objednane', upravy: true,
             text: () => 'Sem si zapíšete jedlo, ktoré ste si objednali domov, aj s cenou. Appka spočíta, koľko ste za mesiac minuli.' },
     ];
@@ -7055,7 +6458,7 @@ const prehliadka = (function initPrehliadka() {
     // Prvé otvorenie appky: po načítaní úvodu (nie offline a nie pri príchode z upozornenia na konkrétnu vec)
     let hotovo = false;
     try { hotovo = localStorage.getItem('prehliadkaHotova') === String(nastavenia.pouzivatel || 1); } catch (err) { /* nič */ }
-    const bezCiela = !Number(window.APP_OPEN_RECIPE) && !Number(window.APP_OPEN_TIP)
+    const bezCiela = !Number(window.APP_OPEN_RECIPE)
         && !Number(window.APP_OPEN_OBJEDNAVKA) && !new URLSearchParams(location.search).has('otvor');
     const offline = () => typeof OfflineRezim !== 'undefined' && OfflineRezim.jeAktivny();
     if (nastavenia.ukazat && !hotovo && bezCiela) {

@@ -5,9 +5,9 @@
  * vypne ho alebo zmení poradie — appka hľadá najprv na prvom webe, potom na ďalších. Bez migrácie 3.10
  * platia tri weby z WEBY_PREDVOLENE.
  *
- *  - Tip týždňa a tip na dnešný obed: AI na týchto weboch nájde recepty na hlavné jedlo, na ktoré sú
- *    suroviny v akcii v jednom obchode. Appka každý nájdený recept otvorí a z jeho údajov (schema.org
- *    Recipe, ktoré weby majú pre vyhľadávače) overí, že aspoň 3 suroviny v akcii v ňom naozaj sú.
+ *  - Tip na dnešný obed (3.24, predtým podľa akcií v letákoch): AI raz za týždeň nájde na týchto weboch
+ *    zásobu receptov na hlavné jedlo; appka každý otvorí a nechá len tie s údajmi receptu (schema.org
+ *    Recipe). Pri každom otvorení úvodu sa ukáže náhodne jeden z nich.
  *  - Varečka (a konektor pre Claude) vie hľadať na weboch (hladaj_na_webe) a prečítať recept (recept_z_webu).
  *  - Uložiť do appky: recept z webu sa prepíše do formulára receptu (AI ho prevedie na suroviny appky),
  *    s odkazom na pôvodný recept a „Zdroj: …" v postupe. Uloží sa až tlačidlom Uložiť recept.
@@ -23,7 +23,6 @@ const WEBY_PREDVOLENE = [
     'receptysk' => ['nazov' => 'Recepty.sk', 'domena' => 'recepty.aktuality.sk'], // 3.12: Recepty.sk sú na recepty.aktuality.sk
     'dobruchut' => ['nazov' => 'Dobrú chuť', 'domena' => 'dobruchut.aktuality.sk'],
 ];
-const WEBY_TIPY_MAX = 3;          // koľko receptov z webov na obchod (tip na obed aj tip týždňa)
 const WEBY_CACHE_DNI = 7;         // načítaný recept sa drží týždeň (nie hromadné sťahovanie)
 const WEBY_HLADANIE_HODIN = 24;   // rovnaké hľadanie (s výsledkom) sa do druhého dňa neopakuje
 const WEBY_STRANKA_MAX = 3 * 1024 * 1024;
@@ -1143,25 +1142,6 @@ function weby_hladaj_priamo_podrobne(string $dotaz, string $kluc, int $max = 4, 
     return $d;
 }
 
-/**
- * Pár surovín v akcii na priame hľadanie tipov (vyhľadávanie webu nezvládne dlhý zoznam): najprv mäso a ryby,
- * potom ostatné. Návrat: názvy surovín.
- */
-function weby_dotazy_z_akcii(array $vAkcii, int $max = 2): array
-{
-    $hlavne = [];
-    $ostatne = [];
-    foreach (array_keys($vAkcii) as $nazov) {
-        if (preg_match('/kurac|morcac|bravc|hovad|telac|jahnac|kacac|krkov|stehn|prsia|kare|panenk|plieck|bocik|mlete|maso|losos|treska|ryb|pstruh|tuniak|klobas|slanin/',
-                surovina_key((string) $nazov))) {
-            $hlavne[] = (string) $nazov;
-        } else {
-            $ostatne[] = (string) $nazov;
-        }
-    }
-    return array_slice(array_merge($hlavne, $ostatne), 0, $max);
-}
-
 /** Claude s nástrojom web_search obmedzeným na jeden web. Návrat: ['ok', 'recepty'] alebo ['ok' => false, 'chyba']. */
 function weby_hladaj_claude(string $pokyny, string $uloha, string $domena): array
 {
@@ -1272,7 +1252,7 @@ function weby_rozbal_presmerovanie(string $url): string
 }
 
 /* ----------------------------------------------------------------------
-   Tipy z webov na suroviny v akcii (tip na dnešný obed, tip týždňa)
+   Kmene slov (porovnanie názvov bez pádových koncoviek)
    ---------------------------------------------------------------------- */
 
 /**
@@ -1297,180 +1277,122 @@ function weby_kmene(string $text): array
     return array_values(array_unique(array_map('weby_kmen', array_filter($slova, static fn($s) => strlen($s) >= 3 && !ctype_digit($s)))));
 }
 
-/**
- * Ktoré suroviny v akcii ($vAkcii: názov → akcia) recept naozaj má: všetky slová suroviny musia byť v jednom riadku
- * surovín receptu (porovnávajú sa kmene, pád nevadí); množstvo sa vezme z riadku („500 g kuracích pŕs"). Návrat: suroviny tipu.
- */
-function weby_suroviny_v_akcii(array $riadky, array $vAkcii): array
+/* ----------------------------------------------------------------------
+   Tip na dnešný obed (3.24): náhodné hlavné jedlo z kuchárskych webov
+   ---------------------------------------------------------------------- */
+
+const WEBY_TIP_ZASOBA = 12; // koľko receptov má zásoba (zo všetkých webov podľa priority)
+const WEBY_TIP_DNI = 7;     // zásoba sa obnoví raz za týždeň
+/** Pár druhov jedál do úlohy pre AI — pri každom obnovení iné, nech sa zásoba strieda. */
+const WEBY_TIP_DRUHY = ['kuracie mäso', 'bravčové mäso', 'hovädzie mäso', 'ryba', 'mleté mäso', 'bezmäsité jedlo',
+    'cestoviny', 'zemiaky', 'ryža', 'strukoviny', 'zelenina', 'morčacie mäso'];
+
+/** Súbor so zásobou tipov na obed. */
+function weby_tip_subor(): string
 {
-    $vysledok = [];
-    $kmeneRiadkov = array_map(static fn($r) => weby_kmene((string) $r), $riadky);
-    foreach ($vAkcii as $nazov => $a) {
-        $kmene = weby_kmene((string) $nazov);
-        if (!$kmene) {
-            continue;
-        }
-        foreach ($kmeneRiadkov as $i => $riadok) {
-            if (array_diff($kmene, $riadok) !== []) {
-                continue;
-            }
-            $m = shopping_rozpoznaj_mnozstvo((string) $riadky[$i]);
-            $mnozstvo = $m['mnozstvo'] !== null && $m['mnozstvo'] > 0 ? (float) $m['mnozstvo'] : null;
-            $jednotka = $mnozstvo !== null && in_array($m['jednotka'], SUROVINA_JEDNOTKY, true) ? $m['jednotka'] : null;
-            $vysledok[] = ['nazov' => $a['surovina'], 'surovina_id' => $a['surovina_id'], 'mnozstvo' => $mnozstvo, 'jednotka' => $jednotka,
-                'produkt' => $a['produkt'], 'cena' => $a['cena'], 'povodna_cena' => $a['povodna_cena'] ?? null, 'podmienka' => $a['podmienka']];
-            break;
-        }
-    }
-    return $vysledok;
+    return weby_cache_priecinok() . '/tip-obed.json';
 }
 
-/**
- * Recepty z webov na suroviny v akcii v obchode: AI nájde recepty na hlavné jedlo, appka každý otvorí a nechá len tie,
- * kde sú aspoň LETAKY_MIN_SUROVIN suroviny v akcii. Návrat: tipy ['obchod', 'web', 'url', 'nazov', 'autor', 'suroviny'],
- * najviac surovín v akcii prvé.
- */
-function weby_tipy_pre_obchod(string $obchod, array $akcie, int $max = WEBY_TIPY_MAX): array
+/** Značka zásoby: zapnuté weby v poradí (zmena v Správe = hľadať znova). */
+function weby_tip_znacka(): string
 {
-    $vAkcii = letaky_v_akcii_v_obchode($akcie, $obchod);
-    if (count($vAkcii) < LETAKY_MIN_SUROVIN || !weby_zapnute()) {
-        return [];
-    }
-    $nazvy = array_slice(array_keys($vAkcii), 0, 40);
-    $uloha = 'Tento týždeň sú v obchode ' . LETAKY_OBCHODY[$obchod]['nazov'] . ' v akcii tieto suroviny: ' . implode('; ', $nazvy) . '. '
-        . 'Nájdi ' . ($max + 2) . ' receptov na hlavné jedlo na obed (aj ľahké alebo fit, nie polievky, raňajky, dezerty, koláče, '
-        . 'pečivo ani nátierky), z ktorých každý použije aspoň ' . LETAKY_MIN_SUROVIN . ' z týchto surovín — čím viac, tým lepšie. '
-        . 'Bežné slovenské rodinné jedlá, rôzne druhy mäsa a príloh.';
-    // 3.10: weby po jednom podľa priority — najprv prvý, ďalší až keď z predošlých nie je dosť tipov
-    $najdene = [];
-    foreach (array_keys(weby_zoznam()) as $kluc) {
-        if (count($najdene) >= $max) {
-            break;
-        }
-        $najdene = array_merge($najdene, weby_tipy_z_webu($uloha, $kluc, $obchod, $vAkcii, $max));
-    }
-    $tipy = [];
-    foreach ($najdene as $t) {
-        $tipy[$t['url']] ??= $t;
-    }
-    // poradie: web s vyššou prioritou prvý, v rámci webu viac surovín v akcii
-    return array_slice(array_values($tipy), 0, $max);
+    return md5(implode(',', weby_domeny()));
 }
 
-/** Tipy z jedného webu: nájdené recepty, ktoré majú aspoň LETAKY_MIN_SUROVIN surovín v akcii (najviac surovín prvé). */
-function weby_tipy_z_webu(string $uloha, string $kluc, string $obchod, array $vAkcii, int $max): array
+/** Uložená zásoba (aj neplatná), alebo null. */
+function weby_tip_data(): ?array
 {
-    $tipy = [];
-    $najdene = weby_hladaj_na_webe($uloha, $kluc, $max + 2);
-    if (!$najdene) {
-        // 3.10.2: AI na webe nič nenašla (alebo ju web nepustí) — vyhľadávanie priamo na webe podľa hlavných surovín v akcii
-        foreach (weby_dotazy_z_akcii($vAkcii) as $dotaz) {
-            $najdene = array_merge($najdene, weby_hladaj_priamo($dotaz, $kluc, 4));
-        }
-    }
-    foreach ($najdene as $n) {
-        $r = weby_nacitaj($n['url']);
-        if (isset($r['chyba']) || !$r['suroviny']) {
-            // bez údajov receptu (zoznamu surovín) sa tip neodporučí
-            debug_log('WEBY: ' . $n['url'] . ' sa na tip nehodí — ' . ($r['chyba'] ?? 'stránka nemá údaje receptu (schema.org)'));
-            continue;
-        }
-        $suroviny = weby_suroviny_v_akcii($r['suroviny'], $vAkcii);
-        if (count($suroviny) < LETAKY_MIN_SUROVIN) {
-            debug_log('WEBY: ' . $r['nazov'] . ' (' . $r['url'] . ') má v akcii len ' . count($suroviny) . ' suroviny');
-            continue;
-        }
-        $tipy[$r['url']] = ['obchod' => $obchod, 'web' => $r['web'], 'url' => $r['url'], 'nazov' => $r['nazov'] ?: $n['nazov'],
-            'autor' => $r['autor'], 'cas' => $r['cas'], 'obrazok' => $r['obrazok'] ?? null, 'suroviny' => $suroviny];
-    }
-    $tipy = array_values($tipy);
-    usort($tipy, static fn($a, $b) => count($b['suroviny']) <=> count($a['suroviny']));
-    return $tipy;
-}
-
-/** Náhľad receptu z uloženej kópie (bez otvárania webu — pre staršie tipy bez obrázka), alebo null. */
-function weby_obrazok_z_cache(string $url): ?string
-{
-    $subor = weby_cache_priecinok() . '/recept3-' . md5(weby_cista_adresa($url)) . '.json';
-    $data = is_file($subor) ? json_decode((string) file_get_contents($subor), true) : null;
-    return is_array($data) ? weby_platny_obrazok($data['obrazok'] ?? null) : null;
-}
-
-/** Súbor so zásobou tipov z webov pre obchod (vybrané pre aktuálne akcie). */
-function weby_uvod_subor(string $obchod): string
-{
-    return letaky_cache_priecinok() . '/uvod-web-' . preg_replace('/[^a-z]/', '', $obchod) . '.json';
-}
-
-/** Značka zásoby tipov z webov: aktuálne akcie obchodu a zapnuté weby v poradí (zmena v Správe = hľadať znova). */
-function weby_uvod_znacka(array $akcie, string $obchod): string
-{
-    return md5(letaky_uvod_znacka($akcie, $obchod) . '|' . implode(',', weby_domeny()));
-}
-
-/** Tipy z webov, ktoré platia pre aktuálne akcie obchodu (bez hľadania). */
-function weby_uvod_tipy(array $akcie, string $obchod): array
-{
-    $subor = weby_uvod_subor($obchod);
+    $subor = weby_tip_subor();
     $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
-    return is_array($data) && ($data['znacka'] ?? '') === weby_uvod_znacka($akcie, $obchod) ? ($data['tipy'] ?? []) : [];
+    return is_array($data) ? $data : null;
+}
+
+/** Tipy zo zásoby, ktorá platí pre aktuálne weby (bez hľadania). */
+function weby_tip_zasoba(): array
+{
+    $data = weby_tip_data();
+    return $data !== null && ($data['znacka'] ?? '') === weby_tip_znacka() ? array_values($data['tipy'] ?? []) : [];
 }
 
 /**
- * Obchody s akciami, pre ktoré ešte nie sú tipy z webov — alebo sa naposledy nenašli pred viac ako 12 hodinami,
- * alebo pred viac ako hodinou zlyhala AI (3.10).
+ * Treba zásobu (znova) pripraviť? Keď chýba, zmenili sa weby, je staršia ako týždeň — alebo je prázdna
+ * a naposledy sa hľadalo pred 12 hodinami (po chybe AI pred hodinou).
  */
-function weby_uvod_chybaju(array $akcie): array
+function weby_tip_treba_pripravit(): bool
 {
-    if (!$akcie || !weby_zapnute()) {
-        return [];
+    if (!weby_zapnute()) {
+        return false;
     }
-    $chybaju = [];
-    foreach (array_unique(array_column($akcie, 'obchod')) as $obchod) {
-        $subor = weby_uvod_subor($obchod);
-        $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
-        $cas = (int) ($data['cas'] ?? 0);
-        if (!is_array($data) || ($data['znacka'] ?? '') !== weby_uvod_znacka($akcie, $obchod)
-                || (!($data['tipy'] ?? []) && ($cas < time() - 2 * LETAKY_KONTROLA_HODIN * 3600 || (!empty($data['chyba']) && $cas < time() - 3600)))) {
-            $chybaju[] = $obchod;
-        }
+    $data = weby_tip_data();
+    if ($data === null || ($data['znacka'] ?? '') !== weby_tip_znacka()) {
+        return true;
     }
-    return $chybaju;
+    $cas = (int) ($data['cas'] ?? 0);
+    if (!empty($data['tipy'])) {
+        return $cas < time() - WEBY_TIP_DNI * 86400;
+    }
+    return $cas < time() - (!empty($data['chyba']) ? 3600 : 12 * 3600);
 }
 
-/** Vyhľadá a uloží tipy z webov pre obchod (aj prázdne — aby sa hneď nehľadalo znova). Návrat: tipy. */
-function weby_uvod_priprav_obchod(array $akcie, string $obchod): array
+/**
+ * Vyhľadá zásobu receptov na hlavné jedlo: na weboch podľa priority, kým ich nie je WEBY_TIP_ZASOBA. Každý recept
+ * appka otvorí a nechá len tie so zoznamom surovín (údaje receptu schema.org). Uloží aj prázdnu (nehľadá hneď znova).
+ */
+function weby_tip_priprav(): array
 {
     $GLOBALS['weby_chyba'] = null;
-    $tipy = weby_tipy_pre_obchod($obchod, $akcie);
-    @file_put_contents(weby_uvod_subor($obchod), json_encode(['znacka' => weby_uvod_znacka($akcie, $obchod), 'cas' => time(),
-        'tipy' => $tipy, 'chyba' => $tipy ? null : ($GLOBALS['weby_chyba'] ?? null)], JSON_UNESCAPED_UNICODE), LOCK_EX);
-    if (!$tipy) {
-        debug_log('WEBY: pre ' . $obchod . ' žiadny tip z webov' . (!empty($GLOBALS['weby_chyba']) ? ' (AI zlyhala, skúsi sa o hodinu)' : ' (skúsi sa o 12 hodín alebo po novom letáku)'));
+    $druhy = WEBY_TIP_DRUHY;
+    shuffle($druhy);
+    $uloha = 'Nájdi recepty na hlavné jedlo na obed (aj ľahké alebo fit, nie polievky, raňajky, dezerty, koláče, pečivo ani nátierky). '
+        . 'Bežné slovenské rodinné jedlá, každé iné, napríklad ' . implode(', ', array_slice($druhy, 0, 3)) . '.';
+    $tipy = [];
+    foreach (array_keys(weby_zoznam()) as $kluc) {
+        if (count($tipy) >= WEBY_TIP_ZASOBA) {
+            break;
+        }
+        $najdene = weby_hladaj_na_webe($uloha, $kluc, 8);
+        if (!$najdene) {
+            // AI na webe nič nenašla (alebo ju web nepustí) — vyhľadávanie priamo na webe
+            $najdene = weby_hladaj_priamo('hlavné jedlo', $kluc, 6);
+        }
+        foreach ($najdene as $n) {
+            if (count($tipy) >= WEBY_TIP_ZASOBA) {
+                break;
+            }
+            $r = weby_nacitaj($n['url']);
+            if (isset($r['chyba']) || !$r['suroviny']) {
+                debug_log('WEBY: ' . $n['url'] . ' sa na tip nehodí — ' . ($r['chyba'] ?? 'stránka nemá údaje receptu (schema.org)'));
+                continue;
+            }
+            $tipy[$r['url']] ??= ['web' => $r['web'], 'url' => $r['url'], 'nazov' => $r['nazov'] ?: $n['nazov'],
+                'autor' => $r['autor'] ?? null, 'cas' => $r['cas'] ?? null, 'obrazok' => $r['obrazok'] ?? null];
+        }
     }
-    if ($tipy) {
-        debug_log('WEBY: tipy pre ' . $obchod . ': ' . implode(', ', array_map(static fn($t) => $t['nazov'] . ' (' . weby_nazov($t['web']) . ')', $tipy)));
-    }
+    $tipy = array_values($tipy);
+    @file_put_contents(weby_tip_subor(), json_encode(['znacka' => weby_tip_znacka(), 'cas' => time(), 'tipy' => $tipy,
+        'chyba' => $tipy ? null : ($GLOBALS['weby_chyba'] ?? null)], JSON_UNESCAPED_UNICODE), LOCK_EX);
+    debug_log('WEBY: tip na obed — ' . ($tipy
+        ? count($tipy) . ' receptov: ' . implode(', ', array_map(static fn($t) => $t['nazov'] . ' (' . weby_nazov($t['web']) . ')', $tipy))
+        : 'nič sa nenašlo' . (!empty($GLOBALS['weby_chyba']) ? ' (AI zlyhala, skúsi sa o hodinu)' : ' (skúsi sa o 12 hodín)')));
     return $tipy;
 }
 
-/**
- * Stav tipov z webov pre Správu (3.10): pre každý obchod s akciami kedy sa hľadalo, nájdené tipy, chyba AI
- * a či platia pre aktuálne akcie. Návrat: [['obchod', 'nazov', 'cas', 'tipy', 'chyba', 'aktualne', 'surovin']].
- */
-function weby_stav_tipov(array $akcie): array
+/** Náhodný tip zo zásoby — iný ako minule ($posledny = adresa), keď je z čoho vyberať. */
+function weby_tip_nahodny(?string $posledny = null): ?array
 {
-    $stav = [];
-    foreach (LETAKY_OBCHODY as $obchod => $info) {
-        $surovin = count(letaky_v_akcii_v_obchode($akcie, $obchod));
-        $subor = weby_uvod_subor($obchod);
-        $data = is_file($subor) ? json_decode((string) @file_get_contents($subor), true) : null;
-        $stav[] = ['obchod' => $obchod, 'nazov' => $info['nazov'], 'surovin' => $surovin,
-            'cas' => is_array($data) ? (int) ($data['cas'] ?? 0) : 0, 'tipy' => is_array($data) ? ($data['tipy'] ?? []) : [],
-            'chyba' => is_array($data) ? ($data['chyba'] ?? null) : null,
-            'aktualne' => is_array($data) && ($data['znacka'] ?? '') === weby_uvod_znacka($akcie, $obchod)];
+    $tipy = weby_tip_zasoba();
+    if (count($tipy) > 1 && $posledny !== null) {
+        $tipy = array_values(array_filter($tipy, static fn($t) => ($t['url'] ?? '') !== $posledny));
     }
-    return $stav;
+    return $tipy ? $tipy[array_rand($tipy)] : null;
+}
+
+/** Stav zásoby pre Správu: kedy sa hľadalo, tipy, chyba AI a či platí pre aktuálne weby. */
+function weby_tip_stav(): array
+{
+    $data = weby_tip_data();
+    return ['cas' => (int) ($data['cas'] ?? 0), 'tipy' => $data['tipy'] ?? [], 'chyba' => $data['chyba'] ?? null,
+        'aktualne' => $data !== null && ($data['znacka'] ?? '') === weby_tip_znacka()];
 }
 
 /** Posledné riadky záznamu chýb o weboch (WEBY:) pre Správu, najnovšie prvé. */
@@ -1493,38 +1415,6 @@ function weby_zaznam(int $pocet = 40): array
     }
     fclose($fh);
     return array_reverse(array_slice($riadky, -$pocet));
-}
-
-/** Najlepší tip z webov pre obchod (tip týždňa): zo zásoby, a keď ešte nie je, vyhľadá ho. */
-function weby_tip_tyzdna(array $akcie, string $obchod): ?array
-{
-    $tipy = in_array($obchod, weby_uvod_chybaju($akcie), true) ? weby_uvod_priprav_obchod($akcie, $obchod) : weby_uvod_tipy($akcie, $obchod);
-    return $tipy[0] ?? null;
-}
-
-/** Tip z webov s adresou, ktorý platí pre aktuálne akcie obchodu, alebo null. */
-function weby_uvod_tip(array $akcie, string $obchod, string $url): ?array
-{
-    foreach (weby_uvod_tipy($akcie, $obchod) as $t) {
-        if (($t['url'] ?? '') === weby_cista_adresa($url)) {
-            return $t;
-        }
-    }
-    return null;
-}
-
-/** Má tabuľka letaky_tipy stĺpce pre recept z webu? (migrácia 3.9) */
-function weby_tipy_v_db(PDO $pdo): bool
-{
-    static $je = null;
-    if ($je === null) {
-        try {
-            $je = (bool) $pdo->query("SHOW COLUMNS FROM letaky_tipy LIKE 'web_url'")->fetch();
-        } catch (Throwable $e) {
-            $je = false;
-        }
-    }
-    return $je;
 }
 
 /* ----------------------------------------------------------------------
@@ -1593,14 +1483,42 @@ function weby_recept_do_formulara(PDO $pdo, int $userId, string $url): array
     return ['success' => false, 'error' => ai_limit_minuty($chyby) ? AI_HLASKA_LIMIT : 'Recept sa teraz nepodarilo prepísať. Skús to o chvíľu znova.'];
 }
 
-/** Tlačidlo Do nákupu pri tipe z webu na úvode: suroviny v akcii do nákupu. */
-function weby_do_nakupu(PDO $pdo, int $userId, string $kto, string $obchod, string $url): array
+/**
+ * Tlačidlo Do nákupu pri tipe na obed (3.24): všetky suroviny receptu z webu do nákupu,
+ * množstvo z riadku („500 g kuracích pŕs"), ostatné ako text. Návrat: ['success', 'pridane', 'message'].
+ */
+function weby_do_nakupu(PDO $pdo, int $userId, string $kto, string $url): array
 {
-    $tip = isset(LETAKY_OBCHODY[$obchod]) ? weby_uvod_tip(letaky_aktualne_akcie($pdo), $obchod, $url) : null;
-    if (!$tip || empty($tip['suroviny'])) {
-        return ['success' => false, 'error' => 'Tento tip už neplatí — akcie sa medzitým zmenili. Obnov stránku.'];
+    if (!shopping_available($pdo)) {
+        return ['success' => false, 'error' => 'Nákupný zoznam ešte nie je v databáze pripravený.'];
     }
-    $pocet = letaky_do_nakupu($pdo, $userId, $kto, $tip['suroviny'], (string) $tip['nazov'], null);
-    return ['success' => true, 'pridane' => $pocet,
-        'message' => 'Do nákupu (' . LETAKY_OBCHODY[$obchod]['nazov'] . '): ' . letaky_vymenuj(array_column($tip['suroviny'], 'nazov')) . '.'];
+    $r = weby_nacitaj($url);
+    if (isset($r['chyba'])) {
+        return ['success' => false, 'error' => $r['chyba']];
+    }
+    if (!$r['suroviny']) {
+        return ['success' => false, 'error' => 'Recept na webe nemá zoznam surovín, otvor ho v prehliadači.'];
+    }
+    $jedlo = mb_substr((string) $r['nazov'], 0, 150, 'UTF-8');
+    $pocet = 0;
+    $pdo->beginTransaction();
+    try {
+        foreach (array_slice($r['suroviny'], 0, 40) as $riadok) {
+            $m = shopping_rozpoznaj_mnozstvo((string) $riadok);
+            $nazov = mb_substr(trim((string) $m['nazov']), 0, 150, 'UTF-8');
+            if ($nazov === '') {
+                continue;
+            }
+            $jednotka = $m['mnozstvo'] !== null && in_array($m['jednotka'], SUROVINA_JEDNOTKY, true) ? $m['jednotka'] : null;
+            shopping_add_item($pdo, $userId, null, mb_strtoupper(mb_substr($nazov, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($nazov, 1, null, 'UTF-8'),
+                $jednotka !== null ? (float) $m['mnozstvo'] : null, $jednotka, $jedlo);
+            $pocet++;
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    po_odpovedi(static fn() => shopping_notify($pdo, $userId, $kto, null, null, $pocet, '', $jedlo));
+    return ['success' => true, 'pridane' => $pocet, 'message' => 'Do nákupu som pridala suroviny na „' . $jedlo . '“ (' . $pocet . ').'];
 }

@@ -19,7 +19,7 @@
 
 require_once __DIR__ . '/kucharky.php'; // kuchárky v PDF (2.8): nástroj hladaj_v_kucharkach
 require_once __DIR__ . '/vyziva.php';   // výživové hodnoty (3.0): v zobraz_recept, odhad po uložení receptu
-require_once __DIR__ . '/letaky.php';   // letáky (3.6): nástroj akcie_v_letakoch
+require_once __DIR__ . '/weby.php';     // kuchárske weby (3.9): hladaj_na_webe, recept_z_webu (3.24: letáky zrušené)
 
 /** Verzie protokolu MCP, ktoré server pozná (prvá = najnovšia). */
 const MCP_VERZIE_PROTOKOLU = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -470,7 +470,7 @@ function mcp_nastroje(PDO $pdo): array
         $nastroje[] = [
             'name'        => 'recept_z_webu',
             'title'       => 'Recept z webu',
-            'description' => 'Prečíta recept z kuchárskeho webu (' . $weby . ') podľa odkazu z hladaj_na_webe, akcie_v_letakoch alebo tipu: '
+            'description' => 'Prečíta recept z kuchárskeho webu (' . $weby . ') podľa odkazu z hladaj_na_webe alebo tipu: '
                 . 'názov, autor, suroviny, postup, porcie a čas. Odpovedz po slovensky a vždy povedz zdroj (web, prípadne autora). '
                 . 'Keď ho chce uložiť do appky, použi pridaj_recept: suroviny prepíš na názvy v 1. páde ako v zozname appky („500 g kuracích pŕs" → Kuracie prsia 500 g), '
                 . 'do odkaz daj adresu receptu a na koniec postupu riadok „Zdroj: web, autor: …". Keď chce len nakúpiť, použi pridaj_do_nakupu (recept neukladaj).',
@@ -483,27 +483,6 @@ function mcp_nastroje(PDO $pdo): array
                 'additionalProperties' => false,
             ],
             'annotations' => ['title' => 'Recept z webu', 'readOnlyHint' => true, 'openWorldHint' => true],
-        ];
-    }
-
-    if (letaky_available($pdo) && letaky_akcie_zapnute()) { // 3.6: len so zapnutým čítaním akcií (LETAKY_AKCIE=1)
-        $nastroje[] = [
-            'name'        => 'akcie_v_letakoch',
-            'title'       => 'Akcie v letákoch',
-            'description' => 'Čo je teraz v akcii v letákoch obchodov Kaufland, Tesco, Lidl a Billa (potraviny aj alkohol, ceny, do kedy platí). '
-                . 'S dotazom („maslo", „kuracie mäso", „pivo", „alkohol" = všetko pivo, víno a liehoviny) vráti len zodpovedajúce akcie, najlacnejšie prvé. '
-                . 'Drogériu, sladené nápoje a nepotraviny appka z letákov nesleduje. Bez dotazu vráti recepty z appky '
-                . 'a strany rodinných kuchárok, na ktoré sú v jednom obchode v akcii aspoň tri suroviny. Použi na „čo je v akcii", „kde je lacné maslo", „čo uvariť z akcií". '
-                . 'Ceny ber ako z letáka (môžu platiť len s kartou obchodu — to je v podmienke).',
-            'inputSchema' => [
-                'type'       => 'object',
-                'properties' => [
-                    'dotaz'  => ['type' => 'string', 'maxLength' => 100, 'description' => 'Potravina, surovina alebo alkohol, napr. „maslo", „pivo", „alkohol".'],
-                    'obchod' => ['type' => 'string', 'enum' => array_keys(LETAKY_OBCHODY), 'description' => 'Len tento obchod.'],
-                ],
-                'additionalProperties' => false,
-            ],
-            'annotations' => ['title' => 'Akcie v letákoch', 'readOnlyHint' => true, 'openWorldHint' => false],
         ];
     }
 
@@ -578,7 +557,6 @@ function mcp_vykonaj(PDO $pdo, array $pripojenie, string $nazov, array $argument
             'pridaj_do_nakupu' => mcp_pridaj_do_nakupu($pdo, $pripojenie, $argumenty),
             'zobraz_nakup'     => mcp_zobraz_nakup($pdo),
             'hladaj_v_kucharkach' => mcp_hladaj_v_kucharkach($pdo, $argumenty),
-            'akcie_v_letakoch' => mcp_akcie_v_letakoch($pdo, $argumenty),
             'hladaj_na_webe'   => mcp_hladaj_na_webe($argumenty),
             'recept_z_webu'    => mcp_recept_z_webu($argumenty),
         };
@@ -1264,90 +1242,6 @@ function mcp_uprav_recept(PDO $pdo, array $pripojenie, array $a): array
     return ['text' => 'Uložené. ' . $prehlad . "\nOdkaz: " . mcp_odkaz_receptu($id),
         'data' => ['id' => $id, 'nazov' => $nazov, 'zmeny' => $zmeny, 'ulozene' => true, 'nove_suroviny' => $nove,
             'odkaz' => mcp_odkaz_receptu($id)]];
-}
-
-/** Akcie v letákoch (3.6): podľa dotazu, inak recepty, na ktoré sú suroviny v akcii. */
-function mcp_akcie_v_letakoch(PDO $pdo, array $a): array
-{
-    if (!letaky_available($pdo)) {
-        return ['chyba' => 'Letáky v appke ešte nie sú zapnuté.'];
-    }
-    $obchod = is_string($a['obchod'] ?? null) && isset(LETAKY_OBCHODY[$a['obchod']]) ? $a['obchod'] : null;
-    $akcie = letaky_aktualne_akcie($pdo, $obchod);
-    if (!$akcie) {
-        return ['text' => 'Z letákov teraz nemám načítané žiadne akcie' . ($obchod ? ' pre ' . LETAKY_OBCHODY[$obchod]['nazov'] : '') . '.',
-            'data' => ['akcie' => [], 'recepty' => [], 'kucharky' => [], 'tipy' => []]];
-    }
-    $riadok = static fn(array $x): string => '- ' . LETAKY_OBCHODY[$x['obchod']]['nazov'] . ': ' . $x['produkt'] . ($x['mnozstvo'] ? ', ' . $x['mnozstvo'] : '')
-        . ($x['cena'] !== null ? ' za ' . mcp_cislo($x['cena']) . ' €' : '') . ($x['povodna_cena'] ? ' (predtým ' . mcp_cislo($x['povodna_cena']) . ' €)' : '')
-        . ($x['podmienka'] ? ', ' . $x['podmienka'] : '') . ($x['platne_do'] ? ', do ' . mcp_datum_s_dnom($x['platne_do']) : '');
-    $dotaz = is_string($a['dotaz'] ?? null) ? surovina_key($a['dotaz']) : '';
-    if ($dotaz !== '') {
-        $slova = array_filter(explode(' ', $dotaz));
-        $alkohol = letaky_dotaz_je_alkohol($dotaz); // 3.14: „alkohol", „liehoviny" = všetko pivo, víno, liehoviny
-        $najdene = array_values(array_filter($akcie, static function (array $x) use ($slova, $alkohol): bool {
-            if ($alkohol) {
-                return $x['alkohol'];
-            }
-            $text = surovina_key($x['produkt'] . ' ' . ($x['surovina'] ?? ''));
-            foreach ($slova as $slovo) {
-                if (!hladanie_zhoda($slovo, $text, false) && !str_contains($text, $slovo)) {
-                    return false;
-                }
-            }
-            return true;
-        }));
-        usort($najdene, static fn($x, $y) => ($x['cena'] ?? 1e9) <=> ($y['cena'] ?? 1e9));
-        $najdene = array_slice($najdene, 0, $alkohol ? 30 : 20);
-        return ['text' => $najdene ? 'V akcii (' . count($najdene) . "):\n" . implode("\n", array_map($riadok, $najdene))
-            : 'Na „' . trim((string) $a['dotaz']) . '" teraz v letákoch akciu nevidím.', 'data' => ['akcie' => $najdene]];
-    }
-    $recepty = array_slice(array_values(array_filter(letaky_recepty_v_akcii($pdo, LETAKY_MIN_SUROVIN, $akcie),
-        static fn($r) => $obchod === null || $r['obchod'] === $obchod)), 0, 8);
-    $text = $recepty
-        ? "Recepty, na ktoré sú v jednom obchode v akcii aspoň " . LETAKY_MIN_SUROVIN . " suroviny:\n" . implode("\n", array_map(static fn($r) =>
-            '- ' . $r['nazov'] . ' (#' . $r['recept_id'] . ') ' . LETAKY_OBCHODY[$r['obchod']]['v'] . ': '
-            . implode(', ', array_map(static fn($s) => $s['surovina'] . ($s['cena'] !== null ? ' ' . mcp_cislo($s['cena']) . ' €' : ''), $r['suroviny'])), $recepty))
-        : 'Na žiadny recept z appky teraz nie sú v akcii aspoň ' . LETAKY_MIN_SUROVIN . ' suroviny v jednom obchode.';
-    // Rodinné kuchárky v PDF: strany, kde sa spomínajú aspoň 3 suroviny v akcii v jednom obchode (začiatok strany kvôli názvu receptu)
-    $kucharky = [];
-    foreach ($obchod !== null ? [$obchod] : array_unique(array_column($akcie, 'obchod')) as $o) {
-        foreach (letaky_kucharky_v_akcii($pdo, $o, $akcie, $nic, 3) as $r) {
-            $kucharky[] = ['obchod' => $o, 'kucharka' => $r['nazov'], 'strana' => (int) $r['strana'], 'suroviny' => $r['najdene'],
-                'zaciatok' => mb_substr(preg_replace('/\s+/u', ' ', $r['text']), 0, 400, 'UTF-8')];
-        }
-    }
-    if ($kucharky) {
-        $text .= "\n\nV rodinných kuchárkach (strany, kde sa spomínajú suroviny v akcii — over recept cez hladaj_v_kucharkach):\n"
-            . implode("\n", array_map(static fn($k) => '- ' . $k['kucharka'] . ', strana ' . $k['strana'] . ' ' . LETAKY_OBCHODY[$k['obchod']]['v'] . ': '
-                . implode(', ', $k['suroviny']) . ' | začiatok strany: ' . $k['zaciatok'], $kucharky));
-    }
-    // 3.9: recepty z kuchárskych webov, ktoré appka už našla pre aktuálne akcie (nové hľadanie sa tu nespúšťa)
-    $weby = [];
-    foreach ($obchod !== null ? [$obchod] : array_unique(array_column($akcie, 'obchod')) as $o) {
-        foreach (weby_uvod_tipy($akcie, $o) as $t) {
-            if (weby_nazov($t['web'] ?? null) !== null) {
-                $weby[] = ['obchod' => $o, 'nazov' => (string) $t['nazov'], 'web' => weby_nazov($t['web']), 'url' => (string) $t['url'],
-                    'suroviny' => array_column($t['suroviny'] ?? [], 'nazov')];
-            }
-        }
-    }
-    if ($weby) {
-        $text .= "\n\nRecepty z kuchárskych webov (celý recept cez recept_z_webu, vždy povedz zdroj):\n"
-            . implode("\n", array_map(static fn($w) => '- ' . $w['nazov'] . ' (' . $w['web'] . ', ' . $w['url'] . ') ' . LETAKY_OBCHODY[$w['obchod']]['v'] . ': '
-                . implode(', ', $w['suroviny']), $weby));
-    }
-    $tipy = letaky_tipy_aktualne($pdo);
-    if ($tipy) {
-        // 3.6.1: tip po riadkoch aj so surovinami a cenou (asistent ho vypíše na obrazovku)
-        $text .= "\n\nTip týždňa (poslané upozornenie):\n" . implode("\n", array_map(static fn($t) => '- ' . $t['nazov']
-            . ($t['kucharka'] ? ' (' . $t['kucharka'] . ', strana ' . $t['strana'] . ')' : '')
-            . (!empty($t['web_url']) ? ' (recept z ' . ($t['web'] ?? 'webu') . ', ' . $t['web_url'] . ')' : '') . ' ' . LETAKY_OBCHODY[$t['obchod']]['v']
-            . (!empty($t['suroviny']) ? ': ' . implode(', ', array_map(static fn($s) => ($s['nazov'] ?? '')
-                . (isset($s['cena']) && $s['cena'] !== null ? ' ' . mcp_cislo((float) $s['cena']) . ' €' : ''), $t['suroviny'])) : ''), $tipy));
-    }
-    return ['text' => $text . "\nSpolu potravín v akcii: " . count($akcie) . '.',
-        'data' => ['recepty' => $recepty, 'kucharky' => $kucharky, 'weby' => $weby, 'tipy' => $tipy, 'pocet_akcii' => count($akcie)]];
 }
 
 function mcp_zapis_varenie(PDO $pdo, array $pripojenie, array $a): array

@@ -1,14 +1,15 @@
 <?php
 /**
  * Správa — Kuchárske weby (len admin, verzia 3.10).
- * Weby, na ktorých appka hľadá recepty (tip na dnešný obed, tip týždňa, Varečka), v poradí priority:
+ * Weby, na ktorých appka hľadá recepty (tip na dnešný obed, Varečka), v poradí priority:
  * najprv sa hľadá na prvom webe, na ďalších až keď tam nie je dosť receptov. Web sa dá pridať, posunúť,
  * vypnúť alebo zmazať a recept z neho vyskúšať. Bez tabuľky z migrácie 3.10 stránka ukáže tri pôvodné weby.
  */
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/sprava.php';
-require_once __DIR__ . '/../includes/letaky.php';
+require_once __DIR__ . '/../includes/ai.php';
+require_once __DIR__ . '/../includes/weby.php'; // 3.24: predtým cez letaky.php (letáky sú zrušené)
 require_admin();
 
 $message = null;
@@ -27,19 +28,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify($_POST['csrf_token'] ?? null)) {
         $error = 'Vypršala platnosť formulára, skús to znova.';
     } elseif ($action === 'web_tipy_znova') {
-        // Hľadať tipy z webov znova pre všetky obchody s akciami (trvá aj minútu-dve, AI hľadá na každom webe)
-        if (!weby_zapnute() || !letaky_available($pdo) || !letaky_akcie_zapnute()) {
-            $error = 'Tipy z webov sa teraz hľadať nedajú (pozri upozornenie nižšie, alebo nie sú zapnuté letáky).';
+        // 3.24: zásobu tipov na obed (hlavné jedlá z webov) hľadať znova hneď (trvá aj minútu-dve)
+        if (!weby_zapnute()) {
+            $error = 'Tipy z webov sa teraz hľadať nedajú (pozri upozornenie nižšie).';
         } else {
             session_write_close();
             ignore_user_abort(true);
             @set_time_limit(900);
-            $akcie = letaky_aktualne_akcie($pdo);
-            $pocet = 0;
-            foreach (array_unique(array_column($akcie, 'obchod')) as $obchod) {
-                $pocet += count(weby_uvod_priprav_obchod($akcie, $obchod));
-            }
-            $message = $akcie ? 'Hotovo, tipov z webov: ' . $pocet . '. Podrobnosti sú nižšie.' : 'Z letákov nie sú načítané žiadne akcie, tipy nie je podľa čoho hľadať.';
+            $pocet = count(weby_tip_priprav());
+            $message = $pocet ? 'Hotovo, receptov na tip: ' . $pocet . '. Podrobnosti sú nižšie.' : 'Nenašiel sa žiadny recept. Pozri záznam nižšie.';
         }
     } elseif ($action === 'web_hladanie_skus') {
         $hladanieWeb = (string) ($_POST['web'] ?? '');
@@ -75,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $weby = array_values(weby_vsetky(true));
 $zapnute = count(weby_zoznam());
 $maHladanie = $vDb && weby_ma_hladanie($pdo);
-$stavTipov = letaky_available($pdo) && letaky_akcie_zapnute() ? weby_stav_tipov(letaky_aktualne_akcie($pdo)) : [];
+$stavTipov = weby_zapnute() ? weby_tip_stav() : null;
 $zaznam = weby_zaznam();
 $preco = match (true) {
     ai_env('RECEPTY_WEBY') === '0' => 'Hľadanie na weboch je vypnuté (RECEPTY_WEBY=0 v includes/.env).',
@@ -97,7 +94,7 @@ sprava_zaciatok($pdo, 'weby', 'Kuchárske weby');
         </div>
     <?php else: ?>
         <p class="sprava-popis">
-            Na týchto weboch appka hľadá recepty pre <strong>Tip na dnešný obed</strong>, tip týždňa a pre Varečku („nájdi na internete…").
+            Na týchto weboch appka hľadá recepty pre <strong>Tip na dnešný obed</strong> a pre Varečku („nájdi na internete…").
             Hľadá <strong>v tomto poradí</strong>: najprv na prvom webe, na ďalšom až vtedy, keď na predošlých nenájde dosť receptov.
             Vypnutý web sa nehľadá. Appka rešpektuje robots.txt webu, nič nesťahuje hromadne a pri recepte vždy ukáže zdroj s odkazom.
         </p>
@@ -188,28 +185,23 @@ sprava_zaciatok($pdo, 'weby', 'Kuchárske weby');
         <?php endforeach; ?>
     </ol>
 
-    <?php if ($stavTipov): ?>
+    <?php if ($stavTipov !== null): ?>
     <h2 class="sprava-nadpis">Tipy na obed z webov</h2>
-    <p class="sprava-popis">Pre každý obchod appka hľadá na weboch recepty, na ktoré sú v akcii aspoň <?= LETAKY_MIN_SUROVIN ?> suroviny.
-        Hľadá sama na pozadí po novom letáku (a keď nič nenájde, znova o 12 hodín, pri chybe AI o hodinu).</p>
-    <ul class="sprava-zoznam web-tipy-stav">
-        <?php foreach ($stavTipov as $t): ?>
-            <li class="sprava-polozka">
-                <strong><?= htmlspecialchars($t['nazov']) ?></strong>
-                <span class="text-secondary">— <?= $t['surovin'] ?> surovín v akcii<?php if ($t['cas']): ?>, hľadalo sa <?= htmlspecialchars(date('j. n. H:i', $t['cas'])) ?><?= $t['aktualne'] ? '' : ' (pre staršie akcie alebo iné weby)' ?><?php else: ?>, ešte sa nehľadalo<?php endif; ?></span>
-                <?php if ($t['tipy']): ?>
-                    <ul class="mb-0"><?php foreach ($t['tipy'] as $tip): ?>
-                        <li><a href="<?= htmlspecialchars((string) $tip['url']) ?>" target="_blank" rel="noopener"><?= htmlspecialchars((string) $tip['nazov']) ?></a>
-                            (<?= htmlspecialchars((string) weby_nazov($tip['web'] ?? null)) ?>, <?= count($tip['suroviny'] ?? []) ?> v akcii)</li>
-                    <?php endforeach; ?></ul>
-                <?php elseif ($t['chyba']): ?>
-                    <div class="text-danger small">AI zlyhala: <?= htmlspecialchars((string) $t['chyba']) ?></div>
-                <?php elseif ($t['cas']): ?>
-                    <div class="small">Nenašiel sa recept s aspoň <?= LETAKY_MIN_SUROVIN ?> surovinami v akcii — tip na obed je zatiaľ z kuchárok alebo z appky.</div>
-                <?php endif; ?>
-            </li>
-        <?php endforeach; ?>
-    </ul>
+    <p class="sprava-popis">Appka raz za týždeň nájde na weboch hore až <?= WEBY_TIP_ZASOBA ?> receptov na hlavné jedlo.
+        Na úvode sa pri každom otvorení ukáže náhodne jeden z nich.</p>
+    <div class="sprava-karta web-tipy-stav">
+        <p class="mb-2 text-secondary"><?php if ($stavTipov['cas']): ?>Hľadalo sa <?= htmlspecialchars(date('j. n. H:i', $stavTipov['cas'])) ?><?= $stavTipov['aktualne'] ? '' : ' (pre iné weby, bude sa hľadať znova)' ?>.<?php else: ?>Ešte sa nehľadalo.<?php endif; ?></p>
+        <?php if ($stavTipov['tipy']): ?>
+            <ul class="mb-0"><?php foreach ($stavTipov['tipy'] as $tip): ?>
+                <li><a href="<?= htmlspecialchars((string) bezpecna_url((string) $tip['url'])) ?>" target="_blank" rel="noopener"><?= htmlspecialchars((string) $tip['nazov']) ?></a>
+                    (<?= htmlspecialchars((string) weby_nazov($tip['web'] ?? null)) ?>)</li>
+            <?php endforeach; ?></ul>
+        <?php elseif ($stavTipov['chyba']): ?>
+            <div class="text-danger">AI zlyhala: <?= htmlspecialchars((string) $stavTipov['chyba']) ?></div>
+        <?php elseif ($stavTipov['cas']): ?>
+            <div>Nenašiel sa žiadny recept na hlavné jedlo.</div>
+        <?php endif; ?>
+    </div>
     <form method="post" class="mt-2" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Hľadám… (aj 1–2 minúty)';">
         <input type="hidden" name="action" value="web_tipy_znova">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">

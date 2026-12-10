@@ -432,7 +432,7 @@ function preklad_receptu_vopred(PDO $pdo, int $receptId): void
 
 /**
  * Všetky údaje appky, ktoré sa ukazujú na obrazovke: recepty (názov, postup, poznámky pri surovinách),
- * suroviny, kategórie, nákup, objednávky, akcie z letákov a tipy. Každá tabuľka len ak existuje.
+ * suroviny, kategórie, nákup a objednávky. Každá tabuľka len ak existuje (3.24: letáky zrušené).
  */
 function preklad_vsetky_texty(PDO $pdo): array
 {
@@ -443,8 +443,6 @@ function preklad_vsetky_texty(PDO $pdo): array
         'SELECT nazov FROM kategorie_receptov',
         'SELECT nazov, zdroj FROM nakupny_zoznam',
         'SELECT restauracia, jedlo FROM objednane_jedla',
-        'SELECT produkt FROM letaky_akcie',
-        'SELECT nazov FROM letaky_tipy',
     ];
     $texty = [];
     foreach ($dotazy as $sql) {
