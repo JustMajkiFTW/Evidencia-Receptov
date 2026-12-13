@@ -745,7 +745,7 @@ if (aktualny_jazyk() !== 'sk' && preklady_available($pdo)) {
         $texty[] = (string) ($o['restauracia'] ?? '');
         $texty[] = (string) ($o['jedlo'] ?? '');
     }
-    $texty[] = (string) ($uvodTip['nazov'] ?? '');
+    array_push($texty, ...array_column($uvodTipy, 'nazov'));
     $prekladUdajov = preklady_nacitaj($pdo, $texty, aktualny_jazyk());
     // Ešte nepreložené (napr. recept, ktorý práve pridal niekto iný): preklad.js ich vypýta hneď pri načítaní
     // a stránku ukáže až potom (najviac pár sekúnd), aby sa neukázala najprv po slovensky.
