@@ -37,6 +37,10 @@ function hlas_poradie(): array
     if (ai_env('HLAS_AI') === '0' || !function_exists('curl_init')) {
         return [];
     }
+    // 4.3: rodina, ktorej správca appky AI nepovolil, nemá žiadnu službu
+    if (function_exists('rodina_ai_povolena') && !rodina_ai_povolena()) {
+        return [];
+    }
     $kluce = ['gemini' => ai_env('GEMINI_API_KEY'), 'google' => ai_env('HLAS_GOOGLE_API_KEY')];
     $nastavene = strtolower(ai_env('HLAS_PORADIE'));
     // 3.7: Google prvý (rýchly, veľký bezplatný mesačný limit), keď má kľúč; inak Gemini

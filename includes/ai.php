@@ -80,6 +80,10 @@ function ai_env(string $nazov): string
 /** Služby v poradí z AI_PORADIE — len tie, ktoré majú v .env kľúč. */
 function ai_poradie(): array
 {
+    // 4.3: rodina, ktorej správca appky AI nepovolil, nemá žiadnu službu
+    if (function_exists('rodina_ai_povolena') && !rodina_ai_povolena()) {
+        return [];
+    }
     $nastavene = strtolower(ai_env('AI_PORADIE'));
     $zoznam = $nastavene !== '' ? (preg_split('/[\s,;]+/', $nastavene) ?: []) : AI_POSKYTOVATELIA;
     $vysledok = [];

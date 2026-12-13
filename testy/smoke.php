@@ -1462,7 +1462,9 @@ over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Prevod surovín
 $o = (new Prehliadac($adresa))->get('admin/kategorie.php');
 over(in_array($o->kod, [301, 302, 303], true), 'Správa kategórií bez prihlásenia presmeruje na prihlásenie', $o->popis());
 
-$o = $p->postJson('webauthn/register_options.php', []);
+$o = $p->postJson('webauthn/register_options.php', ['password' => 'zle-heslo']);
+over($o->kod === 403, 'Biometria: bez správneho hesla sa odtlačok nepridá (4.3)', $o->popis());
+$o = $p->postJson('webauthn/register_options.php', ['password' => $heslo]);
 over($o->kod === 200 && $o->json() !== null && !isset($o->json()['error']), 'Biometria: príprava registrácie (knižnice vo vendor/ fungujú)', $o->popis());
 
 $o = (new Prehliadac($adresa))->postJson('webauthn/login_options.php', []);

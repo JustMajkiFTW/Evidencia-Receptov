@@ -58,7 +58,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         stranka_hlaska($v['success'] ? 'Rola je zmenená.' : $v['error'], $v['success'] ? 'success' : 'danger');
     } elseif ($rodinaId !== null && $spravca && $akcia === 'kucharka_nahraj' && kucharky_available($pdo)) {
         // 4.0: kuchárka rodiny — uloží sa a hneď spracuje (text strán pre Varečku)
-        if ($chyba = rodina_limit_prekroceny($pdo, 'max_kucharok', $rodinaId)) {
+        if (!rodina_ai_povolena($rodinaId)) { // 4.3: PDF spracúva a číta len AI
+            stranka_hlaska('Kuchárky si nahráte, keď správca appky povolí vašej rodine umelú inteligenciu.', 'danger');
+        } elseif ($chyba = rodina_limit_prekroceny($pdo, 'max_kucharok', $rodinaId)) {
             stranka_hlaska($chyba, 'danger');
         } else {
             $v = kucharky_nahraj($_FILES['kucharka'] ?? [], kucharky_predpona_rodiny($rodinaId));
@@ -161,6 +163,9 @@ if (!$rodina): ?>
     <p class="sukromie-uvod"><b translate="no"><?= htmlspecialchars($rodina['nazov']) ?></b> · <span><?= htmlspecialchars(rola_rodiny_nazov($_SESSION['auth_rola_rodiny'] ?? null)) ?></span></p>
 
     <?php if ($spravca): ?>
+    <?php if (!rodina_ai_povolena($rodinaId)): ?>
+    <div class="alert alert-info" role="status">Umelá inteligencia zatiaľ nie je povolená. Napíš na recepty@cambalik.eu.</div>
+    <?php endif; ?>
     <h2>Pozvať do rodiny</h2>
     <p>Pošli členovi odkaz. Kto ho otvorí, zaregistruje sa a bude rovno v rodine. Prihlásený člen môže zadať aj samotný kód.</p>
     <p class="mb-0">Pozývací kód:</p>

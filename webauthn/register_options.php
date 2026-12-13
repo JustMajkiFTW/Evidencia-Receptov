@@ -10,6 +10,15 @@ use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\AuthenticatorSelectionCriteria;
 use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 
+// 4.3: odtlačok sa pridá len po zadaní hesla — prihlásenie ním obchádza heslo aj dvojité overenie
+$vstup = json_decode((string) file_get_contents('php://input'), true);
+$heslo = is_array($vstup) && is_string($vstup['password'] ?? null) ? $vstup['password'] : '';
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || attempt_password_login($pdo, (string) current_user()['username'], $heslo) === null) {
+    http_response_code(403);
+    echo json_encode(['error' => 'Heslo nesedí.']);
+    exit;
+}
+
 try {
     $user = current_user();
 

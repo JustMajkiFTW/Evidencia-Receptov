@@ -528,6 +528,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
+- **4.3** **Bezpečnosť a súkromie:** umelú inteligenciu a kuchárky v PDF povoľuje novej rodine správca appky (Správa → Rodiny). Heslo sa nedá hádať z mnohých adries. Odtlačok sa pridá len po zadaní hesla a obnova hesla zruší staré odtlačky aj kľúče Claude. Doplnená Ochrana súkromia. Treba `sql/migracia-4.3.sql`.
 - **4.2** **Spriatelené rodiny:** s povolením správcu si jedna rodina pozrie recepty druhej, dá suroviny do nákupu alebo si uloží kópiu. Recept sa dá nechať len pre vlastnú rodinu. Treba `sql/migracia-4.2.sql`.
 - **4.1.1** Pri pridávaní overovacej appky sa ukáže QR kód a tlačidlo na skopírovanie kľúča.
 - **4.1** **E-maily:** uvítací mail po registrácii a zabudnuté heslo (odkaz e-mailom, platí hodinu). V Môj účet sa dá doplniť alebo zmeniť e-mail a zapnúť **dvojité overenie** (kód e-mailom alebo z overovacej appky). Treba `sql/migracia-4.1.sql` a údaje k schránke (`SMTP_…`) v `.env`.

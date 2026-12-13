@@ -26,6 +26,8 @@ const RODINA_KOD_ZNAKY = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const RODINA_KOD_DLZKA = 10;
 /** Brzda registrácie: najviac toľko nových účtov z jednej IP adresy za hodinu. */
 const REGISTRACIA_MAX_ZA_HODINU = 5;
+/** 4.3: koľkokrát za hodinu sa z jednej adresy povie, že meno alebo e-mail je obsadený. */
+const REGISTRACIA_MAX_OBSADENYCH = 10;
 /** Tabuľky, ktoré majú stĺpec family_id (rodina_oznac). */
 const RODINA_TABULKY = ['recipes', 'nakupny_zoznam', 'objednane_jedla', 'kucharky'];
 
@@ -234,6 +236,12 @@ function rodina_zaloz(PDO $pdo, int $userId, string $nazov): array
         $pdo->rollBack();
         throw $e;
     }
+    // 4.3: rodina, ktorú nezaložil správca appky, čaká na povolenie AI (NOVE_RODINY_AI=1 v .env to vypne)
+    $stmt = $pdo->prepare('SELECT role FROM users WHERE id = ?');
+    $stmt->execute([$userId]);
+    if ($stmt->fetchColumn() !== 'admin' && getenv('NOVE_RODINY_AI') !== '1' && rodina_ai_stlpec($pdo)) {
+        $pdo->prepare('UPDATE rodiny SET ai_povolene = 0 WHERE id = ?')->execute([$rodinaId]);
+    }
     return ['success' => true, 'error' => null, 'id' => $rodinaId];
 }
 
@@ -434,6 +442,14 @@ function registruj_pouzivatela(PDO $pdo, string $username, string $email, string
     $stmt->execute([$username, $email, $username, $email]);
     $zhoda = $stmt->fetch(PDO::FETCH_ASSOC);
     if ($zhoda) {
+        // 4.3: aj „už niekto používa" sa ráta — inak by sa dalo bez konca skúšať, kto má účet
+        $obsadene = '#registracia-obsadene|' . (string) ($_SERVER['REMOTE_ADDR'] ?? '?');
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE identifier = ? AND attempted_at > (NOW() - INTERVAL 1 HOUR)');
+        $stmt->execute([$obsadene]);
+        if ((int) $stmt->fetchColumn() >= REGISTRACIA_MAX_OBSADENYCH) {
+            return ['success' => false, 'error' => 'Priveľa pokusov. Skús to o hodinu.'];
+        }
+        $pdo->prepare('INSERT INTO login_attempts (identifier) VALUES (?)')->execute([$obsadene]);
         try { // 4.0: aj neúspešný pokus — obsadené e-maily sa nedajú skúšať bez obmedzenia
             $pdo->prepare('INSERT INTO login_attempts (identifier) VALUES (?)')->execute([registracia_ip()]);
         } catch (Throwable $e) {
@@ -617,6 +633,47 @@ function rodiny_prehlad(PDO $pdo): array
             (SELECT COUNT(*) FROM ai_rozpoznania a JOIN users u ON u.id = a.user_id
               WHERE u.family_id = r.id AND a.uspech = 1 AND a.created_at >= CURDATE()) AS ai_dnes
         FROM rodiny r ORDER BY r.created_at DESC, r.id DESC")->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/** 4.3: je v databáze stĺpec rodiny.ai_povolene? (sql/migracia-4.3.sql) */
+function rodina_ai_stlpec(PDO $pdo): bool
+{
+    static $je = null;
+    if ($je === null) {
+        try {
+            $pdo->query('SELECT ai_povolene FROM rodiny LIMIT 0');
+            $je = true;
+        } catch (Throwable $e) {
+            $je = false;
+        }
+    }
+    return $je;
+}
+
+/** 4.3: smie aktuálna rodina používať AI? Cron a požiadavky bez rodiny sa neobmedzujú. */
+function rodina_ai_povolena(?int $rodinaId = null): bool
+{
+    static $cache = [];
+    $pdo = $GLOBALS['pdo'] ?? null;
+    $rodinaId = $rodinaId ?? rodina_id();
+    if (!empty($GLOBALS['rodina_vsetky']) || $rodinaId === null || !$pdo instanceof PDO
+        || !rodiny_zapnute($pdo) || !rodina_ai_stlpec($pdo)) {
+        return true;
+    }
+    if (!array_key_exists($rodinaId, $cache)) {
+        $stmt = $pdo->prepare('SELECT ai_povolene FROM rodiny WHERE id = ?');
+        $stmt->execute([$rodinaId]);
+        $cache[$rodinaId] = (int) $stmt->fetchColumn() === 1;
+    }
+    return $cache[$rodinaId];
+}
+
+/** 4.3: správca appky povolí alebo vypne AI rodine (Správa → Rodiny). */
+function rodina_povol_ai(PDO $pdo, int $rodinaId, bool $povolit): void
+{
+    if (rodina_ai_stlpec($pdo)) {
+        $pdo->prepare('UPDATE rodiny SET ai_povolene = ? WHERE id = ?')->execute([$povolit ? 1 : 0, $rodinaId]);
+    }
 }
 
 function rodina_zablokuj(PDO $pdo, int $rodinaId, bool $zablokovat): void

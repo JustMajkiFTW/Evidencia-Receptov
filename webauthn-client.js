@@ -75,8 +75,13 @@ function setPasskeyUser(username) {
 }
 
 /** Zaregistruje nový biometrický kľúč pre AKTUÁLNE prihláseného používateľa. */
-async function registerPasskey(label) {
-    const optionsRes = await fetch('webauthn/register_options.php');
+async function registerPasskey(label, password) {
+    const optionsRes = await fetch('webauthn/register_options.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+    });
+    if (optionsRes.status === 403) throw new Error('Heslo nesedí.');
     if (!optionsRes.ok) throw new Error('Nepodarilo sa pripraviť registráciu.');
     const options = preparePublicKeyOptions(await optionsRes.json(), true);
 

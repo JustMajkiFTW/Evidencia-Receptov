@@ -2309,6 +2309,8 @@ header('X-Recepty-Offline: 1');
                     pomenovať?</label>
                 <input type="text" id="passkeyLabelInput" class="form-control" value="Telefón"
                        placeholder="napr. Telefón — Face ID">
+                <label class="form-label mt-3" for="passkeyHesloInput">Na potvrdenie napíš svoje heslo</label>
+                <input type="password" id="passkeyHesloInput" class="form-control form-control-lg" autocomplete="current-password">
                 <div class="alert alert-danger py-2 small mt-2 d-none" id="passkeyLabelError"></div>
             </div>
             <div class="modal-footer">
@@ -2395,7 +2397,7 @@ header('X-Recepty-Offline: 1');
         background-color: rgba(var(--bs-primary-rgb), 0.05);
     }
 </style>
-<script src="webauthn-client.js?v=21"></script>
+<script src="webauthn-client.js?v=22"></script>
 <script>
 function setupPasskeyFromApp() {
     // POZOR: WebAuthn (najmä na iPhone/Safari) vyžaduje, aby dokument mal
@@ -2407,6 +2409,7 @@ function setupPasskeyFromApp() {
     const errBox = document.getElementById('passkeyLabelError');
     errBox.classList.add('d-none');
     input.value = 'Telefón';
+    document.getElementById('passkeyHesloInput').value = '';
     const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('passkeyLabelModal'));
     modal.show();
 }
@@ -2418,7 +2421,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     try {
         // Volanie WebAuthn priamo v tomto click handleri = čerstvé
         // používateľské gesto, dokument je fokusovaný.
-        await registerPasskey(label);
+        await registerPasskey(label, document.getElementById('passkeyHesloInput').value);
         bootstrap.Modal.getOrCreateInstance(document.getElementById('passkeyLabelModal')).hide();
         showToast('Biometria bola úspešne pridaná. Nabudúce sa môžeš prihlásiť odtlačkom / Face ID priamo z prihlasovacej stránky.');
     } catch (e) {

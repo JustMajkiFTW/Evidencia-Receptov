@@ -137,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             <div class="alert alert-success py-2" role="status">Účet je zmazaný.</div>
         <?php endif; ?>
         <?php if ($noveHeslo): ?>
-            <div class="alert alert-success py-2" role="status">Heslo je zmenené. Prihlás sa novým heslom.</div>
+            <div class="alert alert-success py-2" role="status">Heslo je zmenené. Prihlás sa novým heslom. Odtlačok si potom v appke pridaj znova.</div>
         <?php endif; ?>
         <?php if (isset($_GET['vela-kodov'])): ?>
             <div class="alert alert-danger py-2" role="alert">Kód päťkrát nesedel. Prihlás sa znova.</div>
@@ -215,7 +215,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
     </div>
 </div>
 
-<script src="webauthn-client.js?v=19"></script>
+<script src="webauthn-client.js?v=22"></script>
 <script>
 (function () {
     const errBox = document.getElementById('webauthnError');

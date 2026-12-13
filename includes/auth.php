@@ -421,6 +421,8 @@ function remember_forget_user(PDO $pdo, int $userId): void
 
 const LOGIN_MAX_ATTEMPTS      = 5;
 const LOGIN_ATTEMPT_WINDOW_S  = 15 * 60; // 15 minút
+const LOGIN_MAX_UCET_ZA_HODINU = 20; // 4.3: zlé heslá na jeden účet zo všetkých adries spolu
+const LOGIN_MAX_IP_ZA_HODINU   = 50; // 4.3: zlé heslá z jednej adresy na všetky účty spolu
 
 function login_throttle_identifier(string $username): string
 {
@@ -435,7 +437,19 @@ function login_is_throttled(PDO $pdo, string $username): bool
         'SELECT COUNT(*) FROM login_attempts WHERE identifier = ? AND attempted_at > (NOW() - INTERVAL ? SECOND)'
     );
     $stmt->execute([$identifier, LOGIN_ATTEMPT_WINDOW_S]);
-    return (int) $stmt->fetchColumn() >= LOGIN_MAX_ATTEMPTS;
+    if ((int) $stmt->fetchColumn() >= LOGIN_MAX_ATTEMPTS) {
+        return true;
+    }
+    // 4.3: „#…" sú iné brzdy (registrácia, obnova, kódy), do hesiel sa nerátajú
+    $stmt = $pdo->prepare("SELECT COALESCE(SUM(identifier LIKE CONCAT(?, '|%')), 0) AS ucet,
+            COALESCE(SUM(identifier LIKE CONCAT('%|', ?)), 0) AS ip
+        FROM login_attempts WHERE identifier NOT LIKE '#%' AND attempted_at > (NOW() - INTERVAL 1 HOUR)");
+    $stmt->execute([
+        addcslashes(mb_strtolower(trim($username)), '%_\\'),
+        addcslashes((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), '%_\\'),
+    ]);
+    $pocty = $stmt->fetch(PDO::FETCH_ASSOC);
+    return (int) $pocty['ucet'] >= LOGIN_MAX_UCET_ZA_HODINU || (int) $pocty['ip'] >= LOGIN_MAX_IP_ZA_HODINU;
 }
 
 function login_record_failed_attempt(PDO $pdo, string $username): void

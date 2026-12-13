@@ -102,6 +102,14 @@ function obnova_nastav(PDO $pdo, string $token, string $heslo, string $heslo2): 
         ->execute([password_hash($heslo, PASSWORD_DEFAULT), $id]);
     $pdo->prepare('DELETE FROM heslo_obnova WHERE user_id = ?')->execute([$id]);
     remember_forget_user($pdo, $id); // „Zostať prihlásený" na všetkých zariadeniach končí
+    // 4.3: aj odtlačky a kľúče Claude — inak by cudzí človek v účte ostal aj po novom hesle
+    foreach (['DELETE FROM webauthn_credentials WHERE user_id = ?', 'DELETE FROM ai_pripojenia WHERE user_id = ?'] as $sql) {
+        try {
+            $pdo->prepare($sql)->execute([$id]);
+        } catch (Throwable) {
+            // tabuľka ešte nie je (databáza bez staršej migrácie)
+        }
+    }
     // Zabudnuté heslo býva po viacerých zlých pokusoch — nech sa dá hneď prihlásiť.
     $pdo->prepare("DELETE FROM login_attempts WHERE identifier LIKE CONCAT(?, '|%')")
         ->execute([addcslashes(mb_strtolower(trim((string) $ucet['username'])), '%_\\')]);

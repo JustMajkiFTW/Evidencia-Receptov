@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS `rodiny` (
   `max_clenov` smallint(5) UNSIGNED DEFAULT NULL,    -- členov najviac
   `poznamka` varchar(255) DEFAULT NULL,              -- poznámka správcu appky (napr. podporuje projekt)
   `kod_zdielania` varchar(20) DEFAULT NULL,          -- spriatelené rodiny (4.2): kód na žiadosť o recepty
+  `ai_povolene` tinyint(1) NOT NULL DEFAULT 1,       -- 4.3: 0 = rodina nemá umelú inteligenciu (povoľuje správca appky)
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_rodiny_kod` (`kod`),

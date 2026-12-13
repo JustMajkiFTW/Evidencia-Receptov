@@ -36,6 +36,10 @@ if ($rodinyZapnute && $_SERVER['REQUEST_METHOD'] === 'POST') {
             rodina_zablokuj($pdo, $rodinaId, $zablokovat);
             $message = $zablokovat ? 'Rodina je zablokovaná.' : 'Rodina je odblokovaná.';
         }
+    } elseif ($action === 'rodina_ai') {
+        $povolit = !empty($_POST['povolit']);
+        rodina_povol_ai($pdo, $rodinaId, $povolit);
+        $message = $povolit ? 'Rodina má povolenú umelú inteligenciu.' : 'Umelá inteligencia je pre rodinu vypnutá.';
     } elseif ($action === 'rodina_limity' && $limityZapnute) {
         $v = rodina_uloz_limity($pdo, $rodinaId, (array) ($_POST['limit'] ?? []), (string) ($_POST['poznamka'] ?? ''));
         if ($v['success']) {
@@ -75,6 +79,7 @@ sprava_zaciatok($pdo, 'rodiny', 'Rodiny');
             $id = (int) $r['id'];
             $vlastna = $id === (int) rodina_id();
             $aktivna = (int) $r['aktivna'] === 1;
+            $ai = !array_key_exists('ai_povolene', $r) || (int) $r['ai_povolene'] === 1;
             $max = static fn(string $kluc): int => ($r[$kluc] ?? null) === null ? $predvolene[$kluc] : (int) $r[$kluc]; ?>
         <li class="sprava-polozka sprava-rodina">
             <div class="sprava-rodina-hlava">
@@ -82,6 +87,7 @@ sprava_zaciatok($pdo, 'rodiny', 'Rodiny');
                     <strong class="sprava-rodina-nazov" translate="no"><?= htmlspecialchars($r['nazov']) ?></strong>
                     <?php if (!$aktivna): ?><span class="sprava-odznak je-pozeratel">Zablokovaná</span><?php endif; ?>
                     <?php if ($vlastna): ?><span class="sprava-odznak je-ty">Tvoja</span><?php endif; ?>
+                    <?php if (!$ai): ?><span class="sprava-odznak je-pozeratel">Bez AI</span><?php endif; ?>
                     <div class="sprava-pouzivatel-detail">
                         Členovia <?= (int) $r['clenov'] ?> / <?= $limitText($max('max_clenov')) ?>
                         · recepty <?= (int) $r['receptov'] ?> / <?= $limitText($max('max_receptov')) ?>
@@ -117,6 +123,17 @@ sprava_zaciatok($pdo, 'rodiny', 'Rodiny');
                         <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-check-lg" aria-hidden="true"></i>Uložiť limity</button>
                     </form>
                 </details>
+                <?php endif; ?>
+                <?php if (!$vlastna && array_key_exists('ai_povolene', $r)): ?>
+                <form method="post">
+                    <input type="hidden" name="action" value="rodina_ai">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <input type="hidden" name="rodina_id" value="<?= $id ?>">
+                    <input type="hidden" name="povolit" value="<?= $ai ? '' : '1' ?>">
+                    <button type="submit" class="btn sprava-tlacidlo <?= $ai ? 'sprava-vedlajsie' : 'sprava-hlavne' ?>">
+                        <i class="bi bi-stars" aria-hidden="true"></i><?= $ai ? 'Vypnúť AI' : 'Povoliť AI' ?>
+                    </button>
+                </form>
                 <?php endif; ?>
                 <?php if (!$vlastna): ?>
                 <form method="post"<?= $aktivna ? ' onsubmit="return confirm(\'Zablokovať túto rodinu? Jej členovia sa neprihlásia.\');"' : '' ?>>

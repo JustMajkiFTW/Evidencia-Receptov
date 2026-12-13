@@ -80,6 +80,16 @@ $aiSluzby = array_values(array_unique($aiSluzby));
     </ul>
     <p>Recepty, nákup a objednané jedlo vidia len členovia tvojej rodiny. Iné rodiny ich nevidia, iba ak správca tvojej rodiny povolí spriatelenej rodine pozerať recepty (názov, fotku, suroviny a postup). Tvoj e-mail nevidí nikto z rodiny.</p>
 
+    <h2>Prečo údaje ukladáme</h2>
+    <p>Aby appka mohla fungovať, keď si si založil účet. Pokusy o prihlásenie ukladáme kvôli bezpečnosti.</p>
+
+    <h2>Ako dlho</h2>
+    <ul class="sukromie-zoznam">
+        <li>Údaje účtu ostanú, kým účet nezmažeš.</li>
+        <li>Pokusy o prihlásenie, registráciu a obnovu hesla sa aj s IP adresou mažú po 30 dňoch.</li>
+        <li>Odkaz na nové heslo platí jednu hodinu.</li>
+    </ul>
+
     <h2>Čo appka ukladá v telefóne</h2>
     <p>Len to, čo potrebuje na fungovanie: prihlásenie, jazyk, tmavý motív, nastavenie hlasu a sprievodcu. Appka nemá reklamy ani sledovanie, preto nemá ani lištu so súhlasom s cookies.</p>
 
@@ -92,11 +102,13 @@ $aiSluzby = array_values(array_unique($aiSluzby));
         <?php endforeach; ?>
     </ul>
     <p>Väčšina týchto služieb je v USA, Mistral je v Európskej únii. V otázke môžu byť aj mená členov rodiny a história varenia. Fotky sa pred odoslaním zmenšia a odstráni sa z nich poloha.</p>
+    <p>Do USA sa údaje posielajú podľa dohody EÚ a USA o ochrane údajov alebo štandardných zmluvných doložiek.</p>
     <p>Varečka je umelá inteligencia. Môže sa pomýliť, preto si recept vždy skontroluj.</p>
     <?php endif; ?>
 
     <h2>Ďalšie služby</h2>
     <ul class="sukromie-zoznam">
+        <li>E-maily posiela poštový server správcu appky. Ten vidí tvoj e-mail a obsah správy.</li>
         <li>Vzhľad, písma a ikony sa načítajú zo služby jsDelivr. Tá vidí adresu tvojho pripojenia (IP adresu).</li>
         <li>Upozornenia doručuje služba výrobcu tvojho prehliadača (Google, Apple, Mozilla alebo Microsoft).</li>
         <li>Recepty z kuchárskych webov appka číta len z verejných stránok a vždy uvedie odkaz na pôvodný recept.</li>
@@ -105,6 +117,8 @@ $aiSluzby = array_values(array_unique($aiSluzby));
     <h2>Tvoje práva</h2>
     <ul class="sukromie-zoznam">
         <li>Môžeš si stiahnuť všetky svoje údaje z appky.</li>
+        <li>Môžeš žiadať opravu alebo zmazanie údajov, obmedziť ich používanie alebo proti nemu namietať. Napíš na recepty@cambalik.eu.</li>
+        <li>Sťažovať sa môžeš na Úrade na ochranu osobných údajov Slovenskej republiky (dataprotection.gov.sk).</li>
         <li>Účet si môžeš sám zmazať v časti Môj účet.</li>
         <li>Po zmazaní účtu appka zmaže tvoje prihlásenia, odtlačky, odber upozornení a záznamy o použití AI. Recepty a história varenia ostanú rodine, už bez tvojho mena.</li>
         <li>Keď si posledný člen rodiny, zmaže sa aj celá rodina so všetkými receptami a fotkami.</li>
