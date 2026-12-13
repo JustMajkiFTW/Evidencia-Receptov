@@ -176,11 +176,46 @@ stranka_vypis_hlasku($hlaska);
     <h2 id="dvojite">Dvojité overenie</h2>
     <?php if ($dfNastavenie): ?>
         <?php if ($dfNastavenie['sposob'] === 'appka'): ?>
-        <p>V overovacej appke (napríklad Google Authenticator) pridaj účet. Na telefóne stačí ťuknúť na tlačidlo.</p>
+        <p>V overovacej appke (napríklad Google Authenticator) pridaj účet.</p>
+        <p><b>Máš otvorený počítač?</b> Odfoť v overovacej appke v telefóne tento QR kód.</p>
+        <?php // 4.1.1: QR kód kreslí prehliadač (qrcode.js), tajný kľúč nikam neodchádza ?>
+        <div id="dfQr" class="bg-white rounded-4 p-2 mx-auto mb-3" style="max-width:260px" role="img" aria-label="QR kód pre overovaciu appku"
+             data-odkaz="<?= htmlspecialchars(totp_odkaz($dfNastavenie['tajomstvo'], (string) $ja['username'])) ?>"></div>
+        <p><b>Si na telefóne?</b> Ťukni na tlačidlo.</p>
         <p><a class="btn btn-outline-primary btn-lg w-100 sukromie-tlacidlo" href="<?= htmlspecialchars(totp_odkaz($dfNastavenie['tajomstvo'], (string) $ja['username'])) ?>">Otvoriť overovaciu appku</a></p>
-        <p>Alebo v nej vyber zadanie kľúča a prepíš tento:</p>
+        <p>Keď to nejde, v appke vyber zadanie kľúča a vlož tento:</p>
         <p class="fs-4 text-break" translate="no"><code id="dfKluc"><?= htmlspecialchars(trim(chunk_split($dfNastavenie['tajomstvo'], 4, ' '))) ?></code></p>
+        <p><button type="button" id="dfKopirovat" class="btn btn-outline-secondary btn-lg w-100 sukromie-tlacidlo">
+            <i class="bi bi-clipboard me-2" aria-hidden="true"></i><span>Skopírovať kľúč</span>
+        </button></p>
         <p>Potom sem napíš kód, ktorý appka ukáže.</p>
+        <script src="qrcode.js?v=1.4.4"></script>
+        <script>
+        (function () {
+            const box = document.getElementById('dfQr');
+            const qr = qrcode(0, 'M');
+            qr.addData(box.dataset.odkaz);
+            qr.make();
+            box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+
+            const tlacidlo = document.getElementById('dfKopirovat');
+            tlacidlo.addEventListener('click', async () => {
+                const kluc = document.getElementById('dfKluc').textContent.replace(/\s+/g, '');
+                let ok = true;
+                try {
+                    await navigator.clipboard.writeText(kluc);
+                } catch (e) { // bez HTTPS schránka nie je — starší spôsob
+                    const t = document.createElement('textarea');
+                    t.value = kluc;
+                    document.body.appendChild(t);
+                    t.select();
+                    ok = document.execCommand('copy');
+                    t.remove();
+                }
+                tlacidlo.querySelector('span').textContent = ok ? 'Skopírované' : 'Nepodarilo sa, prepíš ručne';
+            });
+        })();
+        </script>
         <?php else: ?>
         <p><?= $dfNastavenie['sposob'] === 'novy_email' ? 'Poslali sme kód na nový e-mail. Kým ho nenapíšeš, platí starý.' : 'Poslali sme kód na tvoj e-mail. Napíš ho sem.' ?></p>
         <?php endif; ?>

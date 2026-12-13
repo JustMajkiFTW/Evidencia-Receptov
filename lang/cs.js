@@ -11,6 +11,15 @@
    ======================================================================== */
 window.APP_PREKLAD = {
  "presne": {
+  "V overovacej appke (napríklad Google Authenticator) pridaj účet.": "V ověřovací appce (například Google Authenticator) přidej účet.",
+  "Máš otvorený počítač?": "Máš otevřený počítač?",
+  "Odfoť v overovacej appke v telefóne tento QR kód.": "Vyfoť v ověřovací appce v telefonu tento QR kód.",
+  "Si na telefóne?": "Jsi na telefonu?",
+  "Ťukni na tlačidlo.": "Ťukni na tlačítko.",
+  "Keď to nejde, v appke vyber zadanie kľúča a vlož tento:": "Když to nejde, v appce vyber zadání klíče a vlož tento:",
+  "Skopírovať kľúč": "Zkopírovat klíč",
+  "Nepodarilo sa, prepíš ručne": "Nepodařilo se, přepiš ručně",
+  "QR kód pre overovaciu appku": "QR kód pro ověřovací appku",
   "Dvojité overenie je zapnuté. Pri ďalšom prihlásení sa bude pýtať kód, aj na zapamätaných zariadeniach.": "Dvojité ověření je zapnuté. Při dalším přihlášení se bude ptát na kód, i na zapamatovaných zařízeních.",
   "Poslali sme kód na nový e-mail. Kým ho nenapíšeš, platí starý.": "Poslali jsme kód na nový e-mail. Dokud ho nenapíšeš, platí starý.",
   "Potvrdiť e-mail": "Potvrdit e-mail",
@@ -36,9 +45,7 @@ window.APP_PREKLAD = {
   "Dvojité overenie": "Dvojité ověření",
   "Heslo nesedí.": "Heslo nesedí.",
   "Dvojité overenie je vypnuté.": "Dvojité ověření je vypnuté.",
-  "V overovacej appke (napríklad Google Authenticator) pridaj účet. Na telefóne stačí ťuknúť na tlačidlo.": "V ověřovací appce (například Google Authenticator) přidej účet. Na telefonu stačí ťuknout na tlačítko.",
   "Otvoriť overovaciu appku": "Otevřít ověřovací appku",
-  "Alebo v nej vyber zadanie kľúča a prepíš tento:": "Nebo v ní vyber zadání klíče a přepiš tento:",
   "Potom sem napíš kód, ktorý appka ukáže.": "Potom sem napiš kód, který appka ukáže.",
   "Poslali sme kód na tvoj e-mail. Napíš ho sem.": "Poslali jsme kód na tvůj e-mail. Napiš ho sem.",
   "Potvrdiť a zapnúť": "Potvrdit a zapnout",

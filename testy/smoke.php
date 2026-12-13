@@ -1743,6 +1743,7 @@ if (!$rodiny) {
         $o = $dva->get('ucet.php');
         $kluc = preg_match('/id="dfKluc">([A-Z2-7 ]+)</', $o->telo, $m) ? str_replace(' ', '', $m[1]) : '';
         $krok = intdiv(time(), 30);
+        over(str_contains($o->telo, 'data-odkaz="otpauth://totp/') && str_contains($o->telo, 'qrcode.js') && $dva->get('qrcode.js')->kod === 200, 'Pri overovacej appke je QR kód');
         $o = $dva->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'df_potvrd', 'kod' => $totp($kluc, $krok)]);
         over(strlen($kluc) === 32 && str_contains($dva->get('ucet.php')->telo, 'Zapnuté: overovacia appka'), 'Overovacia appka sa pridá po správnom kóde', $o->popis());
         [$tri, $o] = $prihlas();
