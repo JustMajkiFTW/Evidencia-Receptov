@@ -1772,7 +1772,8 @@ if (!$rodiny) {
         $doma = $naRodinu($p, ['akcia' => 'zd_kod']);
         $kodZd = preg_match('/id="zdielanieKod">([A-Z0-9 ]+)</', $doma, $m) ? str_replace(' ', '', $m[1]) : '';
         over($kodZd !== '' && !str_contains($doma, 'pozvanka=' . $kodZd), 'Správca rodiny vytvorí kód na zdieľanie (iný ako pozývací)');
-        $o = akcia($p, $csrf, 'add_recipe', ['name' => "Tajný recept $znacka", 'category' => 'Polievky', 'len_rodina_je' => '1', 'len_rodina' => '1']);
+        $csrfP = (string) csrf_zo_stranky($p->get('index.php')->telo); // $csrf vyššie prepísala registrácia druhej rodiny
+        $o = akcia($p, $csrfP, 'add_recipe', ['name' => "Tajný recept $znacka", 'category' => 'Polievky', 'len_rodina_je' => '1', 'len_rodina' => '1']);
         $idTajny = (int) ($o->json()['id'] ?? 0);
         over(uspech($o) && (recepty_zo_stranky($p->get('index.php')->telo)[$idTajny]['lenRodina'] ?? false) === true,
             'Recept sa dá nechať len pre vlastnú rodinu', $o->popis());
@@ -1836,7 +1837,7 @@ if (!$rodiny) {
         $naRodinu($p, ['akcia' => 'zd_zrusit', 'rodina' => $idB]);
         $o = $cudzi->get("spriatelene.php?recept=$receptId");
         over(in_array($o->kod, [301, 302, 303], true), 'Po zrušení prístupu cudzie recepty hneď nevidí', $o->popis());
-        akcia($p, $csrf, 'delete_recipe', ['recipe_id' => (string) $idTajny]);
+        akcia($p, $csrfP, 'delete_recipe', ['recipe_id' => (string) $idTajny]);
     }
 
     // Zmazanie účtu: jediný správca s členmi nie, člen áno, potom posledný aj s rodinou
