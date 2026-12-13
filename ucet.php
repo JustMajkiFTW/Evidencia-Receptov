@@ -38,6 +38,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcia'] ?? '') === 'zmazat
     exit;
 }
 
+// 4.1: e-mail na obnovu hesla — účty spred registrácie ho nemajú. Mení sa len so správnym heslom.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcia'] ?? '') === 'email') {
+    $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')), 'UTF-8');
+    if (!csrf_verify($_POST['csrf_token'] ?? null)) {
+        stranka_hlaska('Vypršala platnosť formulára. Skús to znova.', 'danger');
+    } elseif (empty($ja['password_hash']) || !password_verify((string) ($_POST['heslo'] ?? ''), (string) $ja['password_hash'])) {
+        stranka_hlaska('Heslo nesedí. E-mail ostal.', 'danger');
+    } elseif (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        stranka_hlaska('E-mail nie je platný.', 'danger');
+    } else {
+        try {
+            $pdo->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([$email, $userId]);
+            try {
+                $pdo->prepare('DELETE FROM heslo_obnova WHERE user_id = ?')->execute([$userId]); // odkazy na starý e-mail
+            } catch (Throwable) {
+                // bez sql/migracia-4.1.sql
+            }
+            stranka_hlaska('E-mail je uložený.');
+        } catch (PDOException $e) {
+            if ($e->getCode() !== '23000') {
+                throw $e;
+            }
+            stranka_hlaska('Tento e-mail už niekto používa.', 'danger');
+        }
+    }
+    header('Location: ucet.php');
+    exit;
+}
+
 $hlaska = stranka_hlaska();
 $rodina = rodiny_zapnute($pdo) && !empty($ja['family_id']) ? rodina_info($pdo, (int) $ja['family_id']) : null;
 $prekazka = ucet_zmazanie_prekazka($pdo, $userId);
@@ -56,6 +85,22 @@ stranka_vypis_hlasku($hlaska);
     <a href="moje-udaje.php" class="btn btn-primary btn-lg sukromie-tlacidlo" download>
         <i class="bi bi-download me-2" aria-hidden="true"></i>Stiahnuť moje údaje
     </a>
+
+    <?php if (array_key_exists('email', $ja)): ?>
+    <h2>Môj e-mail</h2>
+    <p>Slúži na obnovu zabudnutého hesla. Nikto z rodiny ho nevidí.</p>
+    <form method="post" class="stranka-formular">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+        <input type="hidden" name="akcia" value="email">
+        <label class="form-label" for="ucetEmail">E-mail</label>
+        <input type="email" class="form-control form-control-lg mb-3" id="ucetEmail" name="email" required maxlength="190" autocomplete="email" value="<?= htmlspecialchars((string) ($ja['email'] ?? '')) ?>">
+        <label class="form-label" for="ucetEmailHeslo">Na potvrdenie napíš svoje heslo</label>
+        <input type="password" class="form-control form-control-lg mb-3" id="ucetEmailHeslo" name="heslo" required autocomplete="current-password">
+        <button type="submit" class="btn btn-outline-primary btn-lg w-100 sukromie-tlacidlo">
+            <i class="bi bi-envelope me-2" aria-hidden="true"></i>Uložiť e-mail
+        </button>
+    </form>
+    <?php endif; ?>
 
     <h2>Zmazať môj účet</h2>
     <?php if ($prekazka !== null): ?>

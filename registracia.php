@@ -8,6 +8,7 @@
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/stranka.php';
+require_once __DIR__ . '/includes/mail.php';
 
 $pozvanka = rodina_kod_cisti((string) ($_REQUEST['pozvanka'] ?? ''));
 
@@ -35,6 +36,13 @@ if ($zapnuta && $_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $novy = ['id' => $vysledok['id'], 'username' => $hodnoty['username'], 'role' => 'user', 'full_name' => null];
             start_authenticated_session($novy);
+            // 4.1: uvítací mail až po odpovedi, aby registrácia nečakala na poštový server
+            if (mail_zapnuty()) {
+                [$komu, $meno, $jazyk] = [mb_strtolower($hodnoty['email'], 'UTF-8'), $hodnoty['username'], aktualny_jazyk()];
+                po_odpovedi(static function () use ($komu, $meno, $jazyk): void {
+                    mail_uvitanie($komu, $meno, $jazyk);
+                });
+            }
             if ($rodinaPozvanky) {
                 $pripojenie = rodina_pripoj($pdo, (int) $vysledok['id'], $pozvanka);
                 if ($pripojenie['success']) {

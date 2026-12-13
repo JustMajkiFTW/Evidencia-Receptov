@@ -509,6 +509,7 @@ function zmaz_pouzivatela(PDO $pdo, int $userId): void
 
     $vymaz = [
         'DELETE FROM auth_tokens WHERE user_id = ?',
+        'DELETE FROM heslo_obnova WHERE user_id = ?',
         'DELETE FROM webauthn_credentials WHERE user_id = ?',
         'DELETE FROM push_subscriptions WHERE user_id = ?',
         'DELETE FROM ai_rozpoznania WHERE user_id = ?',

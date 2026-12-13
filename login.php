@@ -2,6 +2,7 @@
 // Session štartuje includes/config.php — až po nastavení parametrov cookie.
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/obnova.php';
 
 // Číslo receptu z upozornenia (login.php?recept=12) — po prihlásení sa otvorí práve ten recept.
 $openRecipeId = (isset($_REQUEST['recept']) && ctype_digit((string) $_REQUEST['recept'])) ? (int) $_REQUEST['recept'] : 0;
@@ -30,6 +31,8 @@ $timeout = isset($_GET['timeout']);
 $zmazany = isset($_GET['zmazany']);      // 4.0: po zmazaní vlastného účtu (ucet.php)
 $zablokovana = isset($_GET['zablokovana']); // 4.0: rodina zablokovaná správcom appky
 $registracia = rodiny_zapnute($pdo);     // 4.0: registrácia len s rodinami (sql/migracia-4.0.sql)
+$obnova = obnova_zapnuta($pdo);          // 4.1: zabudnuté heslo e-mailom
+$noveHeslo = isset($_GET['nove-heslo']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'password_login') {
 
@@ -119,6 +122,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
         <?php if ($zmazany): ?>
             <div class="alert alert-success py-2" role="status">Účet je zmazaný.</div>
         <?php endif; ?>
+        <?php if ($noveHeslo): ?>
+            <div class="alert alert-success py-2" role="status">Heslo je zmenené. Prihlás sa novým heslom.</div>
+        <?php endif; ?>
         <?php if ($zablokovana): ?>
             <div class="alert alert-warning py-2" role="alert">Tvoja rodina je v appke zablokovaná. Ozvi sa správcovi appky.</div>
         <?php endif; ?>
@@ -149,12 +155,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
             </button>
         </form>
 
-        <!-- 4.0: obnova hesla e-mailom zatiaľ nie je — len informácia -->
+        <?php if ($obnova): ?>
+        <!-- 4.1: odkaz na nové heslo e-mailom -->
+        <div class="login-zabudnute mt-2 text-center"><a href="zabudnute-heslo.php" class="login-mail">Zabudnuté heslo?</a></div>
+        <?php else: ?>
+        <!-- 4.1: bez nastaveného mailu ostáva len informácia -->
         <details class="login-zabudnute mt-3">
             <summary><span>Zabudnuté heslo?</span> <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
-            <p class="mt-2 mb-1">Obnovu hesla e-mailom pripravujeme. Zatiaľ napíš správcovi appky alebo sa ozvi správcovi rodiny.</p>
+            <p class="mt-2 mb-1">Napíš správcovi appky alebo sa ozvi správcovi rodiny.</p>
             <p class="mb-0"><a href="mailto:recepty@cambalik.eu" class="login-mail" translate="no">recepty@cambalik.eu</a></p>
         </details>
+        <?php endif; ?>
 
         <div class="d-flex align-items-center my-3 text-secondary small">
             <hr class="flex-grow-1"><span class="px-2">alebo</span><hr class="flex-grow-1">

@@ -1560,8 +1560,8 @@ if (!$plny) {
     over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Registrácia zatiaľ nie je zapnutá'), 'Bez migrácie je registrácia vypnutá', $o->popis());
 } else {
     $o = (new Prehliadac($adresa))->get('login.php');
-    over(str_contains($o->telo, 'registracia.php') && str_contains($o->telo, 'recepty@cambalik.eu'),
-        'Prihlásenie ponúka registráciu a informáciu o zabudnutom hesle', $o->popis());
+    over(str_contains($o->telo, 'registracia.php') && str_contains($o->telo, 'zabudnute-heslo.php'),
+        'Prihlásenie ponúka registráciu a obnovu hesla', $o->popis());
 
     // Nová rodina: registrácia → bez rodiny → založenie
     $cudzi = new Prehliadac($adresa);
@@ -1633,13 +1633,49 @@ if (!$plny) {
     $o = $cudzi->get('rodina.php');
     over(str_contains($o->telo, $menoClen) && !str_contains($o->telo, '@example.com'), 'Správca rodiny vidí nového člena (bez e-mailu)', $o->popis());
 
+    // 4.1: maily — uvítanie po registrácii a zabudnuté heslo (MAIL_PRIECINOK namiesto SMTP)
+    $maily = (string) getenv('MAIL_PRIECINOK');
+    $mailPre = static function (string $komu, string $hladane) use ($maily): string {
+        foreach (glob($maily . '/*.txt') ?: [] as $subor) {
+            $obsah = (string) file_get_contents($subor);
+            if (str_contains($obsah, "Komu: $komu\n") && str_contains($obsah, $hladane)) {
+                return $obsah;
+            }
+        }
+        return '';
+    };
+    over($mailPre($menoClen . '@example.com', "Vitaj, $menoClen!") !== '', 'Po registrácii príde uvítací mail');
+    $host = new Prehliadac($adresa);
+    $o = $host->get('zabudnute-heslo.php');
+    $o = $host->post('zabudnute-heslo.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'kto' => 'nikto@example.com']);
+    over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Ak taký účet existuje') && $mailPre('nikto@example.com', 'token=') === '',
+        'Neznámy e-mail dostane rovnakú odpoveď a žiadny mail', $o->popis());
+    $o = $host->get('zabudnute-heslo.php');
+    $o = $host->post('zabudnute-heslo.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'kto' => $menoClen]);
+    $token = preg_match('/nove-heslo\.php\?token=([a-f0-9]{64})/', $mailPre($menoClen . '@example.com', 'token='), $m) ? $m[1] : '';
+    over(str_contains($o->telo, 'Ak taký účet existuje') && $token !== '', 'Odkaz na nové heslo príde mailom', $o->popis());
+    $o = $host->get('nove-heslo.php?token=' . $token);
+    $o = $host->get('nove-heslo.php?token=' . $token); // otvorenie odkazu token neminie
+    over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'name="password2"'), 'Odkaz ukáže formulár aj po druhom otvorení', $o->popis());
+    $o = $host->post('nove-heslo.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'token' => $token, 'password' => 'nove-heslo-123', 'password2' => 'nove-heslo-123']);
+    over(in_array($o->kod, [301, 302, 303], true) && str_contains($o->presmerovanie(), 'nove-heslo=1'), 'Nové heslo sa uloží', $o->popis());
+    $o = $host->get('nove-heslo.php?token=' . $token);
+    over(str_contains($o->telo, 'Odkaz už neplatí'), 'Použitý odkaz už neplatí', $o->popis());
+    $clen = new Prehliadac($adresa);
+    $o = $clen->get('login.php');
+    $o = $clen->post('login.php', ['action' => 'password_login', 'csrf_token' => (string) csrf_zo_stranky($o->telo), 'username' => $menoClen, 'password' => 'nove-heslo-123']);
+    over(in_array($o->kod, [301, 302, 303], true) && str_contains($o->presmerovanie(), 'index.php'), 'S novým heslom sa dá prihlásiť', $o->popis());
+    $o = $clen->get('ucet.php');
+    $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'email', 'email' => 'iny-' . $menoClen . '@example.com', 'heslo' => 'nove-heslo-123']);
+    over(str_contains($clen->get('ucet.php')->telo, 'iny-' . $menoClen . '@example.com'), 'V Môj účet sa dá zmeniť e-mail', $o->popis());
+
     // Zmazanie účtu: jediný správca s členmi nie, člen áno, potom posledný aj s rodinou
     $o = $cudzi->get('ucet.php');
     over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Si jediný správca rodiny'), 'Jediný správca rodiny s členmi sa nezmaže', $o->popis());
     $o = $clen->get('ucet.php');
     $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'zmazat', 'heslo' => 'zle-heslo', 'potvrdenie' => '1']);
     over(str_contains($clen->get('ucet.php')->telo, 'Heslo nesedí'), 'Zmazanie účtu so zlým heslom sa odmietne', $o->popis());
-    $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($clen->get('ucet.php')->telo), 'akcia' => 'zmazat', 'heslo' => 'clenske-heslo', 'potvrdenie' => '1']);
+    $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($clen->get('ucet.php')->telo), 'akcia' => 'zmazat', 'heslo' => 'nove-heslo-123', 'potvrdenie' => '1']);
     over(in_array($o->kod, [301, 302, 303], true) && str_contains($o->presmerovanie(), 'zmazany=1'), 'Člen si zmaže vlastný účet', $o->popis());
     $o = $cudzi->get('ucet.php');
     over(str_contains($o->telo, 'Si posledný člen rodiny'), 'Posledný člen vie, že sa zmaže aj rodina', $o->popis());

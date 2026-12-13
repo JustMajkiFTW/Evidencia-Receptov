@@ -125,7 +125,7 @@ fi
 APP="$(mktemp -d "${TMPDIR:-/tmp}/recepty-test-XXXXXX")"
 tar --exclude=./.git --exclude=./includes/.env --exclude=./includes/debug-log.txt \
     --exclude='./uploads/recipes/*' --exclude='./uploads/objfood/*' -cf - . | tar -xf - -C "$APP"
-mkdir -p "$APP/uploads/recipes"
+mkdir -p "$APP/uploads/recipes" "$APP/maily" # 4.1: maily sa v testoch ukladajú, neposielajú
 
 # Appka nepozná zvlášť port databázy, ale PDO prijme 'host;port=…" v DB_HOST.
 APP_DB_HOST="$TEST_DB_HOST"
@@ -137,7 +137,7 @@ spusti_server() { # $1 = databáza, ďalej nepovinné premenné prostredia NAZOV
     env DB_HOST="$APP_DB_HOST" DB_NAME="$databaza" DB_USER="$APP_DB_USER" DB_PASS="$APP_DB_PASS" DB_CHARSET=utf8mb4 \
         APP_HOST=localhost VAPID_PUBLIC_KEY=testovaci-verejny-kluc VAPID_PRIVATE_KEY=testovaci-sukromny-kluc \
         VAPID_SUBJECT=mailto:test@example.com CRON_KEY="$CRON_KEY" APP_DEBUG=1 \
-        ZMENY_ZDROJ="$APP/testy/zmeny-vydania.json" "$@" \
+        ZMENY_ZDROJ="$APP/testy/zmeny-vydania.json" MAIL_PRIECINOK="$APP/maily" "$@" \
         "$PHP" -d upload_max_filesize=16M -d post_max_size=16M -S "127.0.0.1:$PORT" -t "$APP" >"$APP/server.log" 2>&1 &
     SERVER_PID=$!
     for _ in $(seq 1 50); do
@@ -198,7 +198,7 @@ asistent_s_falosnou_ai() { # $1 = databáza
             AI_ADRESA_CLAUDE="$ai/claude" AI_ADRESA_OPENAI="$ai/openai" AI_ADRESA_MISTRAL="$ai/mistral" AI_ADRESA_GROQ="$ai/groq" \
             AI_MODEL_GEMINI="gemini-bez-premyslania gemini-zaloha" AI_ASISTENT_DENNY_LIMIT=21 || continue
         if ! TEST_ASISTENT_SLUZBA="$sluzba" TEST_ASISTENT_ZALOHA="$zaloha" \
-                "$PHP" testy/smoke.php "http://127.0.0.1:$PORT" "$ADMIN_MENO" "$ADMIN_HESLO" asistent "$CRON_KEY"; then
+                MAIL_PRIECINOK="$APP/maily" "$PHP" testy/smoke.php "http://127.0.0.1:$PORT" "$ADMIN_MENO" "$ADMIN_HESLO" asistent "$CRON_KEY"; then
             zlyhanie "AI asistent ($sluzba) má zlyhané kontroly (výpis vyššie)."
         fi
         zastav_server
@@ -214,7 +214,7 @@ asistent_s_falosnou_ai() { # $1 = databáza
 
 prechod_appkou() { # $1 = databáza, $2 = režim pre smoke.php
     spusti_server "$1" || return
-    if "$PHP" testy/smoke.php "http://127.0.0.1:$PORT" "$ADMIN_MENO" "$ADMIN_HESLO" "$2" "$CRON_KEY"; then
+    if MAIL_PRIECINOK="$APP/maily" "$PHP" testy/smoke.php "http://127.0.0.1:$PORT" "$ADMIN_MENO" "$ADMIN_HESLO" "$2" "$CRON_KEY"; then
         :
     else
         zlyhanie "Priechod appkou ($2) má zlyhané kontroly (výpis vyššie)."

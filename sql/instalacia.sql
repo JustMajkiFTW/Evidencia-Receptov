@@ -88,6 +88,18 @@ CREATE TABLE IF NOT EXISTS `auth_tokens` (
   KEY `idx_auth_tokens_expires` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Odkaz na nové heslo: platí hodinu, v databáze je len SHA-256 odtlačok tokenu.
+CREATE TABLE IF NOT EXISTS `heslo_obnova` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `token_hash` char(64) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_heslo_obnova_token` (`token_hash`),
+  KEY `idx_heslo_obnova_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- Biometria (odtlačok / Face ID): uložené prihlasovacie kľúče zariadení.
 CREATE TABLE IF NOT EXISTS `webauthn_credentials` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
