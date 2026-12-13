@@ -157,6 +157,11 @@ try {
     $malo = weby_tip_posun(weby_tip_stav_zasoby(['zasoba' => array_slice($zasoba, 0, 3)]), '2027-01');
     over(weby_tip_posun($malo, '2027-02')['vyber'] === $malo['vyber'], 'Keď nie je čím nahradiť, ponuka ostáva');
 
+    $stareTipy = [$recept('ine', 1), $recept('ine', 2)];
+    $zmes = array_merge($stareTipy, array_slice($zasoba, 0, 18));
+    $vymena = weby_tip_posun(weby_tip_stav_zasoby(['zasoba' => $zmes, 'vyber' => array_column(array_slice($zmes, 0, 12), 'url'), 'tyzden' => '2027-01']), '2027-01');
+    over(count($vymena['zasoba']) === 18 && count($vymena['vyber']) === WEBY_TIP_TYZDEN, 'Staré tipy vypadnú, nové recepty z ponuky ostanú');
+
     $ulozTipy($prvy);
     $ponuka = weby_tip_zasoba();
     $poradie = weby_tip_poradie($ponuka, $ponuka[0]);

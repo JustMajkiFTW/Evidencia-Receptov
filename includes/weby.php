@@ -1404,15 +1404,21 @@ function weby_tip_posun(array $stav, string $tyzden): array
     $roztriedene = count(array_filter($platne, static fn($t) => ($t['druh'] ?? 'ine') !== 'ine'));
     $stareBezDruhu = $roztriedene >= WEBY_TIP_TYZDEN
         && array_filter($stav['vyber'], static fn($u) => ($platne[$u]['druh'] ?? '') === 'ine') !== [];
-    if ($stav['tyzden'] !== $tyzden || $stareBezDruhu) {
+    if ($stareBezDruhu) {
+        // Vypadnú len tie staré — nové recepty z tej istej ponuky ostávajú
+        $ine = array_column(array_filter($stav['zasoba'], static fn($t) => ($t['druh'] ?? 'ine') === 'ine'), 'url');
+        $stav['zasoba'] = array_values(array_filter($stav['zasoba'], static fn($t) => ($t['druh'] ?? 'ine') !== 'ine'));
+        $stav['videne'] = array_slice(array_values(array_unique(array_merge($ine, $stav['videne']))), 0, WEBY_TIP_PAMAT);
+        $stav['vyber'] = array_values(array_diff($stav['vyber'], $ine));
+        $platne = weby_tip_platne($stav['zasoba']);
+    }
+    if ($stav['tyzden'] !== $tyzden) {
         $ukazane = array_flip($stav['vyber']);
-        if ($stav['tyzden'] !== '' || $stareBezDruhu) {
-            if (count(array_diff_key($platne, $ukazane)) >= WEBY_TIP_MIN) {
-                $stav['zasoba'] = array_values(array_filter($stav['zasoba'], static fn($t) => !isset($ukazane[$t['url']])));
-                $stav['videne'] = array_slice(array_values(array_unique(array_merge($stav['vyber'], $stav['videne']))), 0, WEBY_TIP_PAMAT);
-                $stav['vyber'] = [];
-                $platne = weby_tip_platne($stav['zasoba']);
-            }
+        if ($stav['tyzden'] !== '' && count(array_diff_key($platne, $ukazane)) >= WEBY_TIP_MIN) {
+            $stav['zasoba'] = array_values(array_filter($stav['zasoba'], static fn($t) => !isset($ukazane[$t['url']])));
+            $stav['videne'] = array_slice(array_values(array_unique(array_merge($stav['vyber'], $stav['videne']))), 0, WEBY_TIP_PAMAT);
+            $stav['vyber'] = [];
+            $platne = weby_tip_platne($stav['zasoba']);
         }
         $stav['tyzden'] = $tyzden;
     }
@@ -1561,13 +1567,18 @@ function weby_tip_priprav(bool $hned = false, ?callable $odkazy = null, ?callabl
             $stav['dotaz'][$druh] = $kolko + 1;
             $dotazy = WEBY_TIP_DRUHY[$druh]['dotazy'];
             $dotaz = $dotazy[$kolko % count($dotazy)];
-            $kluc = $weby[$stav['davka']++ % count($weby)];
-            $adresy = $odkazy($dotaz, $kluc) ?: weby_tip_odkazy_ai($dotaz, $kluc, $stav);
+            // Weby sa striedajú; keď jeden nič nedá (napr. strojové čítanie zakazuje), skúsi sa ďalší a AI až nakoniec
+            $prvyWeb = $stav['davka']++;
+            $adresy = [];
+            for ($w = 0; !$adresy && $w < count($weby); $w++) {
+                $adresy = $odkazy($dotaz, $weby[($prvyWeb + $w) % count($weby)]);
+            }
+            $adresy = $adresy ?: weby_tip_odkazy_ai($dotaz, $weby[$prvyWeb % count($weby)], $stav);
             $naHladanie = $prvaNapln ? 2 : min(WEBY_TIP_DAVKA, WEBY_TIP_DRUHY[$druh]['pocet'] - $pocty[$druh]); // nad počet druhu sa neberie
             $pridane = 0;
             $otvorene = 0;
             foreach ($adresy as $adresa) {
-                if ($pridane >= $naHladanie || $otvorene >= 2 * $naHladanie) {
+                if ($pridane >= $naHladanie || $otvorene >= 2 * $naHladanie + 4) { // +4: hľadanie webu vracia hore aj rubriky
                     break;
                 }
                 if (isset($videne[$adresa])) {
