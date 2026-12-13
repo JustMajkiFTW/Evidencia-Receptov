@@ -154,7 +154,7 @@ function smtp_posli(string $od, string $komu, string $sprava): void
 
 /**
  * Poskladá HTML a textovú verziu. Texty sú už preložené a neošetrené (ošetrí ich šablóna).
- * $obsah = ['nadpis', 'odseky' => [], 'tlacidlo', 'url', 'poznamka', 'jazyk']
+ * $obsah = ['nadpis', 'odseky' => [], 'poznamka', 'jazyk'] a buď 'tlacidlo' + 'url', alebo 'kod'
  * @return array{0: string, 1: string} [html, text]
  */
 function mail_sablona(array $obsah): array
@@ -171,6 +171,20 @@ function mail_sablona(array $obsah): array
         $odseky .= '<p style="margin:0 0 18px;font-size:18px;line-height:1.55;color:#1C1917">' . $e($odsek) . '</p>';
     }
 
+    if (isset($obsah['kod'])) {
+        $akcia = '<p style="margin:6px 0 20px;padding:18px;text-align:center;background:#EDE6DA;border-radius:16px;font-family:Consolas,Menlo,monospace;font-size:36px;font-weight:bold;letter-spacing:8px;color:#1C1917">' . $e($obsah['kod']) . '</p>';
+        $zaloha = '';
+        $akciaText = $obsah['kod'];
+    } else {
+        $akcia = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr>'
+        . '<td align="center" bgcolor="#B93815" style="background:#B93815;border-radius:16px">'
+        . '<a href="' . $e($obsah['url']) . '" style="display:block;padding:18px 24px;font-size:20px;font-weight:bold;color:#FFFFFF;text-decoration:none">' . $e($obsah['tlacidlo']) . '</a>'
+        . '</td></tr></table>';
+        $zaloha = '<p style="margin:0;font-size:14px;line-height:1.5;color:#57534E">' . $e($nefunguje) . '<br>'
+        . '<a href="' . $e($obsah['url']) . '" style="color:#B93815;word-break:break-all">' . $e($obsah['url']) . '</a></p>';
+        $akciaText = $obsah['tlacidlo'] . ":\n" . $obsah['url'];
+    }
+
     $html = '<!DOCTYPE html><html lang="' . $e($jazyk) . '"><head><meta charset="UTF-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<meta name="color-scheme" content="light"><title>' . $e($obsah['nadpis']) . '</title></head>'
@@ -184,17 +198,13 @@ function mail_sablona(array $obsah): array
         . '<tr><td bgcolor="#FFFFFF" style="background:#FFFFFF;border:2px solid #D6CEC2;border-radius:24px;padding:28px 24px">'
         . '<h1 style="margin:0 0 18px;font-family:' . $nadpisove . ';font-size:28px;line-height:1.25;color:#1C1917">' . $e($obsah['nadpis']) . '</h1>'
         . $odseky
-        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr>'
-        . '<td align="center" bgcolor="#B93815" style="background:#B93815;border-radius:16px">'
-        . '<a href="' . $e($obsah['url']) . '" style="display:block;padding:18px 24px;font-size:20px;font-weight:bold;color:#FFFFFF;text-decoration:none">' . $e($obsah['tlacidlo']) . '</a>'
-        . '</td></tr></table>'
+        . $akcia
         . '<p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#57534E">' . $e($obsah['poznamka']) . '</p>'
-        . '<p style="margin:0;font-size:14px;line-height:1.5;color:#57534E">' . $e($nefunguje) . '<br>'
-        . '<a href="' . $e($obsah['url']) . '" style="color:#B93815;word-break:break-all">' . $e($obsah['url']) . '</a></p>'
+        . $zaloha
         . '</td></tr></table></td></tr></table></body></html>';
 
     $text = $obsah['nadpis'] . "\n\n" . implode("\n\n", $obsah['odseky']) . "\n\n"
-        . $obsah['tlacidlo'] . ":\n" . $obsah['url'] . "\n\n" . $obsah['poznamka'] . "\n\n" . $appka . "\n";
+        . $akciaText . "\n\n" . $obsah['poznamka'] . "\n\n" . $appka . "\n";
 
     return [$html, $text];
 }
@@ -214,6 +224,22 @@ function mail_uvitanie(string $komu, string $meno, string $jazyk): bool
         'poznamka' => preloz('Ak účet nie je tvoj, tento e-mail pokojne zmaž.', $jazyk),
     ]);
     return mail_posli($komu, preloz('Vitaj v Evidencii receptov', $jazyk), $html, $text);
+}
+
+/** Kód na dvojité overenie (prihlásenie aj zapnutie). */
+function mail_kod(string $komu, string $meno, string $kod, string $jazyk): bool
+{
+    [$html, $text] = mail_sablona([
+        'jazyk'    => $jazyk,
+        'nadpis'   => preloz('Kód na prihlásenie', $jazyk),
+        'odseky'   => [
+            preloz("Ahoj, $meno.", $jazyk),
+            preloz('Napíš tento kód v appke. Platí 10 minút.', $jazyk),
+        ],
+        'kod'      => $kod,
+        'poznamka' => preloz('Ak sa teraz neprihlasuješ, zmeň si heslo.', $jazyk),
+    ]);
+    return mail_posli($komu, preloz('Kód na prihlásenie do Evidencie receptov', $jazyk), $html, $text);
 }
 
 /** Mail s odkazom na nové heslo. */

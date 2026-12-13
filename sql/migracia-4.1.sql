@@ -1,7 +1,8 @@
 -- ======================================================================
 -- Evidencia receptov — aktualizácia databázy na verziu 4.1.
 --
--- Novinka: zabudnuté heslo — odkaz na nové heslo príde e-mailom.
+-- Novinky: zabudnuté heslo (odkaz na nové heslo príde e-mailom) a dobrovoľné
+-- dvojité overenie (kód e-mailom alebo z overovacej appky).
 --
 -- Spusti RAZ nad existujúcou databázou (po migrácii 4.0):
 --   phpMyAdmin → vyber databázu → Import → tento súbor,
@@ -25,3 +26,9 @@ CREATE TABLE IF NOT EXISTS `heslo_obnova` (
   UNIQUE KEY `uq_heslo_obnova_token` (`token_hash`),
   KEY `idx_heslo_obnova_user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dvojité overenie: NULL = vypnuté, 'email' alebo 'appka'. totp_krok bráni použiť kód z appky dvakrát.
+ALTER TABLE `users`
+  ADD COLUMN IF NOT EXISTS `dvojfaktor` varchar(10) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `totp_tajomstvo` varchar(64) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `totp_krok` bigint(20) DEFAULT NULL;

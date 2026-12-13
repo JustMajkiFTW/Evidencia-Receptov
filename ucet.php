@@ -9,6 +9,7 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/stranka.php';
 require_once __DIR__ . '/includes/kucharky.php'; // 4.0: posledný člen — zmaže sa aj kuchárka rodiny (priečinok)
+require_once __DIR__ . '/includes/dvojfaktor.php';
 
 require_login();
 enforce_session_idle_timeout();
@@ -67,6 +68,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcia'] ?? '') === 'email'
     exit;
 }
 
+// 4.1: dvojité overenie. Zapne sa až po správnom kóde — tak sa nikto nezamkne preklepom v e-maile
+// alebo nedokončeným nastavením appky.
+$dfAkcia = (string) ($_POST['akcia'] ?? '');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && str_starts_with($dfAkcia, 'df_') && dvojfaktor_dostupny($pdo)) {
+    $nastavenie = $_SESSION['df_nastavenie'] ?? null;
+    if (!csrf_verify($_POST['csrf_token'] ?? null)) {
+        stranka_hlaska('Vypršala platnosť formulára. Skús to znova.', 'danger');
+    } elseif ($dfAkcia === 'df_zrus') {
+        unset($_SESSION['df_nastavenie']);
+    } elseif ($dfAkcia === 'df_potvrd' && $nastavenie && $nastavenie['id'] === $userId) {
+        $kod = preg_replace('/\s+/', '', (string) ($_POST['kod'] ?? '')) ?? '';
+        $krok = $nastavenie['sposob'] === 'appka' ? totp_over($nastavenie['tajomstvo'], $kod) : null;
+        if ($krok !== null || ($nastavenie['sposob'] === 'email' && dvojfaktor_mail_kod_sedi($nastavenie, $kod))) {
+            dvojfaktor_zapni($pdo, $userId, $nastavenie['sposob'], $nastavenie['tajomstvo'] ?? null, $krok);
+            unset($_SESSION['df_nastavenie']);
+            stranka_hlaska('Dvojité overenie je zapnuté. Na ostatných zariadeniach sa treba prihlásiť znova.');
+        } else {
+            $_SESSION['df_nastavenie']['pokusy'] = ($nastavenie['pokusy'] ?? 0) + 1;
+            if ($_SESSION['df_nastavenie']['pokusy'] >= DF_POKUSY) {
+                unset($_SESSION['df_nastavenie']);
+            }
+            stranka_hlaska('Kód nesedí.', 'danger');
+        }
+    } elseif (empty($ja['password_hash']) || !password_verify((string) ($_POST['heslo'] ?? ''), (string) $ja['password_hash'])) {
+        stranka_hlaska('Heslo nesedí.', 'danger');
+    } elseif ($dfAkcia === 'df_vypni') {
+        dvojfaktor_vypni($pdo, $userId);
+        unset($_SESSION['df_nastavenie']);
+        stranka_hlaska('Dvojité overenie je vypnuté.');
+    } elseif ($dfAkcia === 'df_appka') {
+        $_SESSION['df_nastavenie'] = ['id' => $userId, 'sposob' => 'appka', 'tajomstvo' => totp_tajomstvo_nove()];
+    } elseif ($dfAkcia === 'df_email') {
+        $novy = ['id' => $userId, 'sposob' => 'email'];
+        $chybaKodu = dvojfaktor_posli_kod($pdo, $ja, $novy);
+        if ($chybaKodu === null) {
+            $_SESSION['df_nastavenie'] = $novy;
+        } else {
+            stranka_hlaska($chybaKodu, 'danger');
+        }
+    }
+    header('Location: ucet.php#dvojite');
+    exit;
+}
+
+$dfZapnute = $ja['dvojfaktor'] ?? null;
+$dfNastavenie = ($_SESSION['df_nastavenie']['id'] ?? null) === $userId ? $_SESSION['df_nastavenie'] : null;
+
 $hlaska = stranka_hlaska();
 $rodina = rodiny_zapnute($pdo) && !empty($ja['family_id']) ? rodina_info($pdo, (int) $ja['family_id']) : null;
 $prekazka = ucet_zmazanie_prekazka($pdo, $userId);
@@ -100,6 +148,61 @@ stranka_vypis_hlasku($hlaska);
             <i class="bi bi-envelope me-2" aria-hidden="true"></i>Uložiť e-mail
         </button>
     </form>
+    <?php endif; ?>
+
+    <?php if (array_key_exists('dvojfaktor', $ja)): ?>
+    <h2 id="dvojite">Dvojité overenie</h2>
+    <?php if ($dfNastavenie): ?>
+        <?php if ($dfNastavenie['sposob'] === 'appka'): ?>
+        <p>V overovacej appke (napríklad Google Authenticator) pridaj účet. Na telefóne stačí ťuknúť na tlačidlo.</p>
+        <p><a class="btn btn-outline-primary btn-lg w-100 sukromie-tlacidlo" href="<?= htmlspecialchars(totp_odkaz($dfNastavenie['tajomstvo'], (string) $ja['username'])) ?>">Otvoriť overovaciu appku</a></p>
+        <p>Alebo v nej vyber zadanie kľúča a prepíš tento:</p>
+        <p class="fs-4 text-break" translate="no"><code id="dfKluc"><?= htmlspecialchars(trim(chunk_split($dfNastavenie['tajomstvo'], 4, ' '))) ?></code></p>
+        <p>Potom sem napíš kód, ktorý appka ukáže.</p>
+        <?php else: ?>
+        <p>Poslali sme kód na tvoj e-mail. Napíš ho sem.</p>
+        <?php endif; ?>
+        <form method="post" class="stranka-formular">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+            <input type="hidden" name="akcia" value="df_potvrd">
+            <label class="form-label" for="dfKod">Kód</label>
+            <input type="text" class="form-control form-control-lg mb-3 text-center fs-2" id="dfKod" name="kod" required inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+            <button type="submit" class="btn btn-primary btn-lg w-100 sukromie-tlacidlo">Potvrdiť a zapnúť</button>
+        </form>
+        <form method="post" class="stranka-formular mt-2">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+            <input type="hidden" name="akcia" value="df_zrus">
+            <button type="submit" class="btn btn-outline-secondary btn-lg w-100 sukromie-tlacidlo">Zrušiť</button>
+        </form>
+    <?php else: ?>
+        <?php if ($dfZapnute === 'email'): ?>
+        <p><b>Zapnuté: kód e-mailom.</b> Pri prihlásení heslom príde kód na tvoj e-mail.</p>
+        <?php elseif ($dfZapnute === 'appka'): ?>
+        <p><b>Zapnuté: overovacia appka.</b> Keď ju nemáš po ruke, pri prihlásení si vieš dať poslať kód e-mailom.</p>
+        <?php else: ?>
+        <p>Vypnuté. Po zapnutí appka pri prihlásení heslom vypýta ešte kód. Odtlačok a Face ID kód nepýtajú.</p>
+        <?php endif; ?>
+        <form method="post" class="stranka-formular">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+            <label class="form-label" for="dfHeslo">Na potvrdenie napíš svoje heslo</label>
+            <input type="password" class="form-control form-control-lg mb-3" id="dfHeslo" name="heslo" required autocomplete="current-password">
+            <?php if ($dfZapnute === null && dvojfaktor_mail_ide($ja)): ?>
+            <button type="submit" name="akcia" value="df_email" class="btn btn-primary btn-lg w-100 sukromie-tlacidlo mb-2">
+                <i class="bi bi-envelope me-2" aria-hidden="true"></i>Zapnúť kód e-mailom
+            </button>
+            <?php elseif ($dfZapnute === null): ?>
+            <p>Kód e-mailom sa dá zapnúť, keď máš vyplnený e-mail a appka vie posielať maily.</p>
+            <?php endif; ?>
+            <?php if ($dfZapnute !== 'appka'): ?>
+            <button type="submit" name="akcia" value="df_appka" class="btn btn-outline-primary btn-lg w-100 sukromie-tlacidlo mb-2">
+                <i class="bi bi-phone me-2" aria-hidden="true"></i>Pridať overovaciu appku
+            </button>
+            <?php endif; ?>
+            <?php if ($dfZapnute !== null): ?>
+            <button type="submit" name="akcia" value="df_vypni" class="btn btn-outline-danger btn-lg w-100 sukromie-tlacidlo">Vypnúť dvojité overenie</button>
+            <?php endif; ?>
+        </form>
+    <?php endif; ?>
     <?php endif; ?>
 
     <h2>Zmazať môj účet</h2>

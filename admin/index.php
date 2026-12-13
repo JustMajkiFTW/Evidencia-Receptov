@@ -9,6 +9,7 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/sprava.php';
 require_once __DIR__ . '/../includes/hlas.php';
 require_once __DIR__ . '/../includes/kucharky.php'; // 4.0: zmazanie rodiny maže aj jej kuchárky (priečinok)
+require_once __DIR__ . '/../includes/dvojfaktor.php';
 require_admin();
 
 // Hlas Varečky (3.7): ukážka hlasu Google na vypočutie (GET ?ukazka=Sulafat vráti MP3)
@@ -91,6 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('UPDATE users SET role = ? WHERE id = ?')->execute([$novaRola, $userId]);
                 $message = 'Rola zmenená na ' . rola_nazov($novaRola) . '.';
             }
+        } elseif ($action === 'vypni_dvojfaktor') { // 4.1: stratený telefón či nedostupný e-mail
+            dvojfaktor_vypni($pdo, (int) ($_POST['user_id'] ?? 0));
+            $message = 'Dvojité overenie je vypnuté.';
         } elseif ($action === 'reset_password') {
             $userId = (int) ($_POST['user_id'] ?? 0);
             $newPassword = trim($_POST['new_password'] ?? '') ?: generate_temp_password();
@@ -150,6 +154,9 @@ $users = $pdo->query($rodinyZapnute
 
 // 4.0: koľko členov má rodina — pri poslednom členovi upozorní, že sa zmaže celá rodina
 $clenovRodiny = array_count_values(array_map('strval', array_filter(array_column($users, 'family_id'))));
+$sDvojfaktorom = dvojfaktor_dostupny($pdo) // 4.1: komu sa dá dvojité overenie vypnúť
+    ? array_flip(array_map('intval', $pdo->query('SELECT id FROM users WHERE dvojfaktor IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN)))
+    : [];
 $credCounts = [];
 foreach ($pdo->query('SELECT user_id, COUNT(*) c FROM webauthn_credentials GROUP BY user_id') as $row) {
     $credCounts[$row['user_id']] = (int) $row['c'];
@@ -217,6 +224,14 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                             </div>
                         </div>
                         <div class="sprava-akcie">
+                            <?php if (isset($sDvojfaktorom[(int) $u['id']])): ?>
+                            <form method="post">
+                                <input type="hidden" name="action" value="vypni_dvojfaktor">
+                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                <input type="hidden" name="user_id" value="<?= (int) $u['id'] ?>">
+                                <button type="submit" class="btn sprava-tlacidlo sprava-vedlajsie"><i class="bi bi-shield-slash" aria-hidden="true"></i>Vypnúť dvojité overenie<span class="visually-hidden"> pre <?= htmlspecialchars($meno) ?></span></button>
+                            </form>
+                            <?php endif; ?>
                             <details class="sprava-rozbal">
                                 <summary class="btn sprava-tlacidlo sprava-vedlajsie"><i class="bi bi-key" aria-hidden="true"></i>Nové heslo</summary>
                                 <form method="post" class="sprava-rozbal-form">

@@ -69,7 +69,8 @@ $aiSluzby = array_values(array_unique($aiSluzby));
     <h2>Čo appka ukladá</h2>
     <ul class="sukromie-zoznam">
         <li>Prihlasovacie meno a e-mail. Celé meno appka nepýta. Heslo len ako nečitateľný odtlačok, nie samotné heslo.</li>
-        <li>E-mail appka použije len na uvítanie po registrácii a na obnovu zabudnutého hesla.</li>
+        <li>E-mail appka použije len na uvítanie po registrácii, kód pri prihlásení a na obnovu zabudnutého hesla.</li>
+        <li>Ak si zapneš dvojité overenie, jeho spôsob a pri overovacej appke aj tajný kľúč.</li>
         <li>Rodinu, v ktorej si, a tvoju rolu v nej.</li>
         <li>Recepty, fotky, hodnotenia, nákupný zoznam a kedy ste čo varili. Pri každom je meno toho, kto ho pridal.</li>
         <li>Objednané jedlo, ak ho do appky zapisuješ.</li>

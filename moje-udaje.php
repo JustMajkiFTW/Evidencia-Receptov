@@ -28,7 +28,7 @@ function moje_udaje_riadky(PDO $pdo, string $sql, array $parametre): array
     } catch (Throwable $e) {
         return []; // tabuľka ešte nie je (staršia databáza)
     }
-    $tajne = '~(hash|secret|token|validator|selector|public_key|credential|p256dh|^auth$|kluc|endpoint)~i';
+    $tajne = '~(hash|secret|token|validator|selector|public_key|credential|tajomstvo|totp_krok|p256dh|^auth$|kluc|endpoint)~i';
     foreach ($riadky as &$riadok) {
         foreach (array_keys($riadok) as $stlpec) {
             if (preg_match($tajne, (string) $stlpec)) {

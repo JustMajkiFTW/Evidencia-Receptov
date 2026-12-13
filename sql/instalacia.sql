@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS `users` (
   `family_id` int(10) UNSIGNED DEFAULT NULL,     -- rodina (4.0), NULL = ešte si ju nevybral
   `email` varchar(190) DEFAULT NULL,             -- e-mail z registrácie (4.0), nie je verejný
   `rola_rodiny` varchar(16) DEFAULT NULL,        -- rola v rodine (4.0): family_admin | member | viewer
+  `dvojfaktor` varchar(10) DEFAULT NULL,         -- dvojité overenie (4.1): NULL = vypnuté, email, appka
+  `totp_tajomstvo` varchar(64) DEFAULT NULL,     -- kľúč overovacej appky (4.1)
+  `totp_krok` bigint(20) DEFAULT NULL,           -- posledný použitý kód z appky (4.1)
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`),
   UNIQUE KEY `uq_users_email` (`email`),

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/obnova.php';
+require_once __DIR__ . '/includes/dvojfaktor.php';
 
 // Číslo receptu z upozornenia (login.php?recept=12) — po prihlásení sa otvorí práve ten recept.
 $openRecipeId = (isset($_REQUEST['recept']) && ctype_digit((string) $_REQUEST['recept'])) ? (int) $_REQUEST['recept'] : 0;
@@ -49,6 +50,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
         if (!$user) {
             $error = 'Nesprávne používateľské meno alebo heslo.';
         } else {
+            // 4.1: s dvojitým overením sa ešte neprihlasuje — najprv kód (overenie.php).
+            // „Zostať prihlásený" vznikne až po ňom, inak by kód obišlo.
+            $ucet = dvojfaktor_dostupny($pdo) ? dvojfaktor_ucet($pdo, (int) $user['id']) : null;
+            if ($ucet && dvojfaktor_sposob($ucet) !== null) {
+                session_regenerate_id(true);
+                $stav = ['id' => (int) $user['id'], 'od' => time(), 'zapamatat' => !empty($_POST['remember']), 'ciel' => $afterLoginUrl];
+                if (dvojfaktor_sposob($ucet) === 'email') {
+                    dvojfaktor_posli_kod($pdo, $ucet, $stav); // keď nevyjde, na overenie.php je „Poslať nový kód"
+                }
+                $_SESSION['df_cakam'] = $stav;
+                header('Location: overenie.php');
+                exit;
+            }
             // 3. Úspešné prihlásenie -> presmerovanie
             start_authenticated_session($user);
             if (!empty($_POST['remember'])) {
@@ -124,6 +138,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
         <?php endif; ?>
         <?php if ($noveHeslo): ?>
             <div class="alert alert-success py-2" role="status">Heslo je zmenené. Prihlás sa novým heslom.</div>
+        <?php endif; ?>
+        <?php if (isset($_GET['vela-kodov'])): ?>
+            <div class="alert alert-danger py-2" role="alert">Kód päťkrát nesedel. Prihlás sa znova.</div>
         <?php endif; ?>
         <?php if ($zablokovana): ?>
             <div class="alert alert-warning py-2" role="alert">Tvoja rodina je v appke zablokovaná. Ozvi sa správcovi appky.</div>

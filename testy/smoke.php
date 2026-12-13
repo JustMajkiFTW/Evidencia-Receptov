@@ -1682,6 +1682,70 @@ if (!$rodiny) {
     $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'email', 'email' => 'iny-' . $menoClen . '@example.com', 'heslo' => $hesloClen]);
     over(str_contains($clen->get('ucet.php')->telo, 'iny-' . $menoClen . '@example.com'), 'V Môj účet sa dá zmeniť e-mail', $o->popis());
 
+    // 4.1: dvojité overenie — kód e-mailom aj z overovacej appky (vlastný výpočet TOTP, nie z appky)
+    if ($plny) {
+        $totp = static function (string $base32, int $krok): string {
+            $bity = '';
+            foreach (str_split($base32) as $z) {
+                $bity .= str_pad(decbin((int) strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', $z)), 5, '0', STR_PAD_LEFT);
+            }
+            $kluc = implode('', array_map(static fn(string $b): string => chr((int) bindec($b)), array_filter(str_split($bity, 8), static fn(string $b): bool => strlen($b) === 8)));
+            $h = hash_hmac('sha1', pack('J', $krok), $kluc, true);
+            $od = ord($h[19]) & 0x0F;
+            return str_pad((string) ((unpack('N', substr($h, $od, 4))[1] & 0x7FFFFFFF) % 1000000), 6, '0', STR_PAD_LEFT);
+        };
+        $kodZMailu = static function (string $komu) use ($maily): string {
+            $subory = glob($maily . '/*.txt') ?: [];
+            foreach ($subory as $subor) {
+                $obsah = (string) file_get_contents($subor);
+                if (str_contains($obsah, "Komu: $komu\n") && preg_match('/^(\d{6})$/m', $obsah, $m)) {
+                    unlink($subor); // ďalší kód sa nesmie zameniť so starým
+                    return $m[1];
+                }
+            }
+            return '';
+        };
+        $prihlas = static function () use ($adresa, $menoClen, $hesloClen): array {
+            $x = new Prehliadac($adresa);
+            $o = $x->get('login.php');
+            $o = $x->post('login.php', ['action' => 'password_login', 'csrf_token' => (string) csrf_zo_stranky($o->telo), 'username' => $menoClen, 'password' => $hesloClen, 'remember' => '1']);
+            return [$x, $o];
+        };
+        $email = 'iny-' . $menoClen . '@example.com';
+        $o = $clen->get('ucet.php');
+        $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'df_email', 'heslo' => $hesloClen]);
+        $o = $clen->get('ucet.php');
+        $o = $clen->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'df_potvrd', 'kod' => $kodZMailu($email)]);
+        over(str_contains($clen->get('ucet.php')->telo, 'Zapnuté: kód e-mailom'), 'Dvojité overenie e-mailom sa zapne po správnom kóde', $o->popis());
+
+        [$dva, $o] = $prihlas();
+        over(str_contains($o->presmerovanie(), 'overenie.php') && !isset($dva->cookies['recepty_remember']), 'Po hesle sa pýta kód a zariadenie sa ešte nezapamätá', $o->popis());
+        over(in_array($dva->get('index.php')->kod, [301, 302, 303], true), 'Bez kódu sa do appky nedá dostať');
+        $kod = $kodZMailu($email);
+        $o = $dva->get('overenie.php');
+        $o = $dva->post('overenie.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'kod' => $kod === '000000' ? '111111' : '000000']);
+        over($o->kod === 200 && str_contains($o->telo, 'Kód nesedí'), 'Zlý kód sa odmietne', $o->popis());
+        $o = $dva->post('overenie.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'kod' => $kod]);
+        over(str_contains($o->presmerovanie(), 'index.php') && isset($dva->cookies['recepty_remember']), 'Správny kód z e-mailu prihlási', $o->popis());
+
+        $o = $dva->get('ucet.php');
+        $o = $dva->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'df_appka', 'heslo' => $hesloClen]);
+        $o = $dva->get('ucet.php');
+        $kluc = preg_match('/id="dfKluc">([A-Z2-7 ]+)</', $o->telo, $m) ? str_replace(' ', '', $m[1]) : '';
+        $krok = intdiv(time(), 30);
+        $o = $dva->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'df_potvrd', 'kod' => $totp($kluc, $krok)]);
+        over(strlen($kluc) === 32 && str_contains($dva->get('ucet.php')->telo, 'Zapnuté: overovacia appka'), 'Overovacia appka sa pridá po správnom kóde', $o->popis());
+        [$tri, $o] = $prihlas();
+        $o = $tri->get('overenie.php');
+        $o = $tri->post('overenie.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'kod' => $totp($kluc, $krok + 1)]); // kód z potvrdenia sa druhýkrát použiť nedá
+        over(str_contains($o->presmerovanie(), 'index.php'), 'Kód z overovacej appky prihlási', $o->popis());
+
+        $o = $tri->get('ucet.php');
+        $o = $tri->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'df_vypni', 'heslo' => $hesloClen]);
+        [$clen, $o] = $prihlas();
+        over(str_contains($o->presmerovanie(), 'index.php'), 'Po vypnutí sa prihlási len heslom', $o->popis());
+    }
+
     // Zmazanie účtu: jediný správca s členmi nie, člen áno, potom posledný aj s rodinou
     $o = $cudzi->get('ucet.php');
     over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Si jediný správca rodiny'), 'Jediný správca rodiny s členmi sa nezmaže', $o->popis());
