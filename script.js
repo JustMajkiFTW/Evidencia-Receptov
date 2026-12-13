@@ -5023,7 +5023,7 @@ function openObjednane() {
     kategoria?.addEventListener('change', aktualizuj);
     aktualizuj();
 
-    // Zásoba tipov z webov chýba alebo je staršia ako týždeň: AI ju nájde na pozadí (aj minútu),
+    // Zásobník tipov z webov treba doplniť alebo začal nový týždeň: spraví sa na pozadí (aj minútu),
     // tip sa ukáže pri ďalšom otvorení appky. Na odpoveď sa nečaká.
     if (uvod.dataset.pripravTip === '1' && navigator.onLine !== false) {
         const formData = new FormData();
@@ -5070,7 +5070,7 @@ const prehliadka = (function initPrehliadka() {
         // 3.19: na telefóne užší cieľ — celý tip bol vysoký a bublina stála cez neho.
         // 3.20: ani text s tlačidlami (377 px) sa s bublinou medzi lišty nezmestil — len fotka
         { kapitola: 'hladanie', ciel: [['.uvod-tip-foto', '.uvod-tip'], '.uvod-tip'],
-            text: () => 'Tu je tip na obed z kuchárskych webov. Pri každom otvorení appky je iný.' },
+            text: () => 'Tu je tip na recept z kuchárskych webov. Ponuka sa mení každý týždeň, ďalší ukáže tlačidlo Iný tip.' },
         // 3.16: tip z kuchárskeho webu (len keď je na úvode a dá sa uložiť)
         { od: '3.16', upravy: true, ciel: ['.uvod-tip [data-uvod="web-ulozit"]', '.uvod-tip [data-uvod="web-ulozit"]'],
             text: () => 'Tlačidlom Uložiť do appky pridáš tip medzi vaše recepty, aj so surovinami a postupom.' },

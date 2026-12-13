@@ -28,15 +28,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify($_POST['csrf_token'] ?? null)) {
         $error = 'Vypršala platnosť formulára, skús to znova.';
     } elseif ($action === 'web_tipy_znova') {
-        // 3.24: zásobu tipov na obed (hlavné jedlá z webov) hľadať znova hneď (trvá aj minútu-dve)
+        // 4.4: ďalšiu dávku do zásobníka tipov doplniť hneď, bez pauzy (trvá aj minútu-dve)
         if (!weby_zapnute()) {
             $error = 'Tipy z webov sa teraz hľadať nedajú (pozri upozornenie nižšie).';
         } else {
             session_write_close();
             ignore_user_abort(true);
             @set_time_limit(900);
-            $pocet = count(weby_tip_priprav());
-            $message = $pocet ? 'Hotovo, receptov na tip: ' . $pocet . '. Podrobnosti sú nižšie.' : 'Nenašiel sa žiadny recept. Pozri záznam nižšie.';
+            $pocet = count(weby_tip_priprav(true));
+            $plny = weby_tip_stav()['spolu'] >= WEBY_TIP_ZASOBA;
+            $message = $pocet ? 'Hotovo, pridané recepty: ' . $pocet . '. Podrobnosti sú nižšie.'
+                : ($plny ? 'Hotovo, zásobník je plný.' : 'Nenašiel sa žiadny nový recept. Pozri záznam nižšie.');
         }
     } elseif ($action === 'web_hladanie_skus') {
         $hladanieWeb = (string) ($_POST['web'] ?? '');
@@ -94,7 +96,7 @@ sprava_zaciatok($pdo, 'weby', 'Kuchárske weby');
         </div>
     <?php else: ?>
         <p class="sprava-popis">
-            Na týchto weboch appka hľadá recepty pre <strong>Tip na dnešný obed</strong> a pre Varečku („nájdi na internete…").
+            Na týchto weboch appka hľadá recepty pre <strong>Tip z webu</strong> a pre Varečku („nájdi na internete…").
             Hľadá <strong>v tomto poradí</strong>: najprv na prvom webe, na ďalšom až vtedy, keď na predošlých nenájde dosť receptov.
             Vypnutý web sa nehľadá. Appka rešpektuje robots.txt webu, nič nesťahuje hromadne a pri recepte vždy ukáže zdroj s odkazom.
         </p>
@@ -190,22 +192,26 @@ sprava_zaciatok($pdo, 'weby', 'Kuchárske weby');
     <p class="sprava-popis">Appka raz za týždeň nájde na weboch hore až <?= WEBY_TIP_ZASOBA ?> receptov na hlavné jedlo.
         Na úvode sa pri každom otvorení ukáže náhodne jeden z nich.</p>
     <div class="sprava-karta web-tipy-stav">
-        <p class="mb-2 text-secondary"><?php if ($stavTipov['cas']): ?>Hľadalo sa <?= htmlspecialchars(date('j. n. H:i', $stavTipov['cas'])) ?><?= $stavTipov['aktualne'] ? '' : ' (pre iné weby, bude sa hľadať znova)' ?>.<?php else: ?>Ešte sa nehľadalo.<?php endif; ?></p>
+        <p class="mb-2 text-secondary"><?php if ($stavTipov['cas']): ?>Hľadalo sa <?= htmlspecialchars(date('j. n. H:i', $stavTipov['cas'])) ?>.<?php else: ?>Ešte sa nehľadalo.<?php endif; ?></p>
+        <p class="mb-1 fw-bold">V zásobníku <?= (int) $stavTipov['spolu'] ?> z <?= WEBY_TIP_ZASOBA ?></p>
+        <ul class="mb-3"><?php foreach (WEBY_TIP_DRUHY as $druh => $d): ?>
+            <li><span><?= htmlspecialchars($d['nazov']) ?></span>: <?= (int) $stavTipov['pocty'][$druh] ?> / <?= (int) $d['pocet'] ?></li>
+        <?php endforeach; ?></ul>
+        <?php if ($stavTipov['chyba']): ?>
+            <div class="text-danger">AI zlyhala: <?= htmlspecialchars((string) $stavTipov['chyba']) ?></div>
+        <?php endif; ?>
         <?php if ($stavTipov['tipy']): ?>
+            <p class="mb-1 fw-bold">Ponuka tohto týždňa</p>
             <ul class="mb-0"><?php foreach ($stavTipov['tipy'] as $tip): ?>
                 <li><a href="<?= htmlspecialchars((string) bezpecna_url((string) $tip['url'])) ?>" target="_blank" rel="noopener"><?= htmlspecialchars((string) $tip['nazov']) ?></a>
                     (<?= htmlspecialchars((string) weby_nazov($tip['web'] ?? null)) ?>)</li>
             <?php endforeach; ?></ul>
-        <?php elseif ($stavTipov['chyba']): ?>
-            <div class="text-danger">AI zlyhala: <?= htmlspecialchars((string) $stavTipov['chyba']) ?></div>
-        <?php elseif ($stavTipov['cas']): ?>
-            <div>Nenašiel sa žiadny recept na hlavné jedlo.</div>
         <?php endif; ?>
     </div>
     <form method="post" class="mt-2" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Hľadám… (aj 1–2 minúty)';">
         <input type="hidden" name="action" value="web_tipy_znova">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
-        <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Hľadať tipy znova</button>
+        <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Doplniť zásobník teraz</button>
     </form>
     <?php endif; ?>
 

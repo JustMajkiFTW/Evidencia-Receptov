@@ -48,11 +48,11 @@ if (kucharky_available($pdo)) {
     }
 }
 
-// Tip na dnešný obed (3.24, letáky sú zrušené): zásoba hlavných jedál z kuchárskych webov, raz za týždeň.
+// Tipy z webov (3.24, od 4.4 zásobník): doplní dávku receptov a po týždni vymení ponuku.
 require_once __DIR__ . '/includes/ai.php';
 require_once __DIR__ . '/includes/weby.php';
 if (weby_tip_treba_pripravit()) {
-    echo 'Tip na obed z webov: ' . count(weby_tip_priprav()) . " receptov\n";
+    echo 'Tipy z webov, nové recepty: ' . count(weby_tip_priprav()) . "\n";
 }
 
 // Čeština (3.8): čo ešte nemá preklad (recepty, suroviny, nákup, objednávky),

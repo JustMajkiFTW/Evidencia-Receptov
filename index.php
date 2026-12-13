@@ -243,8 +243,8 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
 
         /* ---------------- Tip na dnešný obed z kuchárskych webov (includes/weby.php, 3.24) ---------------- */
         case 'web_tip_priprav':
-            // Úvod pýta zásobu tipov na pozadí, keď chýba alebo je staršia ako týždeň (data-priprav-tip).
-            // AI hľadá aj minútu — úvod na odpoveď nečaká, tip sa ukáže pri ďalšom otvorení.
+            // Úvod dopĺňa zásobník tipov na pozadí (data-priprav-tip) a po týždni vymení ponuku.
+            // Hľadanie trvá aj minútu — úvod na odpoveď nečaká, tip sa ukáže pri ďalšom otvorení.
             session_write_close();
             ignore_user_abort(true);
             set_time_limit(600);
@@ -650,33 +650,32 @@ if ($uvodNevareny) {
     $uvodNevareny['datumText'] = $d ? $d->format('j') . '. ' . $uvodMesiaceGen[(int) $d->format('n')] : '';
 }
 
-// Tip na dnešný obed (3.24, predtým podľa akcií v letákoch): náhodné hlavné jedlo z kuchárskych webov — pri každom
-// otvorení iné zo zásoby. Zásobu hľadá AI raz za týždeň (cron.php, alebo úvod na pozadí cez data-priprav-tip).
-$uvodTip = null;
-$uvodTipy = []; // 4.4: celá zásoba (vylosovaný prvý) — tlačidlo Iný tip ňou listuje bez hľadania
+// Tip z webu (3.24, od 4.4 zásobník 60 receptov): pri každom otvorení náhodný z ponuky tohto týždňa, tlačidlom Iný tip
+// sa ňou listuje. Zásobník dopĺňa cron.php alebo úvod na pozadí (data-priprav-tip).
+$uvodTipy = []; // vylosovaný prvý
 $uvodPripravTip = false;
-if (weby_zapnute()) {
-    try {
+try {
+    if (ai_env('RECEPTY_WEBY') !== '0') {
+        // 4.4: hotovú ponuku vidí aj rodina bez AI (nič nestojí); hľadať sa dá len s AI
         $uvodPripravTip = weby_tip_treba_pripravit();
         $tip = weby_tip_nahodny($_SESSION['uvod_tip'] ?? null);
         if ($tip) {
             $_SESSION['uvod_tip'] = (string) $tip['url'];
-            $ostatne = array_filter(weby_tip_zasoba(), static fn($t) => $t['url'] !== $tip['url']);
-            shuffle($ostatne);
-            foreach (array_merge([$tip], $ostatne) as $t) {
+            foreach (weby_tip_poradie(weby_tip_zasoba(), $tip) as $t) {
                 $odkaz = (string) bezpecna_url($t['url'] ?? '');
                 if ($odkaz !== '') {
                     $uvodTipy[] = [
                         'nazov' => (string) $t['nazov'], 'url' => $odkaz, 'web' => (string) (weby_nazov($t['web'] ?? null) ?? ''),
+                        'druh' => WEBY_TIP_DRUHY[$t['druh'] ?? '']['nazov'] ?? null,
                         'autor' => !empty($t['autor']) ? (string) $t['autor'] : null, 'cas' => !empty($t['cas']) ? (int) $t['cas'] : null,
                         'fotka' => (string) bezpecna_url($t['obrazok'] ?? ''),
                     ];
                 }
             }
         }
-    } catch (Throwable $e) {
-        $uvodTipy = []; // Tip nesmie zhodiť hlavnú stránku.
     }
+} catch (Throwable $e) {
+    $uvodTipy = []; // Tip nesmie zhodiť hlavnú stránku.
 }
 
 // Dlaždice: tri kategórie s najviac receptami a Objednané jedlá s útratou za mesiac.
@@ -1020,7 +1019,7 @@ header('X-Recepty-Offline: 1');
                 <?php endif; ?>
             </div>
             <div class="uvod-tip-telo">
-                <span class="uvod-nadtitulok">Tip na dnešný obed z webu</span>
+                <span class="uvod-nadtitulok"><span>Tip z webu</span><?php if ($uvodTip['druh']): ?> · <span><?= htmlspecialchars($uvodTip['druh']) ?></span><?php endif; ?></span>
                 <h2 class="uvod-tip-nazov"><?= htmlspecialchars($uvodTip['nazov']) ?></h2>
                 <span class="uvod-tip-zdroj"><i class="bi bi-globe2" aria-hidden="true"></i>
                     Zdroj: <a href="<?= htmlspecialchars($uvodTip['url']) ?>" target="_blank" rel="noopener"><?= htmlspecialchars($uvodTip['web']) ?></a><?php if ($uvodTip['autor']): ?>, <?= htmlspecialchars($uvodTip['autor']) ?><?php endif; ?></span>
@@ -2466,7 +2465,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=97"></script>
+<script src="script.js?v=98"></script>
 </body>
 </html>
 <?php

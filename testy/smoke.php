@@ -1258,7 +1258,7 @@ if ($plny || str_contains($o->telo, 'value="web_pridat"')) {
     over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'alert-danger'), 'Vyskúšať hľadanie bez slova povie, čo chýba');
     $o = $webyPost(['action' => 'web_tipy_znova']);
     over($o->kod === 200 && bez_chyby($o) && (str_contains($o->telo, 'alert-danger') || str_contains($o->telo, 'Hotovo') || str_contains($o->telo, 'Nenašiel sa')),
-        'Hľadať tipy znova nespadne (bez kľúča k AI povie prečo)', $o->popis());
+        'Doplniť zásobník nespadne (bez kľúča k AI povie prečo)', $o->popis());
     $o = $webyPost(['action' => 'web_skus', 'adresa' => 'https://zly-web.sk/recept']);
     over(str_contains($o->telo, 'web-skuska') && str_contains($o->telo, 'alert-danger'), 'Vyskúšať recept: iný web appka neotvorí');
 } else {

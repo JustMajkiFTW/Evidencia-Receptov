@@ -11,6 +11,18 @@
    ======================================================================== */
 window.APP_PREKLAD = {
  "presne": {
+  "Tip z webu": "Tip z webu",
+  "Hydina": "Drůbež",
+  "Bravčové": "Vepřové",
+  "Hovädzie a mleté": "Hovězí a mleté",
+  "Ryba": "Ryba",
+  "Polievka": "Polévka",
+  "Dezert": "Dezert",
+  "Ponuka tohto týždňa": "Nabídka tohoto týdne",
+  "Doplniť zásobník teraz": "Doplnit zásobník teď",
+  "Hotovo, zásobník je plný.": "Hotovo, zásobník je plný.",
+  "Nenašiel sa žiadny nový recept. Pozri záznam nižšie.": "Nenašel se žádný nový recept. Podívej se do záznamu níže.",
+  "Tu je tip na recept z kuchárskych webov. Ponuka sa mení každý týždeň, ďalší ukáže tlačidlo Iný tip.": "Tady je tip na recept z kuchařských webů. Nabídka se mění každý týden, další ukáže tlačítko Jiný tip.",
   "Iný tip": "Jiný tip",
   "Rodina má povolenú umelú inteligenciu.": "Rodina má povolenou umělou inteligenci.",
   "Umelá inteligencia je pre rodinu vypnutá.": "Umělá inteligence je pro rodinu vypnutá.",

@@ -128,35 +128,71 @@ over(!weby_zapnute(), 'RECEPTY_WEBY=0 recepty z webov vypne');
 putenv('RECEPTY_WEBY');
 over(weby_zapnute() && weby_ai_sluzby() === ['gemini'], 'S kľúčom Gemini je hľadanie zapnuté');
 over(isset(weby_nacitaj('https://zly-web.sk/recept')['chyba']), 'Recept z iného webu sa neotvorí');
-// 3.24: tip na obed — náhodne zo zásoby hlavných jedál, nie ten istý ako minule; zásoba platí týždeň a pre tie isté weby
+// 4.4: zásobník tipov — druhy, týždenná ponuka, výmena po týždni a dopĺňanie po dávkach (bez siete)
 $tipSubor = weby_tip_subor();
 $tipZaloha = is_file($tipSubor) ? file_get_contents($tipSubor) : null;
 try {
-    $tipy = [['web' => 'varecha', 'url' => 'https://varecha.pravda.sk/recepty/a/1-recept.html', 'nazov' => 'Perkelt'],
-        ['web' => 'dobruchut', 'url' => 'https://dobruchut.aktuality.sk/recept/2/b/', 'nazov' => 'Rizoto']];
     $ulozTipy = static fn(array $data) => file_put_contents($tipSubor, json_encode($data, JSON_UNESCAPED_UNICODE));
-    @unlink($tipSubor);
-    over(weby_tip_treba_pripravit() && weby_tip_nahodny() === null, 'Bez zásoby sa tip hľadá a na úvode žiadny nie je');
-    $ulozTipy(['znacka' => weby_tip_znacka(), 'cas' => time(), 'tipy' => $tipy, 'chyba' => null]);
-    $vybrane = [];
-    $ok = true;
+    $recept = static fn(string $druh, int $i, string $web = 'varecha') => ['web' => $web, 'druh' => $druh,
+        'url' => 'https://varecha.pravda.sk/recepty/' . $druh . '/' . $i . '-recept.html', 'nazov' => $druh . ' ' . $i];
+    $zasoba = [];
+    foreach (WEBY_TIP_DRUHY as $druh => $d) {
+        for ($i = 0; $i < $d['pocet']; $i++) {
+            $zasoba[] = $recept($druh, $i);
+        }
+    }
+    over(array_sum(array_column(WEBY_TIP_DRUHY, 'pocet')) === WEBY_TIP_ZASOBA && array_sum(array_column(WEBY_TIP_DRUHY, 'tyzden')) === WEBY_TIP_TYZDEN,
+        'Počty druhov sedia so zásobníkom aj s týždennou ponukou');
+    over(weby_tip_co_chyba($zasoba) === null && weby_tip_co_chyba(array_values(array_filter($zasoba, static fn($t) => $t['druh'] !== 'ryba'))) === 'ryba',
+        'Zásobník vie, ktorý druh chýba');
+    $prvy = weby_tip_posun(weby_tip_stav_zasoby(['zasoba' => $zasoba]), '2027-01');
+    $poctyVyberu = weby_tip_pocty(array_map(static fn($u) => array_column($zasoba, null, 'url')[$u], $prvy['vyber']));
+    over(count($prvy['vyber']) === WEBY_TIP_TYZDEN && $poctyVyberu === array_combine(array_keys(WEBY_TIP_DRUHY), array_column(WEBY_TIP_DRUHY, 'tyzden')),
+        'Týždenná ponuka má 12 receptov zo všetkých druhov');
+    over(weby_tip_posun($prvy, '2027-01')['vyber'] === $prvy['vyber'], 'V tom istom týždni sa ponuka nemení');
+    $druhy = weby_tip_posun($prvy, '2027-02');
+    over(count($druhy['vyber']) === WEBY_TIP_TYZDEN && array_intersect($druhy['vyber'], $prvy['vyber']) === []
+        && count($druhy['zasoba']) === WEBY_TIP_ZASOBA - WEBY_TIP_TYZDEN && count($druhy['videne']) === WEBY_TIP_TYZDEN,
+        'Nový týždeň ukáže iných 12 a ukázané vypadnú');
+    $malo = weby_tip_posun(weby_tip_stav_zasoby(['zasoba' => array_slice($zasoba, 0, 3)]), '2027-01');
+    over(weby_tip_posun($malo, '2027-02')['vyber'] === $malo['vyber'], 'Keď nie je čím nahradiť, ponuka ostáva');
+
+    $ulozTipy($prvy);
+    $ponuka = weby_tip_zasoba();
+    $poradie = weby_tip_poradie($ponuka, $ponuka[0]);
+    over(count($poradie) === WEBY_TIP_TYZDEN && $poradie[0]['url'] === $ponuka[0]['url'] && $poradie[1]['druh'] !== $poradie[0]['druh']
+        && count(array_unique(array_column($poradie, 'url'))) === WEBY_TIP_TYZDEN, 'Iný tip strieda druhy jedál');
     $minule = null;
+    $ok = true;
     for ($i = 0; $i < 12; $i++) {
         $t = weby_tip_nahodny($minule);
         $ok = $ok && $t !== null && $t['url'] !== $minule;
         $minule = $t['url'] ?? null;
-        $vybrane[$minule] = true;
     }
-    over(!weby_tip_treba_pripravit() && $ok && count($vybrane) === 2, 'Tip zo zásoby: pri každom otvorení iný ako minule');
-    over(weby_tip_nahodny(null) !== null && (weby_tip_nahodny($tipy[0]['url'])['url'] ?? '') === $tipy[1]['url'], 'Nie ten istý ako minule');
-    $ulozTipy(['znacka' => weby_tip_znacka(), 'cas' => time() - 8 * 86400, 'tipy' => $tipy, 'chyba' => null]);
-    over(weby_tip_treba_pripravit() && weby_tip_nahodny() !== null, 'Zásoba staršia ako týždeň sa hľadá znova (dovtedy platí stará)');
-    $ulozTipy(['znacka' => 'ine-weby', 'cas' => time(), 'tipy' => $tipy, 'chyba' => null]);
-    over(weby_tip_treba_pripravit() && weby_tip_nahodny() === null, 'Po zmene webov v Správe stará zásoba neplatí');
-    $ulozTipy(['znacka' => weby_tip_znacka(), 'cas' => time() - 2 * 3600, 'tipy' => [], 'chyba' => 'Gemini: 429']);
-    $poChybe = weby_tip_treba_pripravit();
-    $ulozTipy(['znacka' => weby_tip_znacka(), 'cas' => time() - 2 * 3600, 'tipy' => [], 'chyba' => null]);
-    over($poChybe && !weby_tip_treba_pripravit(), 'Prázdna zásoba: po chybe AI znova o hodinu, inak až o 12 hodín');
+    over($ok, 'Tip z ponuky: pri každom otvorení iný ako minule');
+    $ulozTipy(['znacka' => 'x', 'cas' => time(), 'tipy' => [$recept('ine', 1), $recept('ine', 2, 'vypnuty')], 'chyba' => null]);
+    over(count(weby_tip_zasoba()) === 1 && weby_tip_treba_pripravit(), 'Starý súbor spred 4.4 platí ďalej, recept z vypnutého webu nie');
+
+    // Dopĺňanie s falošným hľadaním
+    @unlink($tipSubor);
+    over(weby_tip_treba_pripravit() && weby_tip_nahodny() === null, 'Bez zásobníka sa hľadá a na úvode tip nie je');
+    $cislo = 0;
+    $odkazy = static function (string $dotaz, string $kluc) use (&$cislo): array {
+        return array_map(static function () use (&$cislo) {
+            return 'https://varecha.pravda.sk/recepty/x/' . (++$cislo) . '-recept.html';
+        }, range(1, 10));
+    };
+    $nacitaj = static fn(string $url) => ['url' => $url, 'web' => 'varecha', 'nazov' => 'Recept ' . $url, 'suroviny' => ['soľ']];
+    $nove = weby_tip_priprav(false, $odkazy, $nacitaj);
+    over(count($nove) === 2 * count(WEBY_TIP_DRUHY) && count(weby_tip_zasoba()) === WEBY_TIP_TYZDEN, 'Prvá dávka naplní týždeň zo všetkých druhov');
+    over(weby_tip_priprav(false, $odkazy, $nacitaj) === [] && !weby_tip_treba_pripravit(), 'Ďalšia dávka najskôr o 15 minút');
+    over(count(weby_tip_priprav(true, $odkazy, $nacitaj)) === WEBY_TIP_DAVKA, 'Správa vie doplniť hneď, jeden druh po dávke');
+    for ($i = 0; $i < 20; $i++) {
+        weby_tip_priprav(true, $odkazy, $nacitaj);
+    }
+    $plny = weby_tip_stav();
+    over($plny['spolu'] >= WEBY_TIP_ZASOBA && $plny['spolu'] < WEBY_TIP_ZASOBA + WEBY_TIP_DAVKA && weby_tip_priprav(true, $odkazy, $nacitaj) === []
+        && !weby_tip_treba_pripravit(), 'Plný zásobník sa už nedopĺňa', (string) $plny['spolu']);
 } finally {
     if ($tipZaloha !== null) {
         file_put_contents($tipSubor, $tipZaloha);
