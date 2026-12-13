@@ -1563,8 +1563,10 @@ if (!$rodiny) {
     over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Registrácia zatiaľ nie je zapnutá'), 'Bez migrácie je registrácia vypnutá', $o->popis());
 } else {
     $o = (new Prehliadac($adresa))->get('login.php');
-    // Obnova hesla potrebuje sql/migracia-4.1.sql — bez nej ostáva informácia s adresou
-    over(str_contains($o->telo, 'registracia.php') && str_contains($o->telo, $plny ? 'zabudnute-heslo.php' : 'recepty@cambalik.eu'),
+    // Obnova hesla potrebuje sql/migracia-4.1.sql — predošlá verzia ju už môže mať (od V4.1.0)
+    $obnova = str_contains($o->telo, 'zabudnute-heslo.php');
+    over(!$plny || $obnova, 'S aktuálnou databázou je obnova hesla zapnutá');
+    over(str_contains($o->telo, 'registracia.php') && str_contains($o->telo, $obnova ? 'zabudnute-heslo.php' : 'recepty@cambalik.eu'),
         'Prihlásenie ponúka registráciu a pomoc so zabudnutým heslom', $o->popis());
 
     // Nová rodina: registrácia → bez rodiny → založenie
@@ -1652,7 +1654,7 @@ if (!$rodiny) {
     $hesloClen = 'clenske-heslo';
     $host = new Prehliadac($adresa);
     $o = $host->get('zabudnute-heslo.php');
-    if (!$plny) {
+    if (!$obnova) {
         over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Obnova hesla e-mailom nie je zapnutá'), 'Bez migrácie je obnova hesla vypnutá', $o->popis());
     } else {
         $o = $host->post('zabudnute-heslo.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'kto' => 'nikto@example.com']);
