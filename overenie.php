@@ -23,6 +23,10 @@ if (!$ucet || dvojfaktor_sposob($ucet) === null) {
 $sposob = dvojfaktor_sposob($ucet);
 $chyba = null;
 $info = null;
+if (!empty($stav['chyba'])) { // kód sa po hesle nepodarilo poslať
+    $chyba = $stav['chyba'];
+    unset($_SESSION['df_cakam']['chyba'], $stav['chyba']);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify($_POST['csrf_token'] ?? null)) {
@@ -58,6 +62,9 @@ stranka_zaciatok('Overenie prihlásenia', 'login.php', 'Späť na prihlásenie')
     <p class="sukromie-uvod">Napíš šesťmiestny kód z overovacej appky.</p>
     <?php elseif (!empty($stav['kod'])): ?>
     <p class="sukromie-uvod">Poslali sme ti e-mail so šesťmiestnym kódom. Napíš ho sem. Platí 10 minút.</p>
+    <?php endif; ?>
+    <?php if ($sposob === 'email' && empty($stav['kod'])): ?>
+    <p>Kód zatiaľ neprišiel. Ťukni na „Poslať nový kód". Keď to nejde, prihlás sa odtlačkom alebo napíš správcovi appky.</p>
     <?php endif; ?>
     <?php if ($chyba): ?>
     <div class="alert alert-danger" role="alert" tabindex="-1" data-fokus><?= htmlspecialchars($chyba) ?></div>

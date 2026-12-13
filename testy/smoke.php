@@ -1728,6 +1728,16 @@ if (!$rodiny) {
         $o = $dva->post('overenie.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'kod' => $kod]);
         over(str_contains($o->presmerovanie(), 'index.php') && isset($dva->cookies['recepty_remember']), 'Správny kód z e-mailu prihlási', $o->popis());
 
+        // Zmena e-mailu platí až po kóde z novej adresy (preklep by účet zamkol)
+        $novyEmail = 'novy-' . $menoClen . '@example.com';
+        $o = $dva->get('ucet.php');
+        $o = $dva->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'email', 'email' => $novyEmail, 'heslo' => $hesloClen]);
+        $o = $dva->get('ucet.php');
+        over(str_contains($o->telo, 'value="' . $email . '"'), 'E-mail sa bez kódu nezmení', $o->popis());
+        $o = $dva->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'df_potvrd', 'kod' => $kodZMailu($novyEmail)]);
+        $o = $dva->get('ucet.php');
+        over(str_contains($o->telo, 'value="' . $novyEmail . '"'), 'Po kóde z novej adresy sa e-mail zmení', $o->popis());
+
         $o = $dva->get('ucet.php');
         $o = $dva->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'df_appka', 'heslo' => $hesloClen]);
         $o = $dva->get('ucet.php');

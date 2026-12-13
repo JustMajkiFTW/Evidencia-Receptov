@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'passw
                 session_regenerate_id(true);
                 $stav = ['id' => (int) $user['id'], 'od' => time(), 'zapamatat' => !empty($_POST['remember']), 'ciel' => $afterLoginUrl];
                 if (dvojfaktor_sposob($ucet) === 'email') {
-                    dvojfaktor_posli_kod($pdo, $ucet, $stav); // keď nevyjde, na overenie.php je „Poslať nový kód"
+                    $stav['chyba'] = dvojfaktor_posli_kod($pdo, $ucet, $stav); // ukáže ju overenie.php
                 }
                 $_SESSION['df_cakam'] = $stav;
                 header('Location: overenie.php');

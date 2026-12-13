@@ -39,6 +39,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcia'] ?? '') === 'zmazat
     exit;
 }
 
+/** 4.1: uloží e-mail a zruší odkazy na obnovu hesla poslané na starý. */
+function ucet_uloz_email(PDO $pdo, int $userId, string $email): void
+{
+    try {
+        $pdo->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([$email, $userId]);
+    } catch (PDOException $e) {
+        if ($e->getCode() !== '23000') {
+            throw $e;
+        }
+        stranka_hlaska('Tento e-mail už niekto používa.', 'danger');
+        return;
+    }
+    try {
+        $pdo->prepare('DELETE FROM heslo_obnova WHERE user_id = ?')->execute([$userId]);
+    } catch (Throwable) {
+        // bez sql/migracia-4.1.sql
+    }
+    stranka_hlaska('E-mail je uložený.');
+}
+
 // 4.1: e-mail na obnovu hesla — účty spred registrácie ho nemajú. Mení sa len so správnym heslom.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcia'] ?? '') === 'email') {
     $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')), 'UTF-8');
@@ -49,19 +69,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcia'] ?? '') === 'email'
     } elseif (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         stranka_hlaska('E-mail nie je platný.', 'danger');
     } else {
-        try {
-            $pdo->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([$email, $userId]);
-            try {
-                $pdo->prepare('DELETE FROM heslo_obnova WHERE user_id = ?')->execute([$userId]); // odkazy na starý e-mail
-            } catch (Throwable) {
-                // bez sql/migracia-4.1.sql
+        // Pri overení e-mailom by preklep účet zamkol — nová adresa platí až po kóde, ktorý na ňu príde.
+        if (($ja['dvojfaktor'] ?? '') === 'email' && mail_zapnuty() && $email !== ($ja['email'] ?? '')) {
+            $novy = ['id' => $userId, 'sposob' => 'novy_email', 'email' => $email];
+            $chybaKodu = dvojfaktor_posli_kod($pdo, array_merge($ja, ['email' => $email]), $novy);
+            if ($chybaKodu === null) {
+                $_SESSION['df_nastavenie'] = $novy;
+                header('Location: ucet.php#dvojite');
+                exit;
             }
-            stranka_hlaska('E-mail je uložený.');
-        } catch (PDOException $e) {
-            if ($e->getCode() !== '23000') {
-                throw $e;
-            }
-            stranka_hlaska('Tento e-mail už niekto používa.', 'danger');
+            stranka_hlaska($chybaKodu, 'danger');
+        } else {
+            ucet_uloz_email($pdo, $userId, $email);
         }
     }
     header('Location: ucet.php');
@@ -80,10 +99,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && str_starts_with($dfAkcia, 'df_') &&
     } elseif ($dfAkcia === 'df_potvrd' && $nastavenie && $nastavenie['id'] === $userId) {
         $kod = preg_replace('/\s+/', '', (string) ($_POST['kod'] ?? '')) ?? '';
         $krok = $nastavenie['sposob'] === 'appka' ? totp_over($nastavenie['tajomstvo'], $kod) : null;
-        if ($krok !== null || ($nastavenie['sposob'] === 'email' && dvojfaktor_mail_kod_sedi($nastavenie, $kod))) {
+        if ($nastavenie['sposob'] === 'novy_email' && dvojfaktor_mail_kod_sedi($nastavenie, $kod)) {
+            unset($_SESSION['df_nastavenie']);
+            ucet_uloz_email($pdo, $userId, $nastavenie['email']);
+        } elseif ($krok !== null || ($nastavenie['sposob'] === 'email' && dvojfaktor_mail_kod_sedi($nastavenie, $kod))) {
             dvojfaktor_zapni($pdo, $userId, $nastavenie['sposob'], $nastavenie['tajomstvo'] ?? null, $krok);
             unset($_SESSION['df_nastavenie']);
-            stranka_hlaska('Dvojité overenie je zapnuté. Na ostatných zariadeniach sa treba prihlásiť znova.');
+            stranka_hlaska('Dvojité overenie je zapnuté. Pri ďalšom prihlásení sa bude pýtať kód, aj na zapamätaných zariadeniach.');
         } else {
             $_SESSION['df_nastavenie']['pokusy'] = ($nastavenie['pokusy'] ?? 0) + 1;
             if ($_SESSION['df_nastavenie']['pokusy'] >= DF_POKUSY) {
@@ -160,14 +182,14 @@ stranka_vypis_hlasku($hlaska);
         <p class="fs-4 text-break" translate="no"><code id="dfKluc"><?= htmlspecialchars(trim(chunk_split($dfNastavenie['tajomstvo'], 4, ' '))) ?></code></p>
         <p>Potom sem napíš kód, ktorý appka ukáže.</p>
         <?php else: ?>
-        <p>Poslali sme kód na tvoj e-mail. Napíš ho sem.</p>
+        <p><?= $dfNastavenie['sposob'] === 'novy_email' ? 'Poslali sme kód na nový e-mail. Kým ho nenapíšeš, platí starý.' : 'Poslali sme kód na tvoj e-mail. Napíš ho sem.' ?></p>
         <?php endif; ?>
         <form method="post" class="stranka-formular">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
             <input type="hidden" name="akcia" value="df_potvrd">
             <label class="form-label" for="dfKod">Kód</label>
             <input type="text" class="form-control form-control-lg mb-3 text-center fs-2" id="dfKod" name="kod" required inputmode="numeric" autocomplete="one-time-code" maxlength="7">
-            <button type="submit" class="btn btn-primary btn-lg w-100 sukromie-tlacidlo">Potvrdiť a zapnúť</button>
+            <button type="submit" class="btn btn-primary btn-lg w-100 sukromie-tlacidlo"><?= $dfNastavenie['sposob'] === 'novy_email' ? 'Potvrdiť e-mail' : 'Potvrdiť a zapnúť' ?></button>
         </form>
         <form method="post" class="stranka-formular mt-2">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
