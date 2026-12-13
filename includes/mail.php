@@ -242,6 +242,23 @@ function mail_kod(string $komu, string $meno, string $kod, string $jazyk): bool
     return mail_posli($komu, preloz('Kód na prihlásenie do Evidencie receptov', $jazyk), $html, $text);
 }
 
+/** Správcovi rodiny: iná rodina žiada o vaše recepty (4.2). */
+function mail_ziadost_o_recepty(string $komu, string $meno, string $ziadatel, string $odkaz, string $jazyk): bool
+{
+    [$html, $text] = mail_sablona([
+        'jazyk'    => $jazyk,
+        'nadpis'   => preloz('Žiadosť o recepty', $jazyk),
+        'odseky'   => [
+            preloz("Ahoj, $meno.", $jazyk),
+            preloz("Rodina „{$ziadatel}“ chce vidieť vaše recepty.", $jazyk),
+        ],
+        'tlacidlo' => preloz('Pozrieť žiadosť', $jazyk),
+        'url'      => $odkaz,
+        'poznamka' => preloz('Bez vášho povolenia neuvidia nič.', $jazyk),
+    ]);
+    return mail_posli($komu, preloz('Niekto chce vidieť vaše recepty', $jazyk), $html, $text);
+}
+
 /** Mail s odkazom na nové heslo. */
 function mail_obnova_hesla(string $komu, string $meno, string $odkaz, string $jazyk): bool
 {

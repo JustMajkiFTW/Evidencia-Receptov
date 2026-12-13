@@ -1759,6 +1759,86 @@ if (!$rodiny) {
         over(str_contains($o->presmerovanie(), 'index.php'), 'Po vypnutí sa prihlási len heslom', $o->popis());
     }
 
+    // 4.2: spriatelené rodiny (bez sql/migracia-4.2.sql sa časť na stránke Rodina neukáže)
+    $o = $cudzi->get('rodina.php');
+    $zdielanie = str_contains($o->telo, 'id="spriatelene"');
+    over(!$plny || $zdielanie, 'S aktuálnou databázou sú spriatelené rodiny zapnuté');
+    if ($zdielanie) {
+        $naRodinu = static function (Prehliadac $kto, array $polia): string {
+            $csrfR = (string) csrf_zo_stranky($kto->get('rodina.php')->telo);
+            $kto->post('rodina.php', ['csrf_token' => $csrfR] + $polia);
+            return $kto->get('rodina.php')->telo;
+        };
+        $doma = $naRodinu($p, ['akcia' => 'zd_kod']);
+        $kodZd = preg_match('/id="zdielanieKod">([A-Z0-9 ]+)</', $doma, $m) ? str_replace(' ', '', $m[1]) : '';
+        over($kodZd !== '' && !str_contains($doma, 'pozvanka=' . $kodZd), 'Správca rodiny vytvorí kód na zdieľanie (iný ako pozývací)');
+        $o = akcia($p, $csrf, 'add_recipe', ['name' => "Tajný recept $znacka", 'category' => 'Polievky', 'len_rodina_je' => '1', 'len_rodina' => '1']);
+        $idTajny = (int) ($o->json()['id'] ?? 0);
+        over(uspech($o) && (recepty_zo_stranky($p->get('index.php')->telo)[$idTajny]['lenRodina'] ?? false) === true,
+            'Recept sa dá nechať len pre vlastnú rodinu', $o->popis());
+
+        over(str_contains($naRodinu($cudzi, ['akcia' => 'zd_poziadat', 'kod' => 'NEPLATNYKOD']), 'Kód na zdieľanie nepoznám'),
+            'Neplatný kód na zdieľanie nič neprezradí');
+        over(str_contains($naRodinu($cudzi, ['akcia' => 'zd_poziadat', 'kod' => $kodZd]), 'Žiadosť je odoslaná'), 'Iná rodina požiada o recepty');
+        $o = $cudzi->get("spriatelene.php?recept=$receptId");
+        over(in_array($o->kod, [301, 302, 303], true), 'Bez povolenia cudzí recept neuvidí', $o->popis());
+
+        $doma = $p->get('rodina.php')->telo;
+        $idB = preg_match('/name="rodina" value="(\d+)"/', $doma, $m) ? $m[1] : '';
+        over($idB !== '' && str_contains($doma, 'Cudzia rodina ' . $znacka) && str_contains($doma, 'value="zd_povolit"'),
+            'Správca vidí žiadosť s tlačidlom Povoliť');
+        $naRodinu($p, ['akcia' => 'zd_povolit', 'rodina' => $idB]);
+
+        $o = $cudzi->get('spriatelene.php');
+        over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, "recept=$receptId\"") && !str_contains($o->telo, "Tajný recept $znacka"),
+            'Po povolení vidí recepty, skrytý nie', $o->popis());
+        over(str_contains($cudzi->get('index.php')->telo, 'href="spriatelene.php"') && !isset(recepty_zo_stranky($cudzi->get('index.php')->telo)[$receptId]),
+            'Appka ponúkne prepínač, cudzie recepty sa medzi vlastné nenačítajú');
+        $o = $cudzi->get("spriatelene.php?recept=$receptId");
+        over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Múka hladká') && !str_contains($o->telo, "<b>&\"'"),
+            'Cudzí recept ukáže suroviny a bezpečne vypísaný postup', $o->popis());
+        $o = $cudzi->get("spriatelene.php?recept=$idTajny");
+        over(!str_contains($o->telo, "Tajný recept $znacka"), 'Skrytý recept sa nedá otvoriť ani priamo', $o->popis());
+        over(akcia($cudzi, $csrfCudzi, 'delete_recipe', ['recipe_id' => (string) $receptId])->kod === 404, 'Ani po povolení sa cudzí recept nedá zmazať');
+
+        $kopia = static function (Prehliadac $kto, string $akcia) use ($receptId): string {
+            $csrfK = (string) csrf_zo_stranky($kto->get('index.php')->telo);
+            $kto->post('spriatelene.php', ['csrf_token' => $csrfK, 'recept' => (string) $receptId, 'akcia' => $akcia]);
+            return $kto->get("spriatelene.php?recept=$receptId")->telo;
+        };
+        over(str_contains($kopia($cudzi, 'kopia'), 'najviac receptov'), 'Kópia rešpektuje limit receptov rodiny');
+        $o = $p->get('admin/rodiny.php');
+        $p->post('admin/rodiny.php', ['action' => 'rodina_limity', 'csrf_token' => (string) csrf_zo_stranky($o->telo), 'rodina_id' => $idCudzej,
+            'limit[max_receptov]' => '0']);
+        over(str_contains($kopia($cudzi, 'kopia'), 'Recept je uložený medzi vašimi'), 'Uložiť k nám vytvorí kópiu');
+        $original = recepty_zo_stranky($p->get('index.php')->telo)[$receptId] ?? [];
+        $nasa = null;
+        foreach (recepty_zo_stranky($cudzi->get('index.php')->telo) as $r) {
+            if (($r['name'] ?? '') === ($original['name'] ?? '?')) {
+                $nasa = $r;
+            }
+        }
+        over($nasa !== null && !empty($nasa['imagePath']) && $nasa['imagePath'] !== ($original['imagePath'] ?? '') && $cudzi->get($nasa['imagePath'])->kod === 200,
+            'Kópia má vlastný súbor fotky', json_encode($nasa, JSON_UNESCAPED_UNICODE));
+
+        akcia($cudzi, $csrfCudzi, 'shopping_clear', ['mode' => 'all']);
+        over(str_contains($kopia($cudzi, 'nakup'), 'Suroviny sú v nákupe')
+            && in_array('Múka hladká', array_column(akcia($cudzi, $csrfCudzi, 'shopping_get')->json()['items'] ?? [], 'nazov'), true),
+            'Do nákupu pridá suroviny do vlastného zoznamu');
+
+        $idClena = preg_match('/name="clen" value="(\d+)"/', $cudzi->get('rodina.php')->telo, $m) ? $m[1] : '';
+        $naRodinu($cudzi, ['akcia' => 'rola', 'clen' => $idClena, 'rola' => 'viewer']);
+        $o = $clen->get("spriatelene.php?recept=$receptId");
+        over($o->kod === 200 && !str_contains($o->telo, 'value="kopia"'), 'Pozerateľ cudzí recept vidí, ale neukladá', $o->popis());
+        over(str_contains($kopia($clen, 'kopia'), 'Si pozerateľ'), 'Kópiu od pozerateľa server odmietne');
+        $naRodinu($cudzi, ['akcia' => 'rola', 'clen' => $idClena, 'rola' => 'member']);
+
+        $naRodinu($p, ['akcia' => 'zd_zrusit', 'rodina' => $idB]);
+        $o = $cudzi->get("spriatelene.php?recept=$receptId");
+        over(in_array($o->kod, [301, 302, 303], true), 'Po zrušení prístupu cudzie recepty hneď nevidí', $o->popis());
+        akcia($p, $csrf, 'delete_recipe', ['recipe_id' => (string) $idTajny]);
+    }
+
     // Zmazanie účtu: jediný správca s členmi nie, člen áno, potom posledný aj s rodinou
     $o = $cudzi->get('ucet.php');
     over($o->kod === 200 && bez_chyby($o) && str_contains($o->telo, 'Si jediný správca rodiny'), 'Jediný správca rodiny s členmi sa nezmaže', $o->popis());

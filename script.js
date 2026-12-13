@@ -2151,6 +2151,8 @@ function openRecipeModal(data = null) {
         if (servingsField) servingsField.value = data.servings || '';
         form.querySelector('[name="url"]').value = data.url || '';
         form.querySelector('[name="ingredients"]').value = data.ingredients || '';
+        const lenRodina = form.querySelector('[name="len_rodina"]');
+        if (lenRodina) lenRodina.checked = !!data.lenRodina; // 4.2
 
         if (!recipePhotosForm && previewWrap && data.imagePath) {
             previewImg.src = data.imagePath;

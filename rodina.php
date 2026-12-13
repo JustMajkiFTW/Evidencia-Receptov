@@ -15,6 +15,7 @@ require_once __DIR__ . '/includes/ai.php';
 require_once __DIR__ . '/includes/asistent.php';
 require_once __DIR__ . '/includes/hlas.php';
 require_once __DIR__ . '/includes/kucharky.php';
+require_once __DIR__ . '/includes/zdielanie.php';
 
 require_login();
 enforce_session_idle_timeout();
@@ -28,6 +29,7 @@ $userId = (int) get_current_user_id($pdo);
 $rodinaId = rodina_id();
 $spravca = je_spravca_rodiny();
 $pozvanka = rodina_kod_cisti((string) ($_GET['pozvanka'] ?? ''));
+$zdielanie = $rodinaId !== null && zdielanie_zapnute($pdo); // 4.2: spriatelené rodiny
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $akcia = (string) ($_POST['akcia'] ?? '');
@@ -76,13 +78,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $subor = $stmt->fetchColumn();
         $v = $subor !== false ? kucharky_zmaz($pdo, (string) $subor) : ['success' => false, 'error' => 'Kuchárka sa nenašla.'];
         stranka_hlaska($v['success'] ? 'Kuchárka je zmazaná.' : $v['error'], $v['success'] ? 'success' : 'danger');
+    } elseif ($zdielanie && $spravca && $akcia === 'zd_kod') {
+        zdielanie_novy_kod($pdo, $rodinaId);
+        stranka_hlaska('Kód na zdieľanie je hotový. Kto už recepty vidí, vidí ich ďalej.');
+    } elseif ($zdielanie && $spravca && $akcia === 'zd_poziadat') {
+        $v = zdielanie_poziadaj($pdo, $rodinaId, $userId, (string) ($_POST['kod'] ?? ''));
+        stranka_hlaska($v['success'] ? 'Žiadosť je odoslaná. Teraz ju musia povoliť.' : $v['error'], $v['success'] ? 'success' : 'danger');
+    } elseif ($zdielanie && $spravca && ($akcia === 'zd_povolit' || $akcia === 'zd_odmietnut')) {
+        zdielanie_odpovedz($pdo, $rodinaId, (int) ($_POST['rodina'] ?? 0), $akcia === 'zd_povolit');
+        stranka_hlaska($akcia === 'zd_povolit' ? 'Povolené. Teraz vidia vaše recepty.' : 'Žiadosť je odmietnutá.');
+    } elseif ($zdielanie && $spravca && $akcia === 'zd_zrusit') {
+        zdielanie_zrus($pdo, $rodinaId, (int) ($_POST['rodina'] ?? 0));
+        stranka_hlaska('Prístup je zrušený.');
+    } elseif ($zdielanie && $spravca && $akcia === 'zd_prestat') {
+        zdielanie_zrus($pdo, (int) ($_POST['rodina'] ?? 0), $rodinaId);
+        stranka_hlaska('Tieto recepty už nevidíte.');
     } elseif ($rodinaId !== null && $spravca && $akcia === 'vyhodit') {
         $v = rodina_vyhod($pdo, $rodinaId, $userId, (int) ($_POST['clen'] ?? 0));
         stranka_hlaska($v['success'] ? 'Člen už v rodine nie je.' : $v['error'], $v['success'] ? 'success' : 'danger');
     } else {
         stranka_hlaska('Na toto nemáš oprávnenie.', 'danger');
     }
-    header('Location: rodina.php');
+    header('Location: rodina.php' . (str_starts_with($akcia, 'zd_') ? '#spriatelene' : ''));
     exit;
 }
 
@@ -190,6 +207,71 @@ if (!$rodina): ?>
         </li>
         <?php endforeach; ?>
     </ul>
+    <?php if ($zdielanie): $prehlad = zdielanie_prehlad($pdo, $rodinaId);
+        // Riadok s rodinou a tlačidlami ($tlacidla: akcia => [nápis, trieda, otázka na potvrdenie])
+        $riadok = static function (int $id, string $nazov, string $popis, array $tlacidla) use ($csrf): void { ?>
+        <li class="rodina-clen">
+            <div class="rodina-clen-meno"><i class="bi bi-house-heart me-2" aria-hidden="true"></i><span translate="no"><?= htmlspecialchars($nazov) ?></span>
+                <small class="d-block"><?= htmlspecialchars($popis) ?></small></div>
+            <?php if ($tlacidla): ?>
+            <form method="post" class="rodina-clen-akcie">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+                <input type="hidden" name="rodina" value="<?= $id ?>">
+                <?php foreach ($tlacidla as $akcia => [$napis, $trieda, $otazka]): ?>
+                <button type="submit" name="akcia" value="<?= $akcia ?>" class="btn <?= $trieda ?> btn-lg"<?php if ($otazka !== ''): ?> onclick="return confirm('<?= $otazka ?>');"<?php endif; ?>><?= $napis ?></button>
+                <?php endforeach; ?>
+            </form>
+            <?php endif; ?>
+        </li>
+    <?php }; ?>
+    <h2 id="spriatelene">Spriatelené rodiny</h2>
+    <p>Po povolení si iná rodina pozrie vaše recepty. Nič v nich nezmení a nevidí nákup ani históriu varenia.</p>
+    <?php if (zdielanie_povolene($pdo)): ?>
+    <a href="spriatelene.php" class="btn btn-primary btn-lg w-100 sukromie-tlacidlo mb-3"><i class="bi bi-journal-bookmark me-2" aria-hidden="true"></i>Recepty od priateľov</a>
+    <?php endif; ?>
+    <ul class="list-unstyled rodina-clenovia">
+        <?php
+        foreach ($prehlad['ziadosti'] as $id => $nazov) {
+            $riadok($id, $nazov, 'Chce vidieť vaše recepty.', $spravca
+                ? ['zd_povolit' => ['Povoliť', 'btn-primary', ''], 'zd_odmietnut' => ['Odmietnuť', 'btn-outline-danger', '']] : []);
+        }
+        foreach ($prehlad['vidia_nas'] as $id => $nazov) {
+            $riadok($id, $nazov, 'Vidí vaše recepty.', $spravca
+                ? ['zd_zrusit' => ['Zrušiť prístup', 'btn-outline-danger', 'Táto rodina prestane vidieť vaše recepty. Pokračovať?']] : []);
+        }
+        foreach ($prehlad['vidime'] as $id => $nazov) {
+            $riadok($id, $nazov, 'Vidíte ich recepty.', $spravca
+                ? ['zd_prestat' => ['Prestať pozerať', 'btn-outline-secondary', 'Prestanete vidieť recepty tejto rodiny. Pokračovať?']] : []);
+        }
+        foreach ($prehlad['cakame'] as $id => $nazov) {
+            $riadok($id, $nazov, 'Čaká sa na povolenie.', $spravca
+                ? ['zd_prestat' => ['Zrušiť žiadosť', 'btn-outline-secondary', '']] : []);
+        }
+        ?>
+    </ul>
+    <?php if ($spravca): $kodZdielania = zdielanie_kod($pdo, $rodinaId); ?>
+    <h3 class="h5 mt-4">Náš kód na zdieľanie</h3>
+    <p>Pošli ho rodine, ktorá si chce pozerať vaše recepty. Do vašej rodiny sa s ním nedostane.</p>
+    <?php if ($kodZdielania !== null): ?>
+    <p class="rodina-kod" translate="no" id="zdielanieKod"><?= htmlspecialchars(chunk_split($kodZdielania, 5, ' ')) ?></p>
+    <?php endif; ?>
+    <form method="post"<?php if ($kodZdielania !== null): ?> onsubmit="return confirm('Starý kód na zdieľanie prestane platiť. Pokračovať?');"<?php endif; ?>>
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+        <input type="hidden" name="akcia" value="zd_kod">
+        <button type="submit" class="btn btn-outline-secondary btn-lg w-100 sukromie-tlacidlo"><?= $kodZdielania === null ? 'Vytvoriť kód' : 'Vygenerovať nový kód' ?></button>
+    </form>
+    <form method="post" class="stranka-formular mt-4">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+        <input type="hidden" name="akcia" value="zd_poziadat">
+        <label class="form-label" for="zdKod">Kód inej rodiny</label>
+        <input type="text" class="form-control form-control-lg mb-3 rodina-kod-pole" id="zdKod" name="kod" required maxlength="20" autocomplete="off" autocapitalize="characters">
+        <button type="submit" class="btn btn-outline-primary btn-lg w-100 sukromie-tlacidlo">
+            <i class="bi bi-envelope-paper-heart me-2" aria-hidden="true"></i>Požiadať o recepty
+        </button>
+    </form>
+    <?php endif; ?>
+    <?php endif; ?>
+
     <?php if ($spravca && kucharky_available($pdo)): ?>
     <h2>Kuchárky v PDF</h2>
     <p>Varečka v kuchárkach rodiny hľadá recepty. Nahraj PDF s textom (nie sken).</p>

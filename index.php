@@ -8,6 +8,7 @@ require_once __DIR__ . '/includes/asistent.php'; // AI asistent priamo v appke (
 require_once __DIR__ . '/includes/vyziva.php'; // výživové hodnoty (verzia 3.0)
 require_once __DIR__ . '/includes/hlas.php'; // AI hlas asistenta (verzia 3.5)
 require_once __DIR__ . '/includes/weby.php'; // kuchárske weby (3.9), tip na dnešný obed (3.24)
+require_once __DIR__ . '/includes/zdielanie.php'; // spriatelené rodiny (4.2)
 // ?recept=ID (odkaz z upozornenia) otvorí náhľad daného receptu. Ak treba najprv
 // prihlásenie, číslo receptu sa prenesie cez login.php a vráti späť sem.
 $openRecipeId = (isset($_GET['recept']) && ctype_digit((string) $_GET['recept'])) ? (int) $_GET['recept'] : 0;
@@ -119,6 +120,9 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
     $result = add_recipe($pdo, $userId, $_POST['name'] ?? '', $ingredients, $url, $prep_time, $category, $last_made, $newImagePath, $surovinyRows, $servings, $photoDate);
 
     if ($result['success']) {
+        if (isset($_POST['len_rodina_je'])) { // 4.2: „Len pre našu rodinu"
+            zdielanie_skry($pdo, (int) ($result['id'] ?? 0), !empty($_POST['len_rodina']));
+        }
         vyziva_dopln_recept($pdo, (int) ($result['id'] ?? 0)); // výživové hodnoty nových surovín — AI až po odpovedi (3.0)
         preklad_receptu_po_odpovedi($pdo, (int) ($result['id'] ?? 0)); // česky pre tých, čo majú češtinu (3.8)
         $addedByName = $user['full_name'] ?? $user['username'] ?? 'Niekto';
@@ -140,6 +144,9 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             $recipeId = (int)($_POST['recipe_id'] ?? 0);
             $result = update_recipe($pdo, $recipeId, $userId, $_POST['name'] ?? '', $ingredients, $url, $prep_time, $category, $last_made, $newImagePath, $removeImage, $surovinyRows, $servings, $photoDate);
             if ($result['success']) {
+                if (isset($_POST['len_rodina_je'])) { // 4.2
+                    zdielanie_skry($pdo, $recipeId, !empty($_POST['len_rodina']));
+                }
                 vyziva_dopln_recept($pdo, $recipeId); // výživové hodnoty nových surovín (3.0)
                 preklad_receptu_po_odpovedi($pdo, $recipeId); // česky pre tých, čo majú češtinu (3.8)
             }
@@ -580,6 +587,11 @@ $aiAsistentEnabled = ai_pripojenia_available($pdo) && $currentUserId !== null &&
 // 4.0: rodina prihláseného (názov v okne Viac, odkaz na stránku Rodina)
 $rodinyZapnute = rodiny_zapnute($pdo);
 $mojaRodina = $rodinyZapnute && rodina_id() !== null ? rodina_info($pdo, (int) rodina_id()) : null;
+// 4.2: spriatelené rodiny — prepínač nad receptmi, skrytie receptu, upozornenie správcovi na žiadosť
+$spriatelene = zdielanie_povolene($pdo);
+$zdielanieSkryvanie = zdielanie_zapnute($pdo) && rodina_id() !== null && zdielanie_kod($pdo, (int) rodina_id()) !== null;
+$zdielanieZiadost = zdielanie_zapnute($pdo) && je_spravca_rodiny() && rodina_id() !== null
+    && zdielanie_prehlad($pdo, (int) rodina_id())['ziadosti'];
 $mojaRola = $rodinyZapnute ? rola_rodiny_nazov($user['rola_rodiny'] ?? null) . (is_admin() ? ' · Správca appky' : '') : rola_nazov($user['role']);
 // AI asistent v appke (verzia 2.7): zapnutý s rovnakým kľúčom k AI ako recept z fotky, databázu netreba.
 $asistentEnabled = $aiEnabled;
@@ -823,7 +835,7 @@ header('X-Recepty-Offline: 1');
     <?php endif; ?>
     <?php if ($rodinyZapnute): ?>
     <a href="rodina.php" class="app-bocna-polozka" data-vyzaduje-siet>
-        <i class="bi bi-people" aria-hidden="true"></i><span class="app-bocna-text">Rodina<small>Členovia a pozvánka</small></span>
+        <i class="bi bi-people" aria-hidden="true"></i><span class="app-bocna-text">Rodina<small<?= $zdielanieZiadost ? ' class="text-danger fw-bold"' : '' ?>><?= $zdielanieZiadost ? 'Nová žiadosť o recepty' : 'Členovia a pozvánka' ?></small></span>
     </a>
     <?php endif; ?>
     <a href="ucet.php" class="app-bocna-polozka" data-vyzaduje-siet>
@@ -956,6 +968,13 @@ header('X-Recepty-Offline: 1');
 </div>
 
 <div class="container-fluid mt-3" style="max-width:1100px;">
+    <?php if ($spriatelene): ?>
+    <!-- Spriatelené rodiny (4.2): cudzie recepty majú vlastnú stránku, sem sa nenačítajú -->
+    <nav class="btn-group w-100 mb-3" aria-label="Čie recepty">
+        <span class="btn btn-lg btn-primary" aria-current="page">Naše</span>
+        <a href="spriatelene.php" class="btn btn-lg btn-outline-primary" data-vyzaduje-siet><?php if (count($spriatelene) === 1): ?><span>Od rodiny:</span> <span translate="no"><?= htmlspecialchars((string) reset($spriatelene)) ?></span><?php else: ?>Od priateľov<?php endif; ?></a>
+    </nav>
+    <?php endif; ?>
     <div class="mx-3 mx-md-0 d-flex flex-wrap gap-2 align-items-center recepty-filtre">
         <div class="input-group shadow-sm recepty-hladanie" style="flex: 1 1 240px; max-width: 500px;">
             <span class="input-group-text bg-body-tertiary border-secondary-subtle rounded-start-pill ps-3">
@@ -1118,6 +1137,7 @@ header('X-Recepty-Offline: 1');
                         'badgeText' => $badgeText,
                         'badgeClass' => $badgeClass,
                         'createdBy' => $r['created_by_username'] ?? '',
+                        'lenRodina' => !empty($r['len_rodina']), // 4.2
                         // 3.0: výživa na porciu (odhad zo surovín), null = nedá sa spočítať
                         'vyziva' => vyziva_receptu($suroviny, !empty($r['servings']) ? (int) $r['servings'] : null, $recipeVyziva),
                 ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP);
@@ -1534,6 +1554,14 @@ header('X-Recepty-Offline: 1');
                         <label class="form-label small text-secondary" for="recipeUrl">Odkaz na recept (URL)</label>
                         <input type="url" name="url" id="recipeUrl" class="form-control" placeholder="https://example.com/recept">
                     </div>
+                    <?php if ($zdielanieSkryvanie): ?>
+                    <div class="form-check form-switch fs-5 mb-3">
+                        <input type="hidden" name="len_rodina_je" value="1">
+                        <input class="form-check-input" type="checkbox" role="switch" name="len_rodina" id="recipeLenRodina" value="1">
+                        <label class="form-check-label" for="recipeLenRodina">Len pre našu rodinu</label>
+                        <div class="form-text">Spriatelené rodiny tento recept neuvidia.</div>
+                    </div>
+                    <?php endif; ?>
                     </div>
 
                     <!-- Krok 2: Suroviny -->
@@ -2054,7 +2082,7 @@ header('X-Recepty-Offline: 1');
                     <?php if ($rodinyZapnute): ?>
                     <a href="rodina.php" class="viac-riadok" data-vyzaduje-siet>
                         <i class="bi bi-people viac-ikona" aria-hidden="true"></i>
-                        <span class="viac-text">Rodina<small>Členovia a pozvánka do rodiny</small></span>
+                        <span class="viac-text">Rodina<small<?= $zdielanieZiadost ? ' class="text-danger fw-bold"' : '' ?>><?= $zdielanieZiadost ? 'Nová žiadosť o recepty' : 'Členovia a pozvánka do rodiny' ?></small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </a>
                     <?php endif; ?>
@@ -2425,7 +2453,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=95"></script>
+<script src="script.js?v=96"></script>
 </body>
 </html>
 <?php

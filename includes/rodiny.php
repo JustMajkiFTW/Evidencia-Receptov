@@ -570,6 +570,12 @@ function zmaz_rodinu(PDO $pdo, int $rodinaId): void
         $pdo->prepare($sql)->execute([$rodinaId]);
     }
     try {
+        // 4.2: spriatelené rodiny — prístupy aj žiadosti v oboch smeroch
+        $pdo->prepare('DELETE FROM rodiny_zdielanie WHERE od_rodiny = ? OR pre_rodinu = ?')->execute([$rodinaId, $rodinaId]);
+    } catch (Throwable $e) {
+        // bez migrácie 4.2
+    }
+    try {
         $stmt = $pdo->prepare('SELECT id, subor FROM kucharky WHERE family_id = ?');
         $stmt->execute([$rodinaId]);
         $priecinok = function_exists('kucharky_priecinok') ? kucharky_priecinok() : dirname(__DIR__) . '/kucharky';

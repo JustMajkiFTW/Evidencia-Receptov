@@ -1698,9 +1698,10 @@ function shopping_add_item(PDO $pdo, int $userId, ?int $surovinaId, string $nazo
  * Pridá všetky suroviny receptu do nákupného zoznamu. $targetServings = počet
  * porcií, pre ktorý sa má nakúpiť (null = toľko, koľko má recept zapísané).
  */
-function shopping_add_recipe(PDO $pdo, int $recipeId, int $userId, ?int $targetServings): array
+function shopping_add_recipe(PDO $pdo, int $recipeId, int $userId, ?int $targetServings, ?array $recept = null): array
 {
-    $recipe = get_recipe($pdo, $recipeId);
+    // 4.2: $recept = už overený recept spriatelenej rodiny (zdielanie_recept), get_recipe ho nenájde
+    $recipe = $recept ?? get_recipe($pdo, $recipeId);
     if (!$recipe) {
         return ['success' => false, 'error' => 'Recept neexistuje.'];
     }

@@ -61,9 +61,22 @@ CREATE TABLE IF NOT EXISTS `rodiny` (
   `max_kucharok` smallint(5) UNSIGNED DEFAULT NULL,  -- kuchárok v PDF najviac
   `max_clenov` smallint(5) UNSIGNED DEFAULT NULL,    -- členov najviac
   `poznamka` varchar(255) DEFAULT NULL,              -- poznámka správcu appky (napr. podporuje projekt)
+  `kod_zdielania` varchar(20) DEFAULT NULL,          -- spriatelené rodiny (4.2): kód na žiadosť o recepty
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_rodiny_kod` (`kod`)
+  UNIQUE KEY `uq_rodiny_kod` (`kod`),
+  UNIQUE KEY `uq_rodiny_kod_zdielania` (`kod_zdielania`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Spriatelené rodiny (4.2): pre_rodinu smie po povolení pozerať recepty od_rodiny.
+CREATE TABLE IF NOT EXISTS `rodiny_zdielanie` (
+  `od_rodiny` int(10) UNSIGNED NOT NULL,       -- čie recepty
+  `pre_rodinu` int(10) UNSIGNED NOT NULL,      -- kto ich pozerá
+  `stav` varchar(10) NOT NULL DEFAULT 'ziadost', -- ziadost, povolene
+  `ziadal` int(11) DEFAULT NULL,               -- users.id
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`od_rodiny`,`pre_rodinu`),
+  KEY `idx_zdielanie_pre` (`pre_rodinu`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Neúspešné pokusy o prihlásenie (brzda proti hádaniu hesla: 5 pokusov za 15 minút).
@@ -149,6 +162,7 @@ CREATE TABLE IF NOT EXISTS `recipes` (
   `image_path` varchar(255) DEFAULT NULL,       -- titulná (najnovšia) fotka, kópia z recipe_photos
   `reminder_sent_at` date DEFAULT NULL,         -- kedy sa poslala pripomienka „dlho ste nevarili"
   `family_id` int(10) UNSIGNED DEFAULT NULL,    -- rodina (4.0)
+  `len_rodina` tinyint(1) NOT NULL DEFAULT 0,   -- 1 = spriatelené rodiny ho nevidia (4.2)
   PRIMARY KEY (`id`),
   KEY `idx_recipes_family` (`family_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

@@ -78,7 +78,7 @@ $aiSluzby = array_values(array_unique($aiSluzby));
         <li>Pri prihlásení odtlačkom prsta alebo Face ID len verejný kľúč zariadenia. Odtlačok prsta ani tvár appka nikdy nedostane.</li>
         <li>Neúspešné pokusy o prihlásenie (meno, IP adresa a čas), aby nikto nemohol hádať heslo. Mažú sa po 30 dňoch.</li>
     </ul>
-    <p>Recepty, nákup a objednané jedlo vidia len členovia tvojej rodiny. Iné rodiny ich nevidia. Tvoj e-mail nevidí nikto z rodiny.</p>
+    <p>Recepty, nákup a objednané jedlo vidia len členovia tvojej rodiny. Iné rodiny ich nevidia, iba ak správca tvojej rodiny povolí spriatelenej rodine pozerať recepty (názov, fotku, suroviny a postup). Tvoj e-mail nevidí nikto z rodiny.</p>
 
     <h2>Čo appka ukladá v telefóne</h2>
     <p>Len to, čo potrebuje na fungovanie: prihlásenie, jazyk, tmavý motív, nastavenie hlasu a sprievodcu. Appka nemá reklamy ani sledovanie, preto nemá ani lištu so súhlasom s cookies.</p>
