@@ -18,6 +18,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || attempt_password_login($pdo, (strin
     echo json_encode(['error' => 'Heslo nesedí.']);
     exit;
 }
+// Overenie mohlo heslo prehashovať — starý odtlačok v session by človeka pri ďalšej požiadavke odhlásil.
+unset($_SESSION['auth_heslo']);
 
 try {
     $user = current_user();

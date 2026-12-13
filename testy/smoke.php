@@ -1609,6 +1609,18 @@ if (!$rodiny) {
     $o = $p->get('admin/index.php');
     over(str_contains($o->telo, 'Cudzia rodina ' . $znacka), 'Správca appky vidí novú rodinu v Správe', $o->popis());
 
+    // 4.3: nová rodina nemá AI, kým ju správca appky nepovolí
+    $o = $p->get('admin/rodiny.php');
+    $prepinac = str_contains($o->telo, 'value="rodina_ai"');
+    over(!$plny || $prepinac, 'Správa → Rodiny ponúka povolenie AI (4.3)', $o->popis());
+    if ($prepinac) {
+        $idNovej = preg_match('/Cudzia rodina ' . $znacka . '<\/strong>.*?name="rodina_id" value="(\d+)"/s', $o->telo, $m) ? $m[1] : '';
+        over(str_contains($cudzi->get('rodina.php')->telo, 'zatiaľ nie je povolená'), 'Nová rodina nemá umelú inteligenciu', $o->popis());
+        $o = $p->post('admin/rodiny.php', ['action' => 'rodina_ai', 'csrf_token' => (string) csrf_zo_stranky($o->telo), 'rodina_id' => $idNovej, 'povolit' => '1']);
+        over(str_contains($o->telo, 'má povolenú umelú inteligenciu')
+            && !str_contains($cudzi->get('rodina.php')->telo, 'zatiaľ nie je povolená'), 'Správca appky povolí rodine umelú inteligenciu', $o->popis());
+    }
+
     // Limity rodiny (Správa → Rodiny): najviac 1 recept
     $o = $p->get('admin/rodiny.php');
     $idCudzej = preg_match('/Cudzia rodina ' . $znacka . '<\/strong>.*?name="rodina_id" value="(\d+)"/s', $o->telo, $m) ? $m[1] : '';

@@ -650,6 +650,16 @@ function rodina_ai_stlpec(PDO $pdo): bool
     return $je;
 }
 
+/** 4.3: podmienka do SQL pre hromadné úlohy (cron): bez dát rodín, ktoré nemajú AI. */
+function rodina_bez_ai_sql(string $stlpec = 'family_id'): string
+{
+    $pdo = $GLOBALS['pdo'] ?? null;
+    if (empty($GLOBALS['rodina_vsetky']) || !$pdo instanceof PDO || !rodiny_zapnute($pdo) || !rodina_ai_stlpec($pdo)) {
+        return '';
+    }
+    return ' AND (' . $stlpec . ' IS NULL OR ' . $stlpec . ' NOT IN (SELECT id FROM rodiny WHERE ai_povolene = 0))';
+}
+
 /** 4.3: smie aktuálna rodina používať AI? Cron a požiadavky bez rodiny sa neobmedzujú. */
 function rodina_ai_povolena(?int $rodinaId = null): bool
 {

@@ -451,12 +451,12 @@ function preklad_vsetky_texty(PDO $pdo): array
 {
     $dotazy = [
         // 4.0: dáta len vlastnej rodiny (cron prekladá všetky rodiny naraz, rodina_vsetky)
-        'SELECT name, ingredients FROM recipes WHERE 1 = 1' . rodina_sql(),
+        'SELECT name, ingredients FROM recipes WHERE 1 = 1' . rodina_sql() . rodina_bez_ai_sql(),
         'SELECT nazov FROM suroviny',
-        'SELECT rs.poznamka FROM recept_suroviny rs JOIN recipes r ON r.id = rs.recept_id WHERE rs.poznamka IS NOT NULL' . rodina_sql('r.family_id'),
+        'SELECT rs.poznamka FROM recept_suroviny rs JOIN recipes r ON r.id = rs.recept_id WHERE rs.poznamka IS NOT NULL' . rodina_sql('r.family_id') . rodina_bez_ai_sql('r.family_id'),
         'SELECT nazov FROM kategorie_receptov',
-        'SELECT nazov, zdroj FROM nakupny_zoznam WHERE 1 = 1' . rodina_sql(),
-        'SELECT restauracia, jedlo FROM objednane_jedla WHERE 1 = 1' . rodina_sql(),
+        'SELECT nazov, zdroj FROM nakupny_zoznam WHERE 1 = 1' . rodina_sql() . rodina_bez_ai_sql(),
+        'SELECT restauracia, jedlo FROM objednane_jedla WHERE 1 = 1' . rodina_sql() . rodina_bez_ai_sql(),
     ];
     $texty = [];
     foreach ($dotazy as $sql) {
