@@ -653,22 +653,29 @@ if ($uvodNevareny) {
 // Tip na dnešný obed (3.24, predtým podľa akcií v letákoch): náhodné hlavné jedlo z kuchárskych webov — pri každom
 // otvorení iné zo zásoby. Zásobu hľadá AI raz za týždeň (cron.php, alebo úvod na pozadí cez data-priprav-tip).
 $uvodTip = null;
+$uvodTipy = []; // 4.4: celá zásoba (vylosovaný prvý) — tlačidlo Iný tip ňou listuje bez hľadania
 $uvodPripravTip = false;
 if (weby_zapnute()) {
     try {
         $uvodPripravTip = weby_tip_treba_pripravit();
         $tip = weby_tip_nahodny($_SESSION['uvod_tip'] ?? null);
-        $odkaz = $tip ? (string) bezpecna_url($tip['url'] ?? '') : '';
-        if ($odkaz !== '') {
+        if ($tip) {
             $_SESSION['uvod_tip'] = (string) $tip['url'];
-            $uvodTip = [
-                'nazov' => (string) $tip['nazov'], 'url' => $odkaz, 'web' => (string) (weby_nazov($tip['web'] ?? null) ?? ''),
-                'autor' => !empty($tip['autor']) ? (string) $tip['autor'] : null, 'cas' => !empty($tip['cas']) ? (int) $tip['cas'] : null,
-                'fotka' => (string) bezpecna_url($tip['obrazok'] ?? ''),
-            ];
+            $ostatne = array_filter(weby_tip_zasoba(), static fn($t) => $t['url'] !== $tip['url']);
+            shuffle($ostatne);
+            foreach (array_merge([$tip], $ostatne) as $t) {
+                $odkaz = (string) bezpecna_url($t['url'] ?? '');
+                if ($odkaz !== '') {
+                    $uvodTipy[] = [
+                        'nazov' => (string) $t['nazov'], 'url' => $odkaz, 'web' => (string) (weby_nazov($t['web'] ?? null) ?? ''),
+                        'autor' => !empty($t['autor']) ? (string) $t['autor'] : null, 'cas' => !empty($t['cas']) ? (int) $t['cas'] : null,
+                        'fotka' => (string) bezpecna_url($t['obrazok'] ?? ''),
+                    ];
+                }
+            }
         }
     } catch (Throwable $e) {
-        $uvodTip = null; // Tip nesmie zhodiť hlavnú stránku.
+        $uvodTipy = []; // Tip nesmie zhodiť hlavnú stránku.
     }
 }
 
@@ -1003,8 +1010,8 @@ header('X-Recepty-Offline: 1');
          a pripomienka dlho nevareného receptu. Pri hľadaní alebo vybranej kategórii
          ho script.js skryje, aby boli výsledky hneď pod poľom hľadania. -->
     <section class="uvod" id="uvod" aria-label="Úvod"<?= $uvodPripravTip ? ' data-priprav-tip="1"' : '' ?>>
-        <?php if ($uvodTip): ?>
-        <article class="uvod-tip">
+        <?php foreach ($uvodTipy as $poradie => $uvodTip): ?>
+        <article class="uvod-tip"<?= $poradie > 0 ? ' hidden' : '' ?>>
             <div class="uvod-tip-foto">
                 <?php if ($uvodTip['fotka'] !== ''): ?>
                     <img src="<?= htmlspecialchars($uvodTip['fotka']) ?>" alt="" loading="lazy" referrerpolicy="no-referrer" data-web-obrazok>
@@ -1030,10 +1037,13 @@ header('X-Recepty-Offline: 1');
                     <button type="button" class="btn uvod-tlacidlo-druhe uvod-tlacidlo-cele" data-uvod="web-nakup" data-url="<?= htmlspecialchars($uvodTip['url']) ?>"
                             data-vyzaduje-siet><i class="bi bi-cart-plus me-1" aria-hidden="true"></i>Do nákupu</button>
                     <?php endif; ?>
+                    <?php if (count($uvodTipy) > 1): ?>
+                    <button type="button" class="btn uvod-tlacidlo-druhe uvod-tlacidlo-cele" data-uvod="web-iny"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Iný tip</button>
+                    <?php endif; ?>
                 </div>
             </div>
         </article>
-        <?php endif; ?>
+        <?php endforeach; ?>
 
         <?php if ($uvodKategorie || $objednavkyEnabled): ?>
         <div class="uvod-dlazdice">
@@ -2456,7 +2466,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=96"></script>
+<script src="script.js?v=97"></script>
 </body>
 </html>
 <?php

@@ -11,6 +11,7 @@
    ======================================================================== */
 window.APP_PREKLAD = {
  "presne": {
+  "Iný tip": "Jiný tip",
   "Rodina má povolenú umelú inteligenciu.": "Rodina má povolenou umělou inteligenci.",
   "Umelá inteligencia je pre rodinu vypnutá.": "Umělá inteligence je pro rodinu vypnutá.",
   "Bez AI": "Bez AI",

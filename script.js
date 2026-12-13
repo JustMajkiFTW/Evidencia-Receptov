@@ -4955,6 +4955,17 @@ function openObjednane() {
         const btn = e.target.closest('[data-uvod]');
         if (!btn || btn.disabled) return;
         switch (btn.dataset.uvod) {
+            case 'web-iny': { // 4.4: ďalší recept zo zásoby; viditeľný tip ostáva prvý (sprievodca hľadá prvý)
+                const teraz = btn.closest('.uvod-tip');
+                const karty = uvod.querySelectorAll('.uvod-tip');
+                const dalsi = karty[1];
+                if (!dalsi) break;
+                karty[karty.length - 1].after(teraz);
+                teraz.hidden = true;
+                dalsi.hidden = false;
+                dalsi.querySelector('[data-uvod="web-iny"]')?.focus({ preventScroll: true });
+                break;
+            }
             case 'web-nakup':
                 // 3.24: všetky suroviny receptu z webu do nákupu
                 doNakupu(btn);
