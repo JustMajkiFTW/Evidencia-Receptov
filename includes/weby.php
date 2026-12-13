@@ -1488,16 +1488,24 @@ function weby_tip_odkazy(string $dotaz, string $kluc): array
     if (ai_env('RECEPTY_WEBY_PRIAMO') === '0') {
         return []; // testy nesmú chodiť na skutočné weby
     }
+    // Do záznamu vždy prečo web nič nedal — potom nastupuje AI a v Správe sa dá zadať Adresa hľadania
+    $preco = static function (string $dovod) use ($kluc, $dotaz): array {
+        debug_log('WEBY: tip — priame hľadanie na ' . weby_nazov($kluc) . ' „' . $dotaz . '": ' . $dovod);
+        return [];
+    };
     $sablona = weby_hladanie_sablona($kluc);
     if ($sablona === null) {
-        return [];
+        return $preco('vyhľadávanie na webe nepoznám');
     }
     $url = str_replace('{q}', rawurlencode($dotaz), $sablona);
     if (!weby_robots_povolene($url)) {
-        return [];
+        return $preco('robots.txt webu hľadanie nedovoľuje');
     }
     [$kod, $html] = weby_http_get($url, 15);
-    return $kod === 200 && $html !== '' ? weby_odkazy_receptov($html, $url, $kluc, 40) : [];
+    if ($kod !== 200 || $html === '') {
+        return $preco('stránka hľadania sa nedá otvoriť (' . $kod . ')');
+    }
+    return weby_odkazy_receptov($html, $url, $kluc, 40) ?: $preco('na stránke nie sú odkazy na recepty');
 }
 
 /** Adresy receptov od AI — záloha, keď vlastné vyhľadávanie webu nič nedá; najviac WEBY_TIP_AI_DENNE za deň. */

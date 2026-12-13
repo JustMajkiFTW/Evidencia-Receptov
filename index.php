@@ -675,6 +675,7 @@ try {
         }
     }
 } catch (Throwable $e) {
+    debug_log('ÚVOD: tip z webu — ' . $e->getMessage());
     $uvodTipy = []; // Tip nesmie zhodiť hlavnú stránku.
 }
 
