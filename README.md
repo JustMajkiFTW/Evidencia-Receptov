@@ -227,7 +227,7 @@ Od verzie 4.4 je to **Tip z webu** so zásobníkom (predtým 3.24–4.3 dvanást
 
 - **Zásobník:** 60 receptov z [kuchárskych webov](#recepty-z-kuchárskych-webov): 12 z hydiny, 8 bravčových, 8 z hovädzieho a mletého, 6 z rýb, 14 bezmäsitých, 6 polievok a 6 dezertov. Appka každý recept otvorí a nechá len tie so zoznamom surovín. Uložené je to v `includes/cache/weby/tip-obed.json`.
 - **Ponuka týždňa:** 12 receptov zo všetkých druhov. Po týždni zo zásobníka vypadnú, zapamätajú sa (posledných 300) a ukáže sa ďalších 12. Keď nie je čím ich nahradiť, ostávajú.
-- **Dopĺňanie:** po dávkach (jeden druh, jeden web, najviac 6 receptov) najskôr 15 minút po sebe — úvod na pozadí (akcia `web_tip_priprav`) alebo `cron.php`. Prvá dávka prejde všetky druhy. Plný zásobník sa naplní za niekoľko otvorení appky.
+- **Dopĺňanie:** po dávkach (druh, ktorý chýba najviac, a keď preň nič nie je, ďalší; najviac 6 receptov; tlačidlo v Správe prejde všetky druhy) najskôr 15 minút po sebe — úvod na pozadí (akcia `web_tip_priprav`) alebo `cron.php`. Prvá dávka prejde všetky druhy. Plný zásobník sa naplní za niekoľko otvorení appky.
 - **Cena:** hľadá sa vyhľadávaním samotných webov (zadarmo). AI nastúpi, len keď web nič nedá, a najviac 3-krát za deň.
 - **Na úvode** sa ukáže náhodný recept z ponuky, **Iný tip** listuje ďalšie a strieda druhy. Pod ním **Otvoriť recept**, **Uložiť do appky** a **Do nákupu** (akcia `web_do_nakupu`). Pozerateľ Uložiť a Do nákupu nevidí.
 - **Správa → Kuchárske weby:** počty v zásobníku, ponuka týždňa a tlačidlo **Doplniť zásobník teraz**.

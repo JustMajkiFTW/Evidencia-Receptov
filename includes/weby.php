@@ -1523,9 +1523,10 @@ function weby_tip_odkazy_ai(string $dotaz, string $kluc, array &$stav): array
 }
 
 /**
- * Jedna dávka do zásobníka: jeden druh jedla, jeden web, najviac WEBY_TIP_DAVKA receptov so zoznamom surovín.
+ * Jedna dávka do zásobníka: druh, ktorý chýba najviac (keď preň nič nie je, ďalší, najviac 3), najviac
+ * WEBY_TIP_DAVKA receptov so zoznamom surovín. Tlačidlo v Správe ($hned) prejde všetky neúplné druhy.
  * Kým zásobník nemá ani týždennú ponuku, dávka prejde všetky druhy (po 2), nech je prvý týždeň pestrý.
- * $hned preskočí pauzu (tlačidlo v Správe); $odkazy a $nacitaj nahrádza test. Vracia pridané recepty.
+ * $hned preskočí aj pauzu; $odkazy a $nacitaj nahrádza test. Vracia pridané recepty.
  */
 function weby_tip_priprav(bool $hned = false, ?callable $odkazy = null, ?callable $nacitaj = null): array
 {
@@ -1543,17 +1544,26 @@ function weby_tip_priprav(bool $hned = false, ?callable $odkazy = null, ?callabl
     $weby = array_keys(weby_zoznam());
     if ($weby && weby_tip_co_chyba(array_values($platne)) !== null && ($hned || weby_tip_pauza_presla($stav))) {
         $prvaNapln = count(array_filter($platne, static fn($t) => ($t['druh'] ?? 'ine') !== 'ine')) < WEBY_TIP_TYZDEN;
-        $druhy = $prvaNapln ? array_keys(WEBY_TIP_DRUHY) : [weby_tip_co_chyba(array_values($platne))];
-        $chyba = $prvaNapln ? 0 : WEBY_TIP_DRUHY[$druhy[0]]['pocet'] - weby_tip_pocty(array_values($platne))[$druhy[0]];
-        $naHladanie = $prvaNapln ? 2 : min(WEBY_TIP_DAVKA, $chyba); // nad počet druhu sa neberie
+        // Od druhu, ktorému chýba najväčší diel — jeden neúspešný nesmie zablokovať ostatné
+        $pocty = weby_tip_pocty(array_values($platne));
+        $druhy = array_keys(WEBY_TIP_DRUHY);
+        if (!$prvaNapln) {
+            $chyba = static fn($d) => (WEBY_TIP_DRUHY[$d]['pocet'] - $pocty[$d]) / WEBY_TIP_DRUHY[$d]['pocet'];
+            $druhy = array_values(array_filter($druhy, static fn($d) => $chyba($d) > 0));
+            usort($druhy, static fn($a, $b) => $chyba($b) <=> $chyba($a));
+        }
         $videne = array_fill_keys(array_merge($stav['videne'], array_column($stav['zasoba'], 'url')), true);
-        foreach ($druhy as $druh) {
+        foreach ($druhy as $i => $druh) {
+            if (!$prvaNapln && !$hned && ($nove || $i >= 3)) {
+                break;
+            }
             $kolko = $stav['dotaz'][$druh] ?? 0;
             $stav['dotaz'][$druh] = $kolko + 1;
             $dotazy = WEBY_TIP_DRUHY[$druh]['dotazy'];
             $dotaz = $dotazy[$kolko % count($dotazy)];
             $kluc = $weby[$stav['davka']++ % count($weby)];
             $adresy = $odkazy($dotaz, $kluc) ?: weby_tip_odkazy_ai($dotaz, $kluc, $stav);
+            $naHladanie = $prvaNapln ? 2 : min(WEBY_TIP_DAVKA, WEBY_TIP_DRUHY[$druh]['pocet'] - $pocty[$druh]); // nad počet druhu sa neberie
             $pridane = 0;
             $otvorene = 0;
             foreach ($adresy as $adresa) {

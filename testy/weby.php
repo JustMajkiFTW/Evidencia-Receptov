@@ -186,7 +186,13 @@ try {
     $nove = weby_tip_priprav(false, $odkazy, $nacitaj);
     over(count($nove) === 2 * count(WEBY_TIP_DRUHY) && count(weby_tip_zasoba()) === WEBY_TIP_TYZDEN, 'Prvá dávka naplní týždeň zo všetkých druhov');
     over(weby_tip_priprav(false, $odkazy, $nacitaj) === [] && !weby_tip_treba_pripravit(), 'Ďalšia dávka najskôr o 15 minút');
-    over(count(weby_tip_priprav(true, $odkazy, $nacitaj)) === WEBY_TIP_DAVKA, 'Správa vie doplniť hneď, jeden druh po dávke');
+    // Druh, pre ktorý web nič nedá, nesmie zastaviť ostatné (AI je pre dnešok vyčerpaná, test nechodí na sieť)
+    $bezJedneho = static fn(string $dotaz, string $kluc) => in_array($dotaz, WEBY_TIP_DRUHY['bezmasite']['dotazy'], true) ? [] : $odkazy($dotaz, $kluc);
+    $ulozTipy(['cas' => 0, 'ai_den' => date('Y-m-d'), 'ai_pocet' => WEBY_TIP_AI_DENNE] + weby_tip_data());
+    $dalsie = weby_tip_priprav(false, $bezJedneho, $nacitaj);
+    over($dalsie !== [] && !in_array('bezmasite', array_column($dalsie, 'druh'), true) && count(array_unique(array_column($dalsie, 'druh'))) === 1,
+        'Neúspešný druh preskočí, dávka doplní ďalší');
+    over(count(array_unique(array_column(weby_tip_priprav(true, $odkazy, $nacitaj), 'druh'))) > 1, 'Správa doplní naraz všetky neúplné druhy');
     for ($i = 0; $i < 20; $i++) {
         weby_tip_priprav(true, $odkazy, $nacitaj);
     }
