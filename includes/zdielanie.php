@@ -103,11 +103,15 @@ function zdielanie_uloz_kopiu(PDO $pdo, int $receptId, int $userId): array
         }
     }
     $suroviny = zdielanie_suroviny($pdo, $receptId);
-    return add_recipe(
+    $vysledok = add_recipe(
         $pdo, $userId, (string) $recept['name'], $recept['ingredients'], $recept['url'],
         $recept['prep_time'] !== null ? (int) $recept['prep_time'] : null, $recept['category'], null, $fotka,
         $suroviny ?: null, $recept['servings'] !== null ? (int) $recept['servings'] : null
     );
+    if (!$vysledok['success']) {
+        delete_recipe_image($fotka); // napr. limit receptov — skopírovaná fotka by ostala na disku
+    }
+    return $vysledok;
 }
 
 /** „Len pre našu rodinu" — len pri recepte vlastnej rodiny. */

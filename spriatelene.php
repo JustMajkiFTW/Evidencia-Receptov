@@ -54,7 +54,7 @@ $hlaska = stranka_hlaska();
 $kategorie = get_recipe_categories($pdo);
 
 if ($recept) {
-    stranka_zaciatok((string) $recept['name'], 'spriatelene.php?rodina=' . $rodinaId, 'Späť na zoznam');
+    stranka_zaciatok((string) $recept['name'], 'spriatelene.php?rodina=' . $rodinaId, 'Späť na zoznam', true);
 } else {
     stranka_zaciatok('Recepty od priateľov', 'index.php');
 }

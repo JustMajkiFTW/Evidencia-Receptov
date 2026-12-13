@@ -5,7 +5,7 @@
  * veľké tlačidlá a polia. CDN adresy sú tie isté ako v index.php (CDN_ASSETS v sw.js).
  */
 
-function stranka_zaciatok(string $titul, ?string $spat = null, string $spatText = 'Späť do appky'): void
+function stranka_zaciatok(string $titul, ?string $spat = null, string $spatText = 'Späť do appky', bool $titulSuData = false): void
 {
     ?>
 <!DOCTYPE html>
@@ -32,7 +32,7 @@ function stranka_zaciatok(string $titul, ?string $spat = null, string $spatText 
         <i class="bi bi-chevron-left" aria-hidden="true"></i> <?= htmlspecialchars($spatText) ?>
     </a>
     <?php endif; ?>
-    <h1><?= htmlspecialchars($titul) ?></h1>
+    <h1<?= $titulSuData ? ' translate="no"' : '' ?>><?= htmlspecialchars($titul) ?></h1>
     <?php
 }
 

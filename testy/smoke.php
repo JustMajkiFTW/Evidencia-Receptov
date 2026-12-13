@@ -1819,8 +1819,8 @@ if (!$rodiny) {
                 $nasa = $r;
             }
         }
-        over($nasa !== null && !empty($nasa['imagePath']) && $nasa['imagePath'] !== ($original['imagePath'] ?? '') && $cudzi->get($nasa['imagePath'])->kod === 200,
-            'Kópia má vlastný súbor fotky', json_encode($nasa, JSON_UNESCAPED_UNICODE));
+        over($nasa !== null && !empty($nasa['imagePath']) && $nasa['imagePath'] !== ($original['imagePath'] ?? '') && $cudzi->get($nasa['imagePath'])->kod === 200 && !empty($nasa['suroviny']),
+            'Kópia má vlastný súbor fotky aj suroviny', json_encode($nasa, JSON_UNESCAPED_UNICODE));
 
         akcia($cudzi, $csrfCudzi, 'shopping_clear', ['mode' => 'all']);
         over(str_contains($kopia($cudzi, 'nakup'), 'Suroviny sú v nákupe')
