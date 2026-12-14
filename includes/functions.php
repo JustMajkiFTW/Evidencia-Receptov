@@ -1930,7 +1930,7 @@ function update_recipe(PDO $pdo, int $recipeId, int $userId, string $name, ?stri
         log_recipe_action($pdo, $recipeId, $userId, 'updated');
         if ($photosMode && $newImagePath !== null) {
             adopt_cover_photo($pdo, $recipe);
-            add_recipe_photo($pdo, $recipeId, $newImagePath, $photoDate ?? app_today(), $userId);
+            add_recipe_photo($pdo, $recipeId, $newImagePath, $photoDate ?? parse_app_date($lastMadeDate) ?? app_today(), $userId); // 4.4.1: dátum ako recept
             refresh_recipe_cover($pdo, $recipeId);
         }
         $pdo->commit();

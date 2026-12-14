@@ -1760,7 +1760,7 @@ if (!objednavky) {
 /* ========================================================================
    Fotky vo formulári receptu (galéria) — doterajšie fotky ako miniatúry,
    admin ich môže jednotlivo mazať; nová fotka sa pri uložení pridá
-   k ostatným s dátumom z poľa „Dátum novej fotky".
+   k ostatným s dátumom z poľa „Kedy varené" (4.4.1), prázdne = dnes.
    ======================================================================== */
 const recipePhotosForm = (function initRecipePhotosForm() {
     const field = document.getElementById('recipePhotosField');
@@ -1769,8 +1769,6 @@ const recipePhotosForm = (function initRecipePhotosForm() {
     const form = document.getElementById('recipeForm');
     const modalEl = document.getElementById('recipeModal');
     const list = document.getElementById('recipePhotosList');
-    const dateWrap = document.getElementById('recipePhotoDateWrap');
-    const dateInput = document.getElementById('recipePhotoDate');
     let photos = [];
     let isNewRecipe = true;
     let deletedSomething = false; // fotka zmazaná → po zavretí okna treba obnoviť stránku
@@ -1780,14 +1778,6 @@ const recipePhotosForm = (function initRecipePhotosForm() {
         wrap: document.getElementById('recipeImagePickWrap'),
         img: document.getElementById('recipeImagePick'),
         clearBtn: document.getElementById('recipeImagePickClear'),
-        onChange(hasFile) {
-            dateWrap.classList.toggle('d-none', !hasFile);
-            if (hasFile && !dateInput.value) {
-                // Pri novom recepte fotka zvyčajne patrí k „naposledy varené", inak je z dneška.
-                const lastMade = form.querySelector('[name="last_made_date"]').value;
-                dateInput.value = (isNewRecipe && lastMade) || todayISO();
-            }
-        },
     });
 
     async function removePhoto(photo, button) {
@@ -2047,7 +2037,7 @@ const madeDialog = (function initMadeDialog() {
 })();
 
 /* ========================================================================
-   „Naposledy varené" vo formulári receptu (verzia 2.5.1).
+   „Kedy varené" vo formulári receptu (verzia 2.5.1).
    Safari na iPhone ukazuje v prázdnom dátumovom poli dnešný dátum, hoci
    v ňom nič nie je — recept sa potom uložil ako ešte nevarený. Preto:
    tlačidlá Dnes / Včera / vymazať, ktoré dátum nastavia naisto, a pod poľom
@@ -2725,7 +2715,7 @@ const formularKroky = (function initFormularKroky() {
             nazovPole.removeAttribute('aria-invalid');
             form.classList.toggle('moze-ulozit', jeUprava);
             $('recipeKrokRezim').textContent = jeUprava ? 'Úprava receptu' : 'Nový recept';
-            nastavViac(!!(form.querySelector('[name="url"]').value || form.querySelector('[name="last_made_date"]').value));
+            nastavViac(!!form.querySelector('[name="url"]').value);
             $('recipeOdhad')?.classList.add('d-none');
             oznacCipy();
             nastav(1);

@@ -794,7 +794,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=85">
+    <link rel="stylesheet" href="style.css?v=86">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -1637,10 +1637,6 @@ header('X-Recepty-Offline: 1');
                             </label>
                         </div>
                         <input type="file" id="recipeImageKamera" class="visually-hidden" accept="image/*" capture="environment">
-                        <div id="recipePhotoDateWrap" class="mt-2 d-none">
-                            <label class="form-label small text-secondary" for="recipePhotoDate">Dátum novej fotky</label>
-                            <input type="date" name="photo_date" id="recipePhotoDate" class="form-control">
-                        </div>
                         <div class="form-text" id="recipeImageHelp">Nová fotka sa pridá do galérie, staršie ostanú. JPG, PNG alebo WEBP, max 8 MB.</div>
                     </div>
                     <?php else: ?>
@@ -1662,19 +1658,9 @@ header('X-Recepty-Offline: 1');
                     </div>
                     <?php endif; ?>
 
-                    <button type="button" class="formular-viac-prepinac d-md-none" id="recipeViacPrepinac"
-                            aria-expanded="false" aria-controls="recipeUrlPole recipeNaposledyPole">
-                        <span class="formular-viac-text">
-                            <span class="formular-viac-nazov" id="recipeViacNazov">Viac možností</span>
-                            <span class="formular-viac-popis">Odkaz na web, naposledy varené</span>
-                        </span>
-                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                    </button>
-                    </div>
-
-                    <div class="formular-krok formular-viac" data-krok="3" id="recipeNaposledyPole">
-                    <div class="mb-1">
-                        <label class="form-label small text-secondary" for="recipeLastMade">Naposledy varené <span class="opacity-50">(nepovinné)</span></label>
+                    <!-- 4.4.1: jeden dátum pre recept aj novú fotku, priamo pod fotkou (nie pod „Viac možností") -->
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary" for="recipeLastMade">Kedy varené <span class="opacity-50">(nepovinné)</span></label>
                         <input type="date" name="last_made_date" id="recipeLastMade" class="form-control" max="<?= app_today() ?>" aria-describedby="recipeLastMadeStav">
                         <!-- Dnes / Včera nastavia dátum naisto: Safari na iPhone ukazuje v prázdnom
                              poli dnešný dátum, hoci v ňom nič nie je (verzia 2.5.1). -->
@@ -1685,6 +1671,15 @@ header('X-Recepty-Offline: 1');
                         </div>
                         <div class="datum-stav" id="recipeLastMadeStav" aria-live="polite"></div>
                     </div>
+
+                    <button type="button" class="formular-viac-prepinac d-md-none" id="recipeViacPrepinac"
+                            aria-expanded="false" aria-controls="recipeUrlPole">
+                        <span class="formular-viac-text">
+                            <span class="formular-viac-nazov" id="recipeViacNazov">Viac možností</span>
+                            <span class="formular-viac-popis">Odkaz na web</span>
+                        </span>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </button>
                     </div>
 
                     <div class="alert alert-danger py-2 small d-none" id="recipeFormError" role="alert"></div>
@@ -2466,7 +2461,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=98"></script>
+<script src="script.js?v=99"></script>
 </body>
 </html>
 <?php

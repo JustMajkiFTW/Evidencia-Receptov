@@ -1437,9 +1437,8 @@ html[data-offline] .recipe-card .rating-star { cursor: default; }
     #recipeForm[data-krok="2"] .formular-krok[data-krok="2"],
     #recipeForm[data-krok="3"] .formular-krok[data-krok="3"] { display: block; }
     #recipeForm:not(.viac-otvorene) .formular-viac { display: none !important; }
-    /* Odkaz a naposledy varené sú v HTML hneď pod základom (kvôli PC), tu idú pod „Viac možností". */
+    /* Odkaz je v HTML hneď pod základom (kvôli PC), tu ide pod „Viac možností". */
     #recipeUrlPole { order: 2; }
-    #recipeNaposledyPole { order: 3; }
     #recipeFormError { order: 4; margin-top: .5rem; font-size: 1rem !important; }
 
     #recipeModal input[name="name"] { min-height: 58px; font-size: 1.15rem; }
@@ -2848,7 +2847,7 @@ a.sprava-filter.is-active:hover { color: var(--app-on-accent); }
     .spodna-lista.ma-5-poloziek .spodna-lista-pridat { width: 50px; }
 }
 
-/* ── „Naposledy varené" vo formulári receptu (verzia 2.5.1): Dnes / Včera / vymazať
+/* ── „Kedy varené" vo formulári receptu (verzia 2.5.1): Dnes / Včera / vymazať
       a text pod poľom, čo sa naozaj uloží. Veľké tlačidlá aj pre starších. ── */
 .datum-rychle { display: flex; gap: .5rem; margin-top: .5rem; }
 .datum-rychle-tlacidlo {
