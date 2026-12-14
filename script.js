@@ -1770,7 +1770,6 @@ const recipePhotosForm = (function initRecipePhotosForm() {
     const modalEl = document.getElementById('recipeModal');
     const list = document.getElementById('recipePhotosList');
     let photos = [];
-    let isNewRecipe = true;
     let deletedSomething = false; // fotka zmazaná → po zavretí okna treba obnoviť stránku
 
     const picker = bindPhotoPicker({
@@ -1838,10 +1837,7 @@ const recipePhotosForm = (function initRecipePhotosForm() {
         /** Pripraví pole pre nový recept (data = null) alebo úpravu existujúceho. */
         reset(data) {
             photos = recipePhotoList(data);
-            isNewRecipe = !data;
             deletedSomething = false;
-            dateInput.value = '';
-            dateInput.max = todayISO();
             picker.reset();
             render();
         },
