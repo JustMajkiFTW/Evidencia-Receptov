@@ -1658,7 +1658,7 @@ header('X-Recepty-Offline: 1');
                     </div>
                     <?php endif; ?>
 
-                    <!-- 4.4.1: jeden dátum pre recept aj novú fotku, priamo pod fotkou (nie pod „Viac možností") -->
+                    <!-- 4.4.2: jeden dátum pre recept aj novú fotku, priamo pod fotkou (nie pod „Viac možností") -->
                     <div class="mb-3">
                         <label class="form-label small text-secondary" for="recipeLastMade">Kedy varené <span class="opacity-50">(nepovinné)</span></label>
                         <input type="date" name="last_made_date" id="recipeLastMade" class="form-control" max="<?= app_today() ?>" aria-describedby="recipeLastMadeStav">

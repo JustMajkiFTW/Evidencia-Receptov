@@ -531,7 +531,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
-- **4.4.1** Pri pridávaní a úprave receptu je jeden dátum **Kedy varené** (Dnes / Včera) pod fotkou. Nová fotka dostane ten istý dátum, staršie si nechajú svoj. Databáza sa nemení.
+- **4.4.2** Pri pridávaní a úprave receptu je jeden dátum **Kedy varené** (Dnes / Včera) pod fotkou. Nová fotka dostane ten istý dátum, staršie si nechajú svoj. Databáza sa nemení.
 - **4.4** **Tip z webu:** zásobník 60 receptov (mäsité, bezmäsité, polievky aj dezerty), každý týždeň iných 12, tlačidlo Iný tip. Dopĺňa sa sám na pozadí, väčšinou bez AI.
 - **4.3** **Bezpečnosť a súkromie:** umelú inteligenciu a kuchárky v PDF povoľuje novej rodine správca appky (Správa → Rodiny). Heslo sa nedá hádať z mnohých adries. Odtlačok sa pridá len po zadaní hesla a obnova hesla zruší staré odtlačky aj kľúče Claude. Doplnená Ochrana súkromia. Treba `sql/migracia-4.3.sql`.
 - **4.2** **Spriatelené rodiny:** s povolením správcu si jedna rodina pozrie recepty druhej, dá suroviny do nákupu alebo si uloží kópiu. Recept sa dá nechať len pre vlastnú rodinu. Treba `sql/migracia-4.2.sql`.

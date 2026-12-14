@@ -1760,7 +1760,7 @@ if (!objednavky) {
 /* ========================================================================
    Fotky vo formulári receptu (galéria) — doterajšie fotky ako miniatúry,
    admin ich môže jednotlivo mazať; nová fotka sa pri uložení pridá
-   k ostatným s dátumom z poľa „Kedy varené" (4.4.1), prázdne = dnes.
+   k ostatným s dátumom z poľa „Kedy varené" (4.4.2), prázdne = dnes.
    ======================================================================== */
 const recipePhotosForm = (function initRecipePhotosForm() {
     const field = document.getElementById('recipePhotosField');
