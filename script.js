@@ -4228,6 +4228,10 @@ const asistent = (function initAsistent() {
      */
     function hovor(text, rucne = false, bezZalohy = false) {
         text = preloz(text); // 3.8: hlásenia appky po česky (odpovede AI už sú v jazyku používateľa)
+        if (modalEl.classList.contains('v-rozhovore')) { // 4.5: počas Rozhovoru naživo nečítať odpoveď z písania
+            dohovoril(false);
+            return;
+        }
         if (!vieCitat || (!citatNahlas && !rucne)) {
             zapisHlasu('čítanie nejde alebo je vypnuté');
             dohovoril(false);
@@ -4597,7 +4601,7 @@ const asistent = (function initAsistent() {
             nastavStav('caka', 'Mikrofón nie je povolený. Povoľ ho pri ďalšom ťuknutí, alebo to nadiktuj do poľa mikrofónom na klávesnici.');
             return;
         }
-        if (!modalEl.classList.contains('show')) { // okno medzitým zavrel
+        if (!modalEl.classList.contains('show') || modalEl.classList.contains('v-rozhovore')) { // okno medzitým zavrel alebo prepol na Rozhovor
             stream.getTracks().forEach((t) => t.stop());
             return;
         }
@@ -4829,7 +4833,8 @@ const asistent = (function initAsistent() {
     }));
 
     modalEl.addEventListener('shown.bs.modal', () => nastavStav('caka'));
-    modalEl.addEventListener('hidden.bs.modal', () => {
+    /** Prestať počúvať aj čítať (zavretie okna, prepnutie na Rozhovor). */
+    function uticho() {
         if (rozpoznavanie) {
             rozpoznavanie.onend = null;
             rozpoznavanie.abort();
@@ -4837,6 +4842,10 @@ const asistent = (function initAsistent() {
         }
         if (nahravanie) nahravanie.zrus(); // uvoľní mikrofón, nič sa nepošle
         prestanHovorit();
+        if (stav !== 'premysla') nastavStav('caka');
+    }
+    modalEl.addEventListener('hidden.bs.modal', () => {
+        uticho();
         nastavStav('caka');
         // Nový recept, varenie či nákup od asistenta — zoznam na stránke treba obnoviť.
         if (zmeny) location.reload();
@@ -4846,6 +4855,7 @@ const asistent = (function initAsistent() {
     nastavStav('caka');
 
     return {
+        ticho: uticho,
         /** $bezTuknutia: otvorené skratkou z ikony appky — hlas sa odomkne až prvým ťuknutím na mikrofón. */
         otvor(bezTuknutia = false, pozdrav = true) {
             if (!bezTuknutia) odomkniHlas(); // ťuknutie na otvorenie: iPhone potom dovolí čítať odpovede aj samé

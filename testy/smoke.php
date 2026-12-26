@@ -314,7 +314,7 @@ if ($rezim === 'asistent') {
     $sluzba = getenv('TEST_ASISTENT_SLUZBA') ?: 'Gemini';
     echo "\nAI asistent ($sluzba)\n";
     $stranka = $p->get('index.php')->telo;
-    over(str_contains($stranka, 'id="asistentModal"') && substr_count($stranka, 'onclick="openAsistent()"') >= 3,
+    over(str_contains($stranka, 'id="asistentModal"') && substr_count($stranka, 'onclick="openAsistent()"') >= 2,
         'S kľúčom k AI je asistent v appke (okno, bočná ponuka, hlavička, Viac)');
     $zostavaFotiek = preg_match('/id="aiZostava" data-zostava="(\d*)"/', $stranka, $m) ? $m[1] : null;
 
@@ -515,7 +515,7 @@ if ($rezim === 'asistent') {
     // 4.5: skúšobný Rozhovor (Gemini Live) — zapnutý len v behu s Gemini, inde sa nesmie ukázať ani odpovedať.
     if ($sluzba === 'Gemini') {
         echo "\nRozhovor (Gemini Live)\n";
-        over(str_contains($stranka, 'id="rozhovorModal"') && str_contains($stranka, 'rozhovor.js'), 'So zapnutým ROZHOVOR je v appke okno Rozhovor');
+        over(str_contains($stranka, 'id="rozhovorPrepinac"') && str_contains($stranka, 'rozhovor.js'), 'So zapnutým ROZHOVOR má okno Varečky ikonu Rozhovor');
         over(akcia($p, 'zly-token', 'rozhovor_token')->kod === 403, 'Token pre Rozhovor bez CSRF tokenu appka nevydá');
         $o = akcia($p, $csrf, 'rozhovor_token');
         over(uspech($o) && ($o->json()['sekundy'] ?? 0) === 300 && str_starts_with((string) ($o->json()['ws'] ?? ''), 'ws://')
@@ -540,7 +540,7 @@ if ($rezim === 'asistent') {
         over(($o->json()['success'] ?? null) === false && str_contains((string) ($o->json()['error'] ?? ''), 'minutý'),
             'Po minutí denného limitu appka ďalší token nevydá', $o->popis());
     } else {
-        over(!str_contains($stranka, 'id="rozhovorModal"') && (akcia($p, $csrf, 'rozhovor_token')->json()['success'] ?? null) === false,
+        over(!str_contains($stranka, 'id="rozhovorPrepinac"') && (akcia($p, $csrf, 'rozhovor_token')->json()['success'] ?? null) === false,
             'Bez ROZHOVOR=1 Rozhovor v appke nie je a token sa nevydá');
     }
 

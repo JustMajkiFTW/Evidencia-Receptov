@@ -2980,14 +2980,6 @@ a.sprava-filter.is-active:hover { color: var(--app-on-accent); }
 .app-bocna-asistent .bi { color: var(--app-accent); }
 .app-bocna-asistent:hover, .app-bocna-asistent:focus-visible { background: var(--app-accent); color: var(--app-on-accent); }
 .app-bocna-asistent:hover .bi, .app-bocna-asistent:focus-visible .bi { color: var(--app-on-accent); }
-.recepty-mikrofon {
-    padding: 0 1.1rem;
-    border: 1px solid var(--app-accent);
-    background: var(--app-accent);
-    color: var(--app-on-accent);
-    font-size: 1.25rem;
-}
-.recepty-mikrofon:hover, .recepty-mikrofon:focus-visible { background: var(--app-accent-hover); border-color: var(--app-accent-hover); color: var(--app-on-accent); }
 
 .asistent .modal-header { border-bottom: 0; }
 .asistent-rozhovor { display: flex; flex-direction: column; gap: .6rem; min-height: 220px; }
@@ -3245,13 +3237,10 @@ h5, h6 { font-family: var(--app-font); font-weight: 700; }
 .recepty-hladanie { box-shadow: none !important; }
 .recepty-hladanie .input-group-text,
 .recepty-hladanie .form-control,
-.recepty-hladanie .recepty-mikrofon { border-width: var(--app-okraj) !important; }
 .recepty-hladanie .input-group-text,
 .recepty-hladanie .form-control { background: var(--app-surface) !important; border-color: var(--app-border) !important; min-height: 54px; }
 .recepty-hladanie > :first-child { border-radius: 16px 0 0 16px !important; }
 .recepty-hladanie > :last-child { border-radius: 0 16px 16px 0 !important; }
-.recepty-mikrofon { background: var(--app-hlas); border-color: var(--app-hlas); color: var(--app-on-hlas); }
-.recepty-mikrofon:hover, .recepty-mikrofon:focus-visible { background: var(--app-hlas-hover); border-color: var(--app-hlas-hover); color: var(--app-on-hlas); }
 .asistent-mikrofon { background: var(--app-hlas); color: var(--app-on-hlas); }
 
 /* ── Odznaky a čipy: okrúhle pilulky ── */
@@ -3884,16 +3873,25 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .rozhovor-cas { font-size: 1.1rem; font-weight: 700; text-align: center; }
 /* počas rozhovoru len kruh: pomaly dýcha, keď počúva, rýchlo pulzuje, keď hovorí */
 .rozhovor-gula { display: none; }
-#rozhovorModal.je-nazivo .rozhovor-prepis, #rozhovorModal.je-nazivo .asistent-pozn { display: none; }
-#rozhovorModal.je-nazivo .rozhovor-gula {
+#asistentModal.je-nazivo .rozhovor-prepis, #asistentModal.je-nazivo .iba-rozhovor .asistent-pozn { display: none; }
+/* jedno okno: písanie s Varečkou alebo Rozhovor naživo */
+#asistentModal:not(.v-rozhovore) .iba-rozhovor, #asistentModal.v-rozhovore .iba-chat { display: none !important; }
+.rozhovor-prepinac {
+    width: 56px; height: 56px; margin-left: auto; margin-right: .75rem; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--app-accent); border-radius: 16px;
+    background: var(--app-accent-soft); color: var(--app-accent); font-size: 1.6rem;
+}
+.rozhovor-prepinac + .btn-close { margin-left: 0; }
+#asistentModal.je-nazivo .rozhovor-gula {
     display: block; flex: none; width: 180px; height: 180px; margin: auto; border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, #ffd9a0, var(--app-accent) 70%);
     box-shadow: 0 0 40px var(--app-accent); animation: rozhovor-dych 3s ease-in-out infinite;
 }
-#rozhovorModal.je-nazivo .rozhovor-gula.hovori { animation: rozhovor-rec .7s ease-in-out infinite; }
+#asistentModal.je-nazivo .rozhovor-gula.hovori { animation: rozhovor-rec .7s ease-in-out infinite; }
 @keyframes rozhovor-dych { 50% { transform: scale(1.06); } }
 @keyframes rozhovor-rec { 50% { transform: scale(1.22); } }
 @media (prefers-reduced-motion: reduce) {
-    #rozhovorModal.je-nazivo .rozhovor-gula { animation: none; }
-    #rozhovorModal.je-nazivo .rozhovor-gula.hovori { animation: none; transform: scale(1.15); }
+    #asistentModal.je-nazivo .rozhovor-gula { animation: none; }
+    #asistentModal.je-nazivo .rozhovor-gula.hovori { animation: none; transform: scale(1.15); }
 }

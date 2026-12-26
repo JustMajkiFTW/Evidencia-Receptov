@@ -611,7 +611,7 @@ $asistentEnabled = $aiEnabled;
 $pozeratel = je_pozeratel();
 $asistentVidno = $asistentEnabled;
 // Skúšobný Rozhovor (4.5): len so zapnutým ROZHOVOR=1 v .env, inak sa nikde neukáže.
-$rozhovorVidno = $currentUserId !== null && rozhovor_dostupny();
+$rozhovorVidno = $asistentVidno && $currentUserId !== null && rozhovor_dostupny(); // je súčasťou okna Varečky
 // Oslovenie v mobilnej hlavičke: krstné meno (prvé slovo celého mena), inak prihlasovacie meno.
 $menoOslovenie = trim((string) ($user['full_name'] ?? ''));
 $menoOslovenie = $menoOslovenie !== '' ? explode(' ', $menoOslovenie)[0] : (string) ($user['username'] ?? '');
@@ -834,12 +834,7 @@ header('X-Recepty-Offline: 1');
     </button>
     <?php if ($asistentVidno): ?>
     <button type="button" class="btn app-bocna-asistent" onclick="openAsistent()" data-vyzaduje-siet>
-        <i class="bi bi-stars" aria-hidden="true"></i>AI <?= ASISTENT_MENO ?>
-    </button>
-    <?php endif; ?>
-    <?php if ($rozhovorVidno): ?>
-    <button type="button" class="btn app-bocna-asistent" onclick="openRozhovor()" data-vyzaduje-siet>
-        <i class="bi bi-soundwave" aria-hidden="true"></i>Rozhovor
+        <i class="bi bi-stars" aria-hidden="true"></i><?= ASISTENT_MENO ?>
     </button>
     <?php endif; ?>
     <!-- Recepty a Objednané jedlo sú dve stránky v hlavnom obsahu, prepína ich script.js (data-stranka) -->
@@ -1005,15 +1000,8 @@ header('X-Recepty-Offline: 1');
             <span class="input-group-text bg-body-tertiary border-secondary-subtle rounded-start-pill ps-3">
                 <i class="bi bi-search"></i>
             </span>
-            <input type="text" id="recipeSearch" class="form-control border-secondary-subtle py-2 <?= $asistentVidno ? '' : 'rounded-end-pill ' ?>pe-3"
+            <input type="text" id="recipeSearch" class="form-control border-secondary-subtle py-2 rounded-end-pill pe-3"
                    placeholder="Hľadaj podľa názvu alebo surovín..." aria-label="Hľadať recept" enterkeyhint="search">
-            <?php if ($asistentVidno): ?>
-            <!-- Mikrofón v hľadaní otvorí AI asistenta (verzia 2.7) -->
-            <button type="button" class="btn recepty-mikrofon rounded-end-pill" onclick="openAsistent()"
-                    aria-label="AI asistent" title="AI asistent" data-vyzaduje-siet>
-                <i class="bi bi-mic-fill" aria-hidden="true"></i>
-            </button>
-            <?php endif; ?>
         </div>
 
         <!-- Kategória: výber je skrytý, nastavujú ho tlačidlá kategórií nižšie (script.js) -->
@@ -2086,14 +2074,7 @@ header('X-Recepty-Offline: 1');
                     <?php if ($asistentVidno): ?>
                     <button type="button" class="viac-riadok" onclick="openAsistent()" data-vyzaduje-siet>
                         <i class="bi bi-stars viac-ikona" aria-hidden="true"></i>
-                        <span class="viac-text">AI asistentka <?= ASISTENT_MENO ?><small>Povedz, čo potrebuješ</small></span>
-                        <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
-                    </button>
-                    <?php endif; ?>
-                    <?php if ($rozhovorVidno): ?>
-                    <button type="button" class="viac-riadok" onclick="openRozhovor()" data-vyzaduje-siet>
-                        <i class="bi bi-soundwave viac-ikona" aria-hidden="true"></i>
-                        <span class="viac-text">Rozhovor (skúšobné)<small>Hovor naživo s Varečkou</small></span>
+                        <span class="viac-text"><?= ASISTENT_MENO ?><small>Povedz, čo potrebuješ</small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
@@ -2142,37 +2123,6 @@ header('X-Recepty-Offline: 1');
         </div>
     </div>
 </div>
-<?php if ($rozhovorVidno): ?>
-<!-- ================= MODAL: Rozhovor (4.5, skúšobné) — ovláda rozhovor.js ================= -->
-<div class="modal fade" id="rozhovorModal" tabindex="-1" aria-hidden="true" aria-labelledby="rozhovorTitle">
-    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-md-down">
-        <div class="modal-content asistent">
-            <div class="modal-header">
-                <h5 class="modal-title" id="rozhovorTitle"><i class="bi bi-soundwave me-2 text-warning" aria-hidden="true"></i>Rozhovor
-                    <small class="asistent-podtitul">skúšobné</small></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
-            </div>
-            <div class="modal-body asistent-rozhovor">
-                <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Viem to isté ako Varečka: recepty, nákup, varenie aj internet. Pred uložením receptu sa opýtam. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.</p>
-                <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.</p>
-                <!-- počas rozhovoru len kruh (počúva / hovorí), text sa ukáže po skončení -->
-                <div class="rozhovor-gula" id="rozhovorGula" aria-hidden="true"></div>
-                <!-- čo Varečka dala na obrazovku a tlačidlá (poznámky, fotka) — vidno aj počas rozhovoru -->
-                <div id="rozhovorVystup" class="rozhovor-vystup"></div>
-                <div id="rozhovorPrepis" class="rozhovor-prepis" aria-live="off"></div>
-            </div>
-            <div class="asistent-pata">
-                <div class="asistent-stav" id="rozhovorStav" role="status">Mikrofón je vypnutý.</div>
-                <div class="rozhovor-cas" id="rozhovorCas"></div>
-                <button type="button" class="btn btn-success btn-lg rozhovor-tlacidlo" id="rozhovorTlacidlo">
-                    <i class="bi bi-mic-fill" aria-hidden="true"></i> <span>Začať rozhovor</span>
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-<?php endif; ?>
-
 <?php if ($asistentEnabled): ?>
 <!-- ================= MODAL: AI asistent (verzia 2.7) =================
      Mikrofón → rozpoznanie reči v prehliadači (inak diktovanie z klávesnice) →
@@ -2184,10 +2134,16 @@ header('X-Recepty-Offline: 1');
         <div class="modal-content asistent">
             <div class="modal-header">
                 <h5 class="modal-title" id="asistentTitle"><i class="bi bi-stars me-2 text-warning" aria-hidden="true"></i><?= ASISTENT_MENO ?>
-                    <small class="asistent-podtitul">AI asistentka</small></h5>
+                    <small class="asistent-podtitul iba-chat">AI asistentka</small>
+                    <?php if ($rozhovorVidno): ?><small class="asistent-podtitul iba-rozhovor">rozhovor (skúšobné)</small><?php endif; ?></h5>
+                <?php if ($rozhovorVidno): ?>
+                <button type="button" class="rozhovor-prepinac" id="rozhovorPrepinac" aria-label="Rozhovor naživo" title="Rozhovor naživo" data-vyzaduje-siet>
+                    <i class="bi bi-soundwave iba-chat" aria-hidden="true"></i><i class="bi bi-chat-dots iba-rozhovor" aria-hidden="true"></i>
+                </button>
+                <?php endif; ?>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
-            <div class="modal-body asistent-rozhovor" id="asistentRozhovor" aria-live="polite">
+            <div class="modal-body asistent-rozhovor iba-chat" id="asistentRozhovor" aria-live="polite">
                 <!-- Pozdrav menom (3.7): pri otvorení ho Varečka aj povie nahlas (script.js, asistent.otvor) -->
                 <div class="asistent-uvod" id="asistentUvod">
                     <div class="asistent-bublina je-asistent asistent-pozdrav" id="asistentPozdrav">Ahoj <?= htmlspecialchars($menoOslovenie) ?>, tu <?= ASISTENT_MENO ?>. Čo ideme dnes robiť?</div>
@@ -2209,7 +2165,7 @@ header('X-Recepty-Offline: 1');
                     <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Varečka je umelá inteligencia. Môže sa pomýliť, preto si recept vždy skontroluj.</p>
                 </div>
             </div>
-            <div class="asistent-pata">
+            <div class="asistent-pata iba-chat">
                 <div class="asistent-stav" id="asistentStav" aria-live="polite">Ťukni na mikrofón a hovor.</div>
                 <button type="button" class="asistent-mikrofon" id="asistentMikrofon" aria-label="Hovoriť">
                     <i class="bi bi-mic-fill" aria-hidden="true"></i>
@@ -2232,6 +2188,25 @@ header('X-Recepty-Offline: 1');
                     <label class="btn btn-outline-secondary btn-sm" for="asistentHlasTelefon">Hlas telefónu</label>
                 </div>
             </div>
+            <?php if ($rozhovorVidno): ?>
+            <!-- Rozhovor naživo (4.5, skúšobný) v tom istom okne — prepína ikona v hlavičke, ovláda rozhovor.js -->
+            <div class="modal-body asistent-rozhovor iba-rozhovor">
+                <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Viem to isté ako Varečka: recepty, nákup, varenie aj internet. Pred uložením receptu sa opýtam. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.</p>
+                <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.</p>
+                <!-- počas rozhovoru len kruh (počúva / hovorí), text sa ukáže po skončení -->
+                <div class="rozhovor-gula" id="rozhovorGula" aria-hidden="true"></div>
+                <!-- čo Varečka dala na obrazovku a tlačidlá (poznámky, fotka) — vidno aj počas rozhovoru -->
+                <div id="rozhovorVystup" class="rozhovor-vystup"></div>
+                <div id="rozhovorPrepis" class="rozhovor-prepis" aria-live="off"></div>
+            </div>
+            <div class="asistent-pata iba-rozhovor">
+                <div class="asistent-stav" id="rozhovorStav" role="status">Mikrofón je vypnutý.</div>
+                <div class="rozhovor-cas" id="rozhovorCas"></div>
+                <button type="button" class="btn btn-success btn-lg rozhovor-tlacidlo" id="rozhovorTlacidlo">
+                    <i class="bi bi-mic-fill" aria-hidden="true"></i> <span>Začať rozhovor</span>
+                </button>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>

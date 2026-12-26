@@ -6,8 +6,9 @@
    zatvorení okna alebo odchode z appky sa rozhovor sám ukončí.
    ======================================================================== */
 (function () {
-    const okno = document.getElementById('rozhovorModal');
-    if (!okno) return;
+    const okno = document.getElementById('asistentModal');
+    const prepinac = document.getElementById('rozhovorPrepinac');
+    if (!okno || !prepinac) return;
 
     const tlacidlo = document.getElementById('rozhovorTlacidlo');
     const stavEl = document.getElementById('rozhovorStav');
@@ -332,15 +333,20 @@
     });
     window.addEventListener('pagehide', () => ukonci());
 
-    /** Tlačidlá v ponuke: najprv zavrie otvorené okno (Viac na telefóne), potom otvorí Rozhovor. */
-    window.openRozhovor = function () {
-        const modal = bootstrap.Modal.getOrCreateInstance(okno);
-        const otvorene = document.querySelector('.modal.show');
-        if (otvorene && otvorene !== okno) {
-            otvorene.addEventListener('hidden.bs.modal', () => modal.show(), { once: true });
-            bootstrap.Modal.getInstance(otvorene)?.hide();
-        } else {
-            modal.show();
-        }
-    };
+    /* ---------------- prepínanie v okne Varečky ---------------- */
+
+    function zobraz(rozhovor) {
+        okno.classList.toggle('v-rozhovore', rozhovor);
+        const popis = rozhovor ? 'Späť na písanie' : 'Rozhovor naživo';
+        prepinac.setAttribute('aria-label', popis);
+        prepinac.title = popis;
+    }
+
+    prepinac.addEventListener('click', () => {
+        const doRozhovoru = !okno.classList.contains('v-rozhovore');
+        if (doRozhovoru) asistent?.ticho(); // Varečka prestane počúvať aj čítať, mikrofón patrí Rozhovoru
+        else ukonci();
+        zobraz(doRozhovoru);
+    });
+    okno.addEventListener('hidden.bs.modal', () => zobraz(false));
 })();
