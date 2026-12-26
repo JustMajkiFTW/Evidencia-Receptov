@@ -810,7 +810,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=87">
+    <link rel="stylesheet" href="style.css?v=88">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2158,6 +2158,8 @@ header('X-Recepty-Offline: 1');
             <div class="modal-body asistent-rozhovor">
                 <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Zatiaľ viem len nájsť a prečítať recept, nič v appke nezmením. Rozhovor trvá najviac 5 minút.</p>
                 <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.</p>
+                <!-- počas rozhovoru len kruh (počúva / hovorí), text sa ukáže po skončení -->
+                <div class="rozhovor-gula" id="rozhovorGula" aria-hidden="true"></div>
                 <div id="rozhovorPrepis" class="rozhovor-prepis" aria-live="off"></div>
             </div>
             <div class="asistent-pata">
@@ -2518,7 +2520,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
 <script src="suroviny.js?v=32"></script>
 <script src="script.js?v=100"></script>
 <?php if ($rozhovorVidno): ?>
-<script src="rozhovor.js?v=1"></script>
+<script src="rozhovor.js?v=2"></script>
 <?php endif; ?>
 </body>
 </html>

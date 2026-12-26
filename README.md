@@ -213,7 +213,7 @@ Všetko, čo asistent zapíše, je pod menom prihláseného používateľa, nov�
 
 ## Rozhovor naživo (skúšobný režim)
 
-Od verzie 4.5 je popri Varečke skúšobný **Rozhovor** cez Gemini Live API: hovorí sa naživo, do odpovede sa dá skočiť a po 5 minútach sa rozhovor sám ukončí. Zatiaľ vie len **nájsť a prečítať recept**, nič nemení. Varečky sa netýka.
+Od verzie 4.5 je popri Varečke skúšobný **Rozhovor** cez Gemini Live API: hovorí sa naživo (na obrazovke je len pulzujúci kruh, prepis sa ukáže po skončení), do odpovede sa dá skočiť a po 5 minútach sa rozhovor sám ukončí. Zatiaľ vie len **nájsť a prečítať recept**, nič nemení. Varečky sa netýka.
 
 Zapína sa v `includes/.env` riadkom `ROZHOVOR=1` s kľúčom `GEMINI_API_KEY` (ďalšie voľby sú v `includes/.env.example`). Potom pribudne „Rozhovor“ v bočnej ponuke a v okne Viac. Mikrofón funguje len cez HTTPS alebo na `localhost`.
 

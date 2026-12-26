@@ -3882,3 +3882,18 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .rozhovor-tlacidlo { width: 100%; min-height: 72px; font-size: 1.35rem; font-weight: 700; border-radius: 18px; }
 .rozhovor-prepis { display: flex; flex-direction: column; gap: .5rem; }
 .rozhovor-cas { font-size: 1.1rem; font-weight: 700; text-align: center; }
+/* počas rozhovoru len kruh: pomaly dýcha, keď počúva, rýchlo pulzuje, keď hovorí */
+.rozhovor-gula { display: none; }
+#rozhovorModal.je-nazivo .rozhovor-prepis, #rozhovorModal.je-nazivo .asistent-pozn { display: none; }
+#rozhovorModal.je-nazivo .rozhovor-gula {
+    display: block; flex: none; width: 180px; height: 180px; margin: auto; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffd9a0, var(--app-accent) 70%);
+    box-shadow: 0 0 40px var(--app-accent); animation: rozhovor-dych 3s ease-in-out infinite;
+}
+#rozhovorModal.je-nazivo .rozhovor-gula.hovori { animation: rozhovor-rec .7s ease-in-out infinite; }
+@keyframes rozhovor-dych { 50% { transform: scale(1.06); } }
+@keyframes rozhovor-rec { 50% { transform: scale(1.22); } }
+@media (prefers-reduced-motion: reduce) {
+    #rozhovorModal.je-nazivo .rozhovor-gula { animation: none; }
+    #rozhovorModal.je-nazivo .rozhovor-gula.hovori { animation: none; transform: scale(1.15); }
+}

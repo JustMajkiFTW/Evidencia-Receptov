@@ -13,6 +13,7 @@
     const stavEl = document.getElementById('rozhovorStav');
     const casEl = document.getElementById('rozhovorCas');
     const prepisEl = document.getElementById('rozhovorPrepis');
+    const gulaEl = document.getElementById('rozhovorGula');
 
     // Beží najviac jeden rozhovor. Každý krok po čakaní overí, či je ešte ten istý (používateľ mohol ukončiť).
     let relacia = null;
@@ -23,6 +24,7 @@
     }
 
     function tlacidloBezi(bezi) {
+        okno.classList.toggle('je-nazivo', bezi); // naživo sa text skryje a ukáže sa kruh (style.css)
         tlacidlo.classList.toggle('btn-success', !bezi);
         tlacidlo.classList.toggle('btn-danger', bezi);
         tlacidlo.querySelector('i').className = 'bi ' + (bezi ? 'bi-stop-fill' : 'bi-mic-fill');
@@ -50,7 +52,6 @@
             r.bublina = { kto, el };
         }
         r.bublina.el.textContent += text;
-        r.bublina.el.scrollIntoView({ block: 'end' });
     }
 
     /* ---------------- prehrávanie (24 kHz, 16-bit) ---------------- */
@@ -73,7 +74,11 @@
         zdroj.start(r.dalsi);
         r.dalsi += buffer.duration;
         r.zdroje.add(zdroj);
-        zdroj.onended = () => r.zdroje.delete(zdroj);
+        gulaEl.classList.add('hovori');
+        zdroj.onended = () => {
+            r.zdroje.delete(zdroj);
+            if (!r.zdroje.size) gulaEl.classList.remove('hovori');
+        };
     }
 
     /** Skočenie do reči: všetko, čo ešte malo zaznieť, sa zahodí. */
@@ -81,6 +86,7 @@
         r.zdroje.forEach((z) => { try { z.stop(); } catch (e) { /* už dohral */ } });
         r.zdroje.clear();
         r.dalsi = 0;
+        gulaEl.classList.remove('hovori');
     }
 
     /* ---------------- spojenie ---------------- */
