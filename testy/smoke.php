@@ -527,6 +527,8 @@ if ($rezim === 'asistent') {
         over(uspech($o) && str_contains((string) ($o->json()['vysledok'] ?? ''), "#$receptId "), 'Rozhovor nájde recept', $o->popis());
         $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'pridaj_do_nakupu', 'argumenty' => '{}']);
         over(($o->json()['success'] ?? null) === false, 'Nástroj, ktorý zapisuje, Rozhovor nespustí', $o->popis());
+        $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'recept_z_webu', 'argumenty' => json_encode(['url' => 'https://example.com/recept'])]);
+        over(uspech($o) && !str_contains((string) ($o->json()['vysledok'] ?? ''), 'Suroviny:'), 'Rozhovor nečíta web, ktorý v appke nie je', $o->popis());
         akcia($p, $csrf, 'rozhovor_token'); // druhý z dvoch povolených
         $o = akcia($p, $csrf, 'rozhovor_token');
         over(($o->json()['success'] ?? null) === false && str_contains((string) ($o->json()['error'] ?? ''), 'minutý'),

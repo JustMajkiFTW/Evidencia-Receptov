@@ -72,6 +72,7 @@
         zdroj.connect(r.zvuk.destination);
         r.dalsi = Math.max(r.dalsi, r.zvuk.currentTime + 0.05); // kúsky za sebou bez medzier
         zdroj.start(r.dalsi);
+        r.poslednyZvuk = Date.now();
         r.dalsi += buffer.duration;
         r.zdroje.add(zdroj);
         gulaEl.classList.add('hovori');
@@ -102,8 +103,24 @@
         };
     }
 
+    /** „Koniec" povedaný hlasom: mikrofón stíchne, počká sa na rozlúčku a rozhovor sa ukončí. */
+    function koniecHlasom(r, volanie) {
+        r.uzol.port.onmessage = null;
+        posli(r, { toolResponse: { functionResponses: [{ id: volanie.id, name: volanie.name, response: { result: 'ok' } }] } });
+        stav('Ukončujem…');
+        const zaciatok = Date.now();
+        r.dohravanie = setInterval(() => {
+            const ticho = Date.now() - zaciatok > 2500 && !r.zdroje.size && Date.now() - r.poslednyZvuk > 1500;
+            if (ticho || Date.now() - zaciatok > 10000) ukonci();
+        }, 300);
+    }
+
     async function nastroj(r, volanie) {
-        stav('Hľadám v receptoch…');
+        if (volanie.name === 'ukonci_rozhovor') {
+            koniecHlasom(r, volanie);
+            return;
+        }
+        stav(volanie.name.endsWith('_webe') || volanie.name.endsWith('_webu') ? 'Hľadám na internete…' : 'Hľadám v receptoch…');
         let odpoved;
         try {
             const data = await server('rozhovor_hladaj', { nazov: volanie.name, argumenty: JSON.stringify(volanie.args || {}) });
@@ -121,6 +138,7 @@
             mikrofonPosielaj(r);
             odpocet(r);
             stav('Počúvam. Hovor.');
+            posli(r, { realtimeInput: { text: 'Pozdrav ma a predstav sa.' } }); // Varečka začne prvá
             return;
         }
         const obsah = data.serverContent;
@@ -150,7 +168,7 @@
     }
 
     async function zacni() {
-        const r = { zdroje: new Set(), zrusene: new Set(), dalsi: 0, rad: Promise.resolve() };
+        const r = { zdroje: new Set(), zrusene: new Set(), dalsi: 0, poslednyZvuk: 0, rad: Promise.resolve() };
         relacia = r;
         tlacidloBezi(true);
         prepisEl.textContent = '';
@@ -225,6 +243,7 @@
         relacia = null;
         clearInterval(r.casovac);
         clearTimeout(r.cakanie);
+        clearInterval(r.dohravanie);
         r.prud?.getTracks().forEach((t) => t.stop());
         stichni(r);
         r.ws?.close(1000);

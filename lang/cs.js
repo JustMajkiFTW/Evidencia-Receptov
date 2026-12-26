@@ -11,6 +11,11 @@
    ======================================================================== */
 window.APP_PREKLAD = {
  "presne": {
+  "Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Nájdem recept v appke aj na internete, nič v appke nezmením. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.": "Ťukni na Začít rozhovor a mluv. Do odpovědi můžeš skočit. Najdu recept v appce i na internetu, nic v appce nezměním. Skončíš slovem „konec“. Rozhovor trvá nejvýš 5 minut.",
+  "Hovor naživo s Varečkou": "Mluv naživo s Vařečkou",
+  "Ukončujem…": "Ukončuji…",
+  "Hľadám na internete…": "Hledám na internetu…",
+  "Dnešný počet hľadaní na internete je minutý.": "Dnešní počet hledání na internetu je vyčerpaný.",
   "Rozhovor": "Rozhovor",
   "skúšobné": "zkušební",
   "Rozhovor (skúšobné)": "Rozhovor (zkušební)",

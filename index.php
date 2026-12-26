@@ -346,6 +346,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
 
         case 'rozhovor_hladaj':
             session_write_close();
+            set_time_limit(300); // hľadanie na kuchárskych weboch trvá
             $argumenty = json_decode((string) ($_POST['argumenty'] ?? ''), true);
             $result = rozhovor_nastroj($pdo, (int) $userId, (string) ($_POST['nazov'] ?? ''), is_array($argumenty) ? $argumenty : []);
             break;
@@ -2096,7 +2097,7 @@ header('X-Recepty-Offline: 1');
                     <?php if ($rozhovorVidno): ?>
                     <button type="button" class="viac-riadok" onclick="openRozhovor()" data-vyzaduje-siet>
                         <i class="bi bi-soundwave viac-ikona" aria-hidden="true"></i>
-                        <span class="viac-text">Rozhovor (skúšobné)<small>Hovor naživo, hľadá recepty</small></span>
+                        <span class="viac-text">Rozhovor (skúšobné)<small>Hovor naživo s Varečkou</small></span>
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
@@ -2156,7 +2157,7 @@ header('X-Recepty-Offline: 1');
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body asistent-rozhovor">
-                <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Zatiaľ viem len nájsť a prečítať recept, nič v appke nezmením. Rozhovor trvá najviac 5 minút.</p>
+                <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Nájdem recept v appke aj na internete, nič v appke nezmením. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.</p>
                 <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.</p>
                 <!-- počas rozhovoru len kruh (počúva / hovorí), text sa ukáže po skončení -->
                 <div class="rozhovor-gula" id="rozhovorGula" aria-hidden="true"></div>
@@ -2520,7 +2521,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
 <script src="suroviny.js?v=32"></script>
 <script src="script.js?v=100"></script>
 <?php if ($rozhovorVidno): ?>
-<script src="rozhovor.js?v=2"></script>
+<script src="rozhovor.js?v=3"></script>
 <?php endif; ?>
 </body>
 </html>
