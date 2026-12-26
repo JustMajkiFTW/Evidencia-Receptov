@@ -193,8 +193,12 @@ asistent_s_falosnou_ai() { # $1 = databáza
         local groq=()
         [ "$sluzba" = "Groq" ] && groq=(GROQ_API_KEY=testovaci-kluc)
         db_app "$1" sql "DELETE FROM ai_rozpoznania" >/dev/null # denný limit odznova pre každú službu
+        # 4.5: skúšobný Rozhovor sa overí len pri Gemini (token od falošnej AI), inde ostáva vypnutý
+        local rozhovor=()
+        rm -f "$APP"/includes/cache/limity/rozhovor*.txt
+        [ "$sluzba" = "Gemini" ] && rozhovor=(ROZHOVOR=1 ROZHOVOR_ADRESA="$ai/rozhovor" ROZHOVOR_DENNY_LIMIT=2)
         spusti_server "$1" AI_PORADIE="$poradie" GEMINI_API_KEY=testovaci-kluc ANTHROPIC_API_KEY=testovaci-kluc \
-            OPENAI_API_KEY=testovaci-kluc MISTRAL_API_KEY=testovaci-kluc "${groq[@]}" AI_ADRESA_GEMINI="$ai/gemini" \
+            OPENAI_API_KEY=testovaci-kluc MISTRAL_API_KEY=testovaci-kluc "${groq[@]}" "${rozhovor[@]}" AI_ADRESA_GEMINI="$ai/gemini" \
             AI_ADRESA_CLAUDE="$ai/claude" AI_ADRESA_OPENAI="$ai/openai" AI_ADRESA_MISTRAL="$ai/mistral" AI_ADRESA_GROQ="$ai/groq" \
             AI_MODEL_GEMINI="gemini-bez-premyslania gemini-zaloha" AI_ASISTENT_DENNY_LIMIT=21 || continue
         if ! TEST_ASISTENT_SLUZBA="$sluzba" TEST_ASISTENT_ZALOHA="$zaloha" \

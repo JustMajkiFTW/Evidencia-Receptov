@@ -53,7 +53,7 @@ porusenie() { chyba "$1"; PORUSENIA=$((PORUSENIA + 1)); }
 zmeneny() { ! git diff --quiet "$PREDOSLA" -- "$1" 2>/dev/null; }
 
 # --- Súbory v cache prehliadača ---------------------------------------------------------
-CACHOVANE=(style.css script.js suroviny.js theme.js webauthn-client.js offline.html app-icons/apple-touch-icon.png)
+CACHOVANE=(style.css script.js suroviny.js rozhovor.js rozhovor-mikrofon.js theme.js webauthn-client.js offline.html app-icons/apple-touch-icon.png)
 ZMENENE_CACHOVANE=()
 for subor in "${CACHOVANE[@]}"; do
     if [ -e "$subor" ] && zmeneny "$subor"; then

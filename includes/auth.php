@@ -54,7 +54,8 @@ const ROLY_POPIS = ['user' => 'Používateľ', 'viewer' => 'Pozerateľ (len poze
 /** Akcie appky (index.php), ktoré smie aj pozerateľ — len čítanie a jeho vlastné nastavenia. */
 const POZERATEL_AKCIE = ['get_logs', 'save_push_subscription', 'shopping_get', 'objednavky_get',
     'web_tip_priprav', 'prehliadka_hotova', 'prehliadka_stav', 'prehliadka_rada', 'hlas_priprav', 'asistent_hlas', 'jazyk_nastav',
-    'asistent', 'preklad_doplnit', 'preklad_vopred']; // AI asistentka áno, ale bez nástrojov, ktoré zapisujú (POZERATEL_BEZ_NASTROJOV)
+    'asistent', 'preklad_doplnit', 'preklad_vopred', // AI asistentka áno, ale bez nástrojov, ktoré zapisujú (POZERATEL_BEZ_NASTROJOV)
+    'rozhovor_token', 'rozhovor_hladaj']; // 4.5: Rozhovor len číta
 
 /** Nástroje AI asistentky, ktoré pozerateľ nedostane (3.8) — všetko, čo niečo zapisuje. */
 const POZERATEL_BEZ_NASTROJOV = ['pridaj_recept', 'uprav_recept', 'zapis_varenie', 'ohodnot_recept', 'pridaj_do_nakupu', 'odfot_na_nakup'];

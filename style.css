@@ -3877,3 +3877,8 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .rodina-kucharka .rodina-clen-akcie { margin-top: 0; }
 .viac-pouzivatel .badge { white-space: normal; text-align: left; } /* 4.0: „Správca rodiny · Správca appky" sa zalomí */
 .viac-rodina { font-size: 1rem; color: var(--app-muted-text); margin-top: .15rem; }
+
+/* 4.5: skúšobný Rozhovor (Gemini Live) — veľké tlačidlo pre celú šírku */
+.rozhovor-tlacidlo { width: 100%; min-height: 72px; font-size: 1.35rem; font-weight: 700; border-radius: 18px; }
+.rozhovor-prepis { display: flex; flex-direction: column; gap: .5rem; }
+.rozhovor-cas { font-size: 1.1rem; font-weight: 700; text-align: center; }

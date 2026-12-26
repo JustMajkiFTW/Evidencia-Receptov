@@ -1,0 +1,250 @@
+/* ========================================================================
+   Skúšobný Rozhovor (4.5): hlas naživo cez Gemini Live API.
+   Prehliadač sa spojí WebSocketom priamo s Google (s jednorazovým tokenom
+   z akcie 'rozhovor_token', includes/rozhovor.php), posiela mikrofón a
+   prehráva odpoveď. Keď začneš hovoriť, odpoveď hneď stíchne. Po 5 minútach,
+   zatvorení okna alebo odchode z appky sa rozhovor sám ukončí.
+   ======================================================================== */
+(function () {
+    const okno = document.getElementById('rozhovorModal');
+    if (!okno) return;
+
+    const tlacidlo = document.getElementById('rozhovorTlacidlo');
+    const stavEl = document.getElementById('rozhovorStav');
+    const casEl = document.getElementById('rozhovorCas');
+    const prepisEl = document.getElementById('rozhovorPrepis');
+
+    // Beží najviac jeden rozhovor. Každý krok po čakaní overí, či je ešte ten istý (používateľ mohol ukončiť).
+    let relacia = null;
+
+    function stav(text, chyba = false) {
+        stavEl.textContent = text;
+        stavEl.classList.toggle('text-danger', chyba);
+    }
+
+    function tlacidloBezi(bezi) {
+        tlacidlo.classList.toggle('btn-success', !bezi);
+        tlacidlo.classList.toggle('btn-danger', bezi);
+        tlacidlo.querySelector('i').className = 'bi ' + (bezi ? 'bi-stop-fill' : 'bi-mic-fill');
+        tlacidlo.querySelector('span').textContent = bezi ? 'Ukončiť rozhovor' : 'Začať rozhovor';
+    }
+
+    async function server(akcia, polia) {
+        const data = new FormData();
+        data.append('action', akcia);
+        data.append('csrf_token', csrfToken());
+        Object.entries(polia || {}).forEach(([k, v]) => data.append(k, v));
+        const odpoved = await fetch('index.php', { method: 'POST', body: data });
+        return odpoved.json();
+    }
+
+    /* ---------------- prepis na obrazovke ---------------- */
+
+    function prepis(r, kto, text) {
+        if (!text) return;
+        if (r.bublina?.kto !== kto) {
+            const el = document.createElement('div');
+            el.className = 'asistent-bublina ' + (kto === 'ja' ? 'je-pouzivatel' : 'je-asistent');
+            el.setAttribute('translate', 'no');
+            prepisEl.appendChild(el);
+            r.bublina = { kto, el };
+        }
+        r.bublina.el.textContent += text;
+        r.bublina.el.scrollIntoView({ block: 'end' });
+    }
+
+    /* ---------------- prehrávanie (24 kHz, 16-bit) ---------------- */
+
+    function prehraj(r, base64) {
+        const bajty = atob(base64);
+        const pocet = bajty.length >> 1;
+        if (!pocet) return;
+        const buffer = r.zvuk.createBuffer(1, pocet, 24000);
+        const kanal = buffer.getChannelData(0);
+        for (let i = 0; i < pocet; i++) {
+            let v = bajty.charCodeAt(2 * i) | (bajty.charCodeAt(2 * i + 1) << 8);
+            if (v >= 0x8000) v -= 0x10000;
+            kanal[i] = v / 0x8000;
+        }
+        const zdroj = r.zvuk.createBufferSource();
+        zdroj.buffer = buffer;
+        zdroj.connect(r.zvuk.destination);
+        r.dalsi = Math.max(r.dalsi, r.zvuk.currentTime + 0.05); // kúsky za sebou bez medzier
+        zdroj.start(r.dalsi);
+        r.dalsi += buffer.duration;
+        r.zdroje.add(zdroj);
+        zdroj.onended = () => r.zdroje.delete(zdroj);
+    }
+
+    /** Skočenie do reči: všetko, čo ešte malo zaznieť, sa zahodí. */
+    function stichni(r) {
+        r.zdroje.forEach((z) => { try { z.stop(); } catch (e) { /* už dohral */ } });
+        r.zdroje.clear();
+        r.dalsi = 0;
+    }
+
+    /* ---------------- spojenie ---------------- */
+
+    function posli(r, sprava) {
+        if (r.ws?.readyState === WebSocket.OPEN) r.ws.send(JSON.stringify(sprava));
+    }
+
+    function mikrofonPosielaj(r) {
+        r.uzol.port.onmessage = (udalost) => {
+            const bajty = new Uint8Array(udalost.data);
+            posli(r, { realtimeInput: { audio: { data: btoa(String.fromCharCode.apply(null, bajty)), mimeType: 'audio/pcm;rate=16000' } } });
+        };
+    }
+
+    async function nastroj(r, volanie) {
+        stav('Hľadám v receptoch…');
+        let odpoved;
+        try {
+            const data = await server('rozhovor_hladaj', { nazov: volanie.name, argumenty: JSON.stringify(volanie.args || {}) });
+            odpoved = data.success ? { result: data.vysledok } : { error: data.error };
+        } catch (e) {
+            odpoved = { error: 'Appka neodpovedá.' };
+        }
+        if (relacia !== r || r.zrusene.has(volanie.id)) return;
+        posli(r, { toolResponse: { functionResponses: [{ id: volanie.id, name: volanie.name, response: odpoved }] } });
+        stav('Počúvam. Hovor.');
+    }
+
+    function sprava(r, data) {
+        if (data.setupComplete) {
+            mikrofonPosielaj(r);
+            odpocet(r);
+            stav('Počúvam. Hovor.');
+            return;
+        }
+        const obsah = data.serverContent;
+        if (obsah) {
+            if (obsah.interrupted) stichni(r);
+            (obsah.modelTurn?.parts || []).forEach((cast) => {
+                if (cast.inlineData?.data) prehraj(r, cast.inlineData.data);
+            });
+            prepis(r, 'ja', obsah.inputTranscription?.text);
+            prepis(r, 'appka', obsah.outputTranscription?.text);
+            if (obsah.turnComplete) r.bublina = null;
+        }
+        (data.toolCall?.functionCalls || []).forEach((volanie) => nastroj(r, volanie));
+        (data.toolCallCancellation?.ids || []).forEach((id) => r.zrusene.add(id));
+    }
+
+    function odpocet(r) {
+        const koniec = Date.now() + r.sekundy * 1000;
+        const tik = () => {
+            const zostava = Math.max(0, Math.round((koniec - Date.now()) / 1000));
+            casEl.textContent = 'Zostáva ' + Math.floor(zostava / 60) + ':' + String(zostava % 60).padStart(2, '0');
+            casEl.classList.toggle('text-danger', zostava <= 30);
+            if (zostava === 0) ukonci('Uplynulo 5 minút, rozhovor sa skončil.');
+        };
+        tik();
+        r.casovac = setInterval(tik, 500);
+    }
+
+    async function zacni() {
+        const r = { zdroje: new Set(), zrusene: new Set(), dalsi: 0, rad: Promise.resolve() };
+        relacia = r;
+        tlacidloBezi(true);
+        prepisEl.textContent = '';
+        casEl.textContent = '';
+        stav('Pripájam…');
+        try {
+            const Kontext = window.AudioContext || window.webkitAudioContext;
+            if (!navigator.mediaDevices?.getUserMedia || !Kontext || !window.AudioWorkletNode) {
+                ukonci('Tento prehliadač rozhovor nepodporuje.', true);
+                return;
+            }
+            // Zvuk treba zapnúť hneď pri ťuknutí, inak ho iPhone nepustí.
+            r.zvuk = new Kontext();
+            r.zvuk.resume();
+            // Najprv mikrofón: keby ho používateľ zakázal, token sa zbytočne neminie.
+            let prud;
+            try {
+                prud = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+            } catch (e) {
+                if (relacia === r) ukonci('Appka nemá povolený mikrofón. Povoľ ho v nastaveniach prehliadača.', true);
+                return;
+            }
+            if (relacia !== r) {
+                prud.getTracks().forEach((t) => t.stop());
+                return;
+            }
+            r.prud = prud;
+            await r.zvuk.audioWorklet.addModule('rozhovor-mikrofon.js?v=1');
+            if (relacia !== r) return;
+            r.uzol = new AudioWorkletNode(r.zvuk, 'rozhovor-mikrofon', { numberOfOutputs: 0 });
+            r.zvuk.createMediaStreamSource(prud).connect(r.uzol);
+
+            const data = await server('rozhovor_token');
+            if (relacia !== r) return;
+            if (!data.success) {
+                ukonci(data.error + (data.detail ? ' (' + data.detail + ')' : ''), true);
+                return;
+            }
+            r.sekundy = data.sekundy;
+            r.ws = new WebSocket(data.ws);
+            r.ws.onopen = () => posli(r, { setup: { model: data.model } });
+            // Správy chodia ako Blob; čítajú sa po jednej, aby zvuk ostal v poradí.
+            r.ws.onmessage = (udalost) => {
+                r.rad = r.rad.then(async () => {
+                    const text = typeof udalost.data === 'string' ? udalost.data : await udalost.data.text();
+                    if (relacia === r) sprava(r, JSON.parse(text));
+                }).catch((e) => console.error('Rozhovor:', e));
+            };
+            r.ws.onclose = (udalost) => {
+                if (relacia !== r) return;
+                console.warn('Rozhovor: spojenie zavreté', udalost.code, udalost.reason);
+                ukonci('Spojenie sa prerušilo. Skús to znova.', true);
+            };
+            // Keby Google neodpovedal na nastavenie, nečakáme donekonečna.
+            r.cakanie = setTimeout(() => {
+                if (relacia === r && !r.casovac) ukonci('Spojenie sa nepodarilo. Skús to znova.', true);
+            }, 15000);
+            // Obrazovka nech počas rozhovoru nezhasne (kde to prehliadač vie).
+            navigator.wakeLock?.request('screen').then((zamok) => {
+                if (relacia === r) r.zamok = zamok;
+                else zamok.release();
+            }).catch(() => {});
+        } catch (e) {
+            console.error('Rozhovor:', e);
+            if (relacia === r) ukonci('Rozhovor sa nepodarilo začať. Skús to znova.', true);
+        }
+    }
+
+    function ukonci(text = 'Rozhovor sa skončil.', chyba = false) {
+        const r = relacia;
+        if (!r) return;
+        relacia = null;
+        clearInterval(r.casovac);
+        clearTimeout(r.cakanie);
+        r.prud?.getTracks().forEach((t) => t.stop());
+        stichni(r);
+        r.ws?.close(1000);
+        r.zvuk?.close().catch(() => {});
+        r.zamok?.release().catch(() => {});
+        casEl.textContent = '';
+        tlacidloBezi(false);
+        stav(text, chyba);
+    }
+
+    tlacidlo.addEventListener('click', () => (relacia ? ukonci() : zacni()));
+    okno.addEventListener('hide.bs.modal', () => ukonci());
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) ukonci('Rozhovor sa skončil, lebo appka nebola na obrazovke.');
+    });
+    window.addEventListener('pagehide', () => ukonci());
+
+    /** Tlačidlá v ponuke: najprv zavrie otvorené okno (Viac na telefóne), potom otvorí Rozhovor. */
+    window.openRozhovor = function () {
+        const modal = bootstrap.Modal.getOrCreateInstance(okno);
+        const otvorene = document.querySelector('.modal.show');
+        if (otvorene && otvorene !== okno) {
+            otvorene.addEventListener('hidden.bs.modal', () => modal.show(), { once: true });
+            bootstrap.Modal.getInstance(otvorene)?.hide();
+        } else {
+            modal.show();
+        }
+    };
+})();

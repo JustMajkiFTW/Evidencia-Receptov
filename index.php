@@ -9,6 +9,7 @@ require_once __DIR__ . '/includes/vyziva.php'; // výživové hodnoty (verzia 3.
 require_once __DIR__ . '/includes/hlas.php'; // AI hlas asistenta (verzia 3.5)
 require_once __DIR__ . '/includes/weby.php'; // kuchárske weby (3.9), tip na dnešný obed (3.24)
 require_once __DIR__ . '/includes/zdielanie.php'; // spriatelené rodiny (4.2)
+require_once __DIR__ . '/includes/rozhovor.php'; // skúšobný Rozhovor cez Gemini Live (4.5)
 // ?recept=ID (odkaz z upozornenia) otvorí náhľad daného receptu. Ak treba najprv
 // prihlásenie, číslo receptu sa prenesie cez login.php a vráti späť sem.
 $openRecipeId = (isset($_GET['recept']) && ctype_digit((string) $_GET['recept'])) ? (int) $_GET['recept'] : 0;
@@ -43,7 +44,7 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         'shopping_get', 'shopping_add_recipe', 'shopping_add_item', 'shopping_toggle', 'shopping_delete', 'shopping_clear', 'shopping_set_qty', 'prehliadka_hotova', 'prehliadka_stav', 'prehliadka_rada',
         'ai_rozpoznaj', 'objednavky_get', 'objednavka_ulozit', 'objednavka_zmazat', 'objednavka_hodnotit',
         'ai_pripojenia_get', 'ai_pripojenie_vytvor', 'ai_pripojenie_zrus', 'asistent', 'asistent_hlas', 'hlas_priprav',
-        'web_do_nakupu', 'web_recept', 'web_tip_priprav', 'jazyk_nastav', 'preklad_doplnit', 'preklad_vopred'], true)
+        'web_do_nakupu', 'web_recept', 'web_tip_priprav', 'jazyk_nastav', 'preklad_doplnit', 'preklad_vopred', 'rozhovor_token', 'rozhovor_hladaj'], true)
         && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
@@ -336,6 +337,19 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
             }
             break;
 
+        /* ---------------- Rozhovor cez Gemini Live (includes/rozhovor.php, 4.5) ---------------- */
+        case 'rozhovor_token':
+            session_write_close();
+            $meno = trim((string) ($user['full_name'] ?? '')) ?: (string) ($user['username'] ?? '');
+            $result = rozhovor_token((int) $userId, explode(' ', $meno)[0], is_admin());
+            break;
+
+        case 'rozhovor_hladaj':
+            session_write_close();
+            $argumenty = json_decode((string) ($_POST['argumenty'] ?? ''), true);
+            $result = rozhovor_nastroj($pdo, (int) $userId, (string) ($_POST['nazov'] ?? ''), is_array($argumenty) ? $argumenty : []);
+            break;
+
         /* ---------------- AI asistent cez MCP (includes/mcp.php, verzia 2.6) ---------------- */
         case 'ai_pripojenia_get':
         case 'ai_pripojenie_vytvor':
@@ -599,6 +613,8 @@ $asistentEnabled = $aiEnabled;
 // (style.css body.je-pozeratel). AI asistentku má, ale len na hľadanie a pozeranie (POZERATEL_BEZ_NASTROJOV).
 $pozeratel = je_pozeratel();
 $asistentVidno = $asistentEnabled;
+// Skúšobný Rozhovor (4.5): len so zapnutým ROZHOVOR=1 v .env, inak sa nikde neukáže.
+$rozhovorVidno = $currentUserId !== null && rozhovor_dostupny();
 // Oslovenie v mobilnej hlavičke: krstné meno (prvé slovo celého mena), inak prihlasovacie meno.
 $menoOslovenie = trim((string) ($user['full_name'] ?? ''));
 $menoOslovenie = $menoOslovenie !== '' ? explode(' ', $menoOslovenie)[0] : (string) ($user['username'] ?? '');
@@ -794,7 +810,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=86">
+    <link rel="stylesheet" href="style.css?v=87">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -822,6 +838,11 @@ header('X-Recepty-Offline: 1');
     <?php if ($asistentVidno): ?>
     <button type="button" class="btn app-bocna-asistent" onclick="openAsistent()" data-vyzaduje-siet>
         <i class="bi bi-stars" aria-hidden="true"></i>AI <?= ASISTENT_MENO ?>
+    </button>
+    <?php endif; ?>
+    <?php if ($rozhovorVidno): ?>
+    <button type="button" class="btn app-bocna-asistent" onclick="openRozhovor()" data-vyzaduje-siet>
+        <i class="bi bi-soundwave" aria-hidden="true"></i>Rozhovor
     </button>
     <?php endif; ?>
     <!-- Recepty a Objednané jedlo sú dve stránky v hlavnom obsahu, prepína ich script.js (data-stranka) -->
@@ -2072,6 +2093,13 @@ header('X-Recepty-Offline: 1');
                         <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
+                    <?php if ($rozhovorVidno): ?>
+                    <button type="button" class="viac-riadok" onclick="openRozhovor()" data-vyzaduje-siet>
+                        <i class="bi bi-soundwave viac-ikona" aria-hidden="true"></i>
+                        <span class="viac-text">Rozhovor (skúšobné)<small>Hovor naživo, hľadá recepty</small></span>
+                        <i class="bi bi-chevron-right viac-sipka" aria-hidden="true"></i>
+                    </button>
+                    <?php endif; ?>
                     <?php if ($aiAsistentEnabled): ?>
                     <button type="button" class="viac-riadok" onclick="openAiAsistent()" data-vyzaduje-siet>
                         <i class="bi bi-plug viac-ikona" aria-hidden="true"></i>
@@ -2117,6 +2145,33 @@ header('X-Recepty-Offline: 1');
         </div>
     </div>
 </div>
+<?php if ($rozhovorVidno): ?>
+<!-- ================= MODAL: Rozhovor (4.5, skúšobné) — ovláda rozhovor.js ================= -->
+<div class="modal fade" id="rozhovorModal" tabindex="-1" aria-hidden="true" aria-labelledby="rozhovorTitle">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content asistent">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rozhovorTitle"><i class="bi bi-soundwave me-2 text-warning" aria-hidden="true"></i>Rozhovor
+                    <small class="asistent-podtitul">skúšobné</small></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
+            </div>
+            <div class="modal-body asistent-rozhovor">
+                <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Zatiaľ viem len nájsť a prečítať recept, nič v appke nezmením. Rozhovor trvá najviac 5 minút.</p>
+                <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.</p>
+                <div id="rozhovorPrepis" class="rozhovor-prepis" aria-live="off"></div>
+            </div>
+            <div class="asistent-pata">
+                <div class="asistent-stav" id="rozhovorStav" role="status">Mikrofón je vypnutý.</div>
+                <div class="rozhovor-cas" id="rozhovorCas"></div>
+                <button type="button" class="btn btn-success btn-lg rozhovor-tlacidlo" id="rozhovorTlacidlo">
+                    <i class="bi bi-mic-fill" aria-hidden="true"></i> <span>Začať rozhovor</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php if ($asistentEnabled): ?>
 <!-- ================= MODAL: AI asistent (verzia 2.7) =================
      Mikrofón → rozpoznanie reči v prehliadači (inak diktovanie z klávesnice) →
@@ -2462,6 +2517,9 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
 </script>
 <script src="suroviny.js?v=32"></script>
 <script src="script.js?v=100"></script>
+<?php if ($rozhovorVidno): ?>
+<script src="rozhovor.js?v=1"></script>
+<?php endif; ?>
 </body>
 </html>
 <?php

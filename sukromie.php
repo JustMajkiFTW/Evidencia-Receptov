@@ -9,6 +9,7 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/ai.php';
 require_once __DIR__ . '/includes/hlas.php';
+require_once __DIR__ . '/includes/rozhovor.php';
 
 $prihlaseny = is_logged_in();
 
@@ -46,7 +47,7 @@ $aiSluzby = array_values(array_unique($aiSluzby));
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/400.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=86">
+    <link rel="stylesheet" href="style.css?v=87">
 </head>
 <body>
 <main class="sukromie">
@@ -104,6 +105,11 @@ $aiSluzby = array_values(array_unique($aiSluzby));
     <p>Väčšina týchto služieb je v USA, Mistral je v Európskej únii. V otázke môžu byť aj mená členov rodiny a história varenia. Fotky sa pred odoslaním zmenšia a odstráni sa z nich poloha.</p>
     <p>Do USA sa údaje posielajú podľa dohody EÚ a USA o ochrane údajov alebo štandardných zmluvných doložiek.</p>
     <p>Varečka je umelá inteligencia. Môže sa pomýliť, preto si recept vždy skontroluj.</p>
+    <?php endif; ?>
+
+    <?php if (ai_env('ROZHOVOR') === '1' && rozhovor_kluc() !== ''): // 4.5 ?>
+    <h2>Rozhovor naživo (skúšobné)</h2>
+    <p>Keď začneš Rozhovor, tvoj hlas ide z telefónu priamo do služby Google Gemini. Google dostane aj tvoje krstné meno a recepty, ktoré v rozhovore hľadáš. Appka si zvuk ani prepis neukladá.</p>
     <?php endif; ?>
 
     <h2>Ďalšie služby</h2>

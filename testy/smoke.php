@@ -512,6 +512,30 @@ if ($rezim === 'asistent') {
     }
     over($odmietol, 'Po minutí denného limitu asistent odmietne', $o->popis());
 
+    // 4.5: skúšobný Rozhovor (Gemini Live) — zapnutý len v behu s Gemini, inde sa nesmie ukázať ani odpovedať.
+    if ($sluzba === 'Gemini') {
+        echo "\nRozhovor (Gemini Live)\n";
+        over(str_contains($stranka, 'id="rozhovorModal"') && str_contains($stranka, 'rozhovor.js'), 'So zapnutým ROZHOVOR je v appke okno Rozhovor');
+        over(akcia($p, 'zly-token', 'rozhovor_token')->kod === 403, 'Token pre Rozhovor bez CSRF tokenu appka nevydá');
+        $o = akcia($p, $csrf, 'rozhovor_token');
+        over(uspech($o) && ($o->json()['sekundy'] ?? 0) === 300 && str_starts_with((string) ($o->json()['ws'] ?? ''), 'ws://')
+            && str_ends_with((string) ($o->json()['ws'] ?? ''), 'BidiGenerateContentConstrained?access_token=auth_tokens%2Ftestovaci')
+            && !str_contains($o->telo, 'testovaci-kluc'), 'Appka vydá jednorazový token bez kľúča k API, rozhovor najviac 5 minút', $o->popis());
+        $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'zobraz_recept', 'argumenty' => json_encode(['id' => $receptId])]);
+        over(uspech($o) && str_contains((string) ($o->json()['vysledok'] ?? ''), 'Suroviny:'), 'Rozhovor prečíta recept', $o->popis());
+        $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'najdi_recepty', 'argumenty' => json_encode(['dotaz' => $znacka])]);
+        over(uspech($o) && str_contains((string) ($o->json()['vysledok'] ?? ''), "#$receptId "), 'Rozhovor nájde recept', $o->popis());
+        $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'pridaj_do_nakupu', 'argumenty' => '{}']);
+        over(($o->json()['success'] ?? null) === false, 'Nástroj, ktorý zapisuje, Rozhovor nespustí', $o->popis());
+        akcia($p, $csrf, 'rozhovor_token'); // druhý z dvoch povolených
+        $o = akcia($p, $csrf, 'rozhovor_token');
+        over(($o->json()['success'] ?? null) === false && str_contains((string) ($o->json()['error'] ?? ''), 'minutý'),
+            'Po minutí denného limitu appka ďalší token nevydá', $o->popis());
+    } else {
+        over(!str_contains($stranka, 'id="rozhovorModal"') && (akcia($p, $csrf, 'rozhovor_token')->json()['success'] ?? null) === false,
+            'Bez ROZHOVOR=1 Rozhovor v appke nie je a token sa nevydá');
+    }
+
     akcia($p, $csrf, 'delete_recipe', ['recipe_id' => $receptId]);
     echo "\n" . ($chyby === 0 ? "Všetky kontroly prešli.\n" : "Počet zlyhaných kontrol: $chyby\n");
     exit($chyby === 0 ? 0 : 1);

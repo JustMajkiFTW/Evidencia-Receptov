@@ -34,6 +34,23 @@ if (preg_match('/"(args|input)":\[\]/', $surove, $mm)) {
     exit;
 }
 
+// 4.5: token pre Rozhovor (Gemini Live) — ako skutočné API: kľúč v hlavičke a celé nastavenie zamknuté v tokene.
+if ($cesta === '/rozhovor/v1beta/auth_tokens') {
+    $nastavenie = $telo['bidiGenerateContentSetup'] ?? [];
+    $nastroje = array_column($nastavenie['tools'][0]['functionDeclarations'] ?? [], 'name');
+    if (($_SERVER['HTTP_X_GOOG_API_KEY'] ?? '') === '' || ($telo['uses'] ?? null) !== 1 || isset($telo['fieldMask'])
+            || empty($telo['expireTime']) || empty($telo['newSessionExpireTime'])
+            || strtotime($telo['expireTime']) - time() > 360
+            || ($nastavenie['model'] ?? '') !== 'models/gemini-4-live' || $nastroje !== ['najdi_recepty', 'zobraz_recept']
+            || !str_contains($surove, '"inputAudioTranscription":{}')) {
+        http_response_code(400);
+        echo json_encode(['error' => ['code' => 400, 'message' => 'Zlá požiadavka o token']]);
+        exit;
+    }
+    echo json_encode(['name' => 'auth_tokens/testovaci']);
+    exit;
+}
+
 /** Text za značkou TEXT: v testovacej nahrávke (skutočná AI by reč prepísala). */
 function prepis_nahravky(string $data): string
 {

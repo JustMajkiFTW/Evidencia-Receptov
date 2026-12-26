@@ -211,6 +211,19 @@ Keď poprosíš „ulož mi to do poznámok" (recept, nákup…), pri odpovedi s
 
 Všetko, čo asistent zapíše, je pod menom prihláseného používateľa, nový recept má v histórii „Pridané cez AI asistenta" a ostatným príde upozornenie (aj pri pridaní do nákupu). Rozhovor si pamätá posledných 12 správ, kým je okno otvorené. Keď služba zlyhá skôr, než asistent niečo zapísal, skúsi sa ďalšia v poradí.
 
+## Rozhovor naživo (skúšobný režim)
+
+Od verzie 4.5 je popri Varečke skúšobný **Rozhovor** cez Gemini Live API: hovorí sa naživo, do odpovede sa dá skočiť a po 5 minútach sa rozhovor sám ukončí. Zatiaľ vie len **nájsť a prečítať recept**, nič nemení. Varečky sa netýka.
+
+Zapína sa v `includes/.env` riadkom `ROZHOVOR=1` s kľúčom `GEMINI_API_KEY` (ďalšie voľby sú v `includes/.env.example`). Potom pribudne „Rozhovor“ v bočnej ponuke a v okne Viac. Mikrofón funguje len cez HTTPS alebo na `localhost`.
+
+Pred zapnutím:
+
+- Podľa [podmienok Gemini API](https://ai.google.dev/gemini-api/terms) treba pre používateľov v EÚ **platený kľúč** a appku s Gemini API nesmú používať ľudia mladší ako 18 rokov. `ROZHOVOR_LEN_ADMIN=1` ho ukáže len správcovi appky.
+- Rozhovor sa platí podľa dĺžky a Google pri každej odpovedi účtuje aj doterajšiu históriu — v Google konzole si nastav strop výdavkov.
+
+Ako to funguje: kľúč ostáva na serveri. Akcia `rozhovor_token` (prihlásenie, CSRF, denný limit) vypýta od Google jednorazový token a zamkne doň model, pokyny aj nástroje. Token platí na začatie 1 minútu a po 5,5 minúte Google správy odmietne. Prehliadač sa potom spojí WebSocketom priamo s Google. Volanie nástroja pošle prehliadač serveru (`rozhovor_hladaj`), ten hľadá len v receptoch vlastnej rodiny.
+
 ## Kuchárky v PDF
 
 Rodinné kuchárky v PDF sa dajú dať appke „prečítať". Potrebuje `sql/migracia-2.8.sql`, v `.env` nič netreba.
@@ -371,6 +384,7 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 | `mcp.php` | Vstup pre AI asistenta (MCP): overí kľúč z adresy a odpovie na správy JSON-RPC. Bez session a bez prihlásenia. |
 | `script.js` | Logika hlavnej stránky v prehliadači, aj rozloženie pre telefón a PC. Stránky Recepty a Objednané jedlo (`index.php#objednane`) sa prepínajú bez načítania, tlačidlo Späť v prehliadači funguje. Adresa `index.php?otvor=pridat`, `nakup`, `viac` alebo `objednavky` otvorí príslušné okno (odkazy zo Správy). |
 | `suroviny.js` | Výber surovín, kľúč suroviny, návrh pri preklepe a prepočet jednotiek. |
+| `rozhovor.js`, `rozhovor-mikrofon.js` | Skúšobný Rozhovor v prehliadači: mikrofón (16 kHz), WebSocket na Gemini Live, prehrávanie, skočenie do reči, limit 5 minút. |
 | `theme.js`, `webauthn-client.js`, `style.css` | Motív a prepnutie na HTTPS, biometria v prehliadači, štýly. |
 | `sw.js`, `manifest.json`, `offline.html` | PWA: cache, kópia receptov na čítanie bez internetu, príjem upozornení. |
 | `instalacia.js` | Inštalácia appky na plochu (3.8): obrazovka na prihlásení na telefóne v prehliadači, okno vo Viac, tlačidlo na PC; registruje service worker aj na prihlásení. |
@@ -387,6 +401,7 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 | `includes/webpush.php` | Odosielanie upozornení (šifrovanie a podpis cez openssl a curl). |
 | `includes/objednavky.php` | Objednané jedlo: načítanie, kontrola a uloženie objednávok aj s fotkou, kto ich môže zmazať. |
 | `includes/ai.php` | Recept z fotky: volanie AI služieb, kontrola odpovede, párovanie surovín, denný limit. |
+| `includes/rozhovor.php` | Skúšobný Rozhovor: jednorazový token pre Gemini Live, nastavenie rozhovoru, nástroje len na čítanie, denný limit. |
 | `includes/asistent.php` | AI asistent: rozhovor s AI (Gemini, Claude, OpenAI) s volaním nástrojov appky, prepis nahrávky z iPhonu, text do poznámok, nákup z fotky, denný limit. |
 | `includes/hlas.php` | AI hlas asistenta (3.5): zvuk z Gemini TTS (PCM zabalené do WAV) alebo Google Cloud TTS (MP3), uložené zvuky v `includes/cache/hlas/`, preskočenie služby po minutom limite. |
 | `includes/vyziva.php` | Výživové hodnoty: prepočet dávok na gramy, výpočet receptu na porciu, odhad hodnôt surovín cez AI, uloženie a kontrola. |
@@ -531,6 +546,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
+- **4.5** **Rozhovor naživo (skúšobný):** hlasový rozhovor cez Gemini Live, do odpovede sa dá skočiť, zatiaľ len hľadá a číta recepty, po 5 minútach sa ukončí. Zapína sa `ROZHOVOR=1`, predvolene je vypnutý. Databáza sa nemení.
 - **4.4.2** Pri pridávaní a úprave receptu je jeden dátum **Kedy varené** (Dnes / Včera) pod fotkou. Nová fotka dostane ten istý dátum, staršie si nechajú svoj. Databáza sa nemení.
 - **4.4** **Tip z webu:** zásobník 60 receptov (mäsité, bezmäsité, polievky aj dezerty), každý týždeň iných 12, tlačidlo Iný tip. Dopĺňa sa sám na pozadí, väčšinou bez AI.
 - **4.3** **Bezpečnosť a súkromie:** umelú inteligenciu a kuchárky v PDF povoľuje novej rodine správca appky (Správa → Rodiny). Heslo sa nedá hádať z mnohých adries. Odtlačok sa pridá len po zadaní hesla a obnova hesla zruší staré odtlačky aj kľúče Claude. Doplnená Ochrana súkromia. Treba `sql/migracia-4.3.sql`.
