@@ -41,7 +41,8 @@ if ($cesta === '/rozhovor/v1beta/auth_tokens') {
     if (($_SERVER['HTTP_X_GOOG_API_KEY'] ?? '') === '' || ($telo['uses'] ?? null) !== 1 || isset($telo['fieldMask'])
             || empty($telo['expireTime']) || empty($telo['newSessionExpireTime'])
             || strtotime($telo['expireTime']) - time() > 360
-            || ($nastavenie['model'] ?? '') !== 'models/gemini-4-live' || array_diff(['najdi_recepty', 'zobraz_recept', 'ukonci_rozhovor', 'hladaj_na_webe', 'recept_z_webu'], $nastroje)
+            || ($nastavenie['model'] ?? '') !== 'models/gemini-4-live' || array_diff(['najdi_recepty', 'zobraz_recept', 'pridaj_recept', 'pridaj_do_nakupu', 'priprav_na_ulozenie', 'ukaz_na_obrazovke',
+                'ukonci_rozhovor', 'hladaj_na_webe', 'recept_z_webu'], $nastroje)
             || !str_contains($nastavenie['systemInstruction']['parts'][0]['text'] ?? '', 'Voláš sa Varečka')
             || !str_contains($surove, '"inputAudioTranscription":{}')) {
         http_response_code(400);

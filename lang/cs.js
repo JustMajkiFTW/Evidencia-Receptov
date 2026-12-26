@@ -11,7 +11,8 @@
    ======================================================================== */
 window.APP_PREKLAD = {
  "presne": {
-  "Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Nájdem recept v appke aj na internete, nič v appke nezmením. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.": "Ťukni na Začít rozhovor a mluv. Do odpovědi můžeš skočit. Najdu recept v appce i na internetu, nic v appce nezměním. Skončíš slovem „konec“. Rozhovor trvá nejvýš 5 minut.",
+  "Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Viem to isté ako Varečka: recepty, nákup, varenie aj internet. Pred uložením receptu sa opýtam. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.": "Ťukni na Začít rozhovor a mluv. Do odpovědi můžeš skočit. Umím to samé co Vařečka: recepty, nákup, vaření i internet. Před uložením receptu se zeptám. Skončíš slovem „konec“. Rozhovor trvá nejvýše 5 minut.",
+  "Zapisujem…": "Zapisuji…",
   "Hovor naživo s Varečkou": "Mluv naživo s Vařečkou",
   "Ukončujem…": "Ukončuji…",
   "Hľadám na internete…": "Hledám na internetu…",
@@ -40,7 +41,7 @@ window.APP_PREKLAD = {
   "Dnešný počet rozhovorov je minutý. Zajtra to pôjde znova.": "Dnešní počet rozhovorů je vyčerpaný. Zítra to půjde znovu.",
   "Rozhovor sa teraz nedá začať. Skús to o chvíľu.": "Rozhovor se teď nedá začít. Zkus to za chvíli.",
   "Rozhovor naživo (skúšobné)": "Rozhovor naživo (zkušební)",
-  "Keď začneš Rozhovor, tvoj hlas ide z telefónu priamo do služby Google Gemini. Google dostane aj tvoje krstné meno a recepty, ktoré v rozhovore hľadáš. Appka si zvuk ani prepis neukladá.": "Když začneš Rozhovor, tvůj hlas jde z telefonu přímo do služby Google Gemini. Google dostane i tvoje křestní jméno a recepty, které v rozhovoru hledáš. Appka si zvuk ani přepis neukládá.",
+  "Keď začneš Rozhovor, tvoj hlas ide z telefónu priamo do služby Google Gemini. Google dostane aj tvoje krstné meno a to, čo si v rozhovore vypýtaš alebo zapíšeš: recepty, nákupný zoznam, históriu varenia (aj s menami, kto varil) a kuchárky. Appka si zvuk ani prepis neukladá.": "Když začneš Rozhovor, tvůj hlas jde z telefonu přímo do služby Google Gemini. Google dostane i tvoje křestní jméno a to, co si v rozhovoru vyžádáš nebo zapíšeš: recepty, nákupní seznam, historii vaření (i se jmény, kdo vařil) a kuchařky. Appka si zvuk ani přepis neukládá.",
   "Tip z webu": "Tip z webu",
   "Hydina": "Drůbež",
   "Bravčové": "Vepřové",

@@ -213,7 +213,7 @@ Všetko, čo asistent zapíše, je pod menom prihláseného používateľa, nov�
 
 ## Rozhovor naživo (skúšobný režim)
 
-Od verzie 4.5 je popri Varečke skúšobný **Rozhovor** cez Gemini Live API: hovorí sa naživo (na obrazovke je len pulzujúci kruh, prepis sa ukáže po skončení), do odpovede sa dá skočiť a po 5 minútach sa rozhovor sám ukončí. Predstaví sa ako Varečka, vie **nájsť a prečítať recept** v appke aj na kuchárskych weboch zo Správy → Kuchárske weby (najviac 20 hľadaní na webe za deň), nič nemení a na „koniec“ rozhovor ukončí. Pôvodnej Varečky sa netýka.
+Od verzie 4.5 je popri Varečke skúšobný **Rozhovor** cez Gemini Live API: hovorí sa naživo (na obrazovke je len pulzujúci kruh, prepis sa ukáže po skončení), do odpovede sa dá skočiť a po 5 minútach sa rozhovor sám ukončí. Predstaví sa ako Varečka, má **tie isté nástroje a práva ako Varečka** (recepty, úpravy, varenie, hodnotenie, nákup aj z fotky, poznámky, kuchárky, weby — najviac 20 hľadaní na webe za deň; pozerateľ len pozerá), po česky hovorí po česky a na „koniec“ rozhovor ukončí. Recept zapíše až po potvrdení; čo sa nedá povedať, ukáže na obrazovke.
 
 Zapína sa v `includes/.env` riadkom `ROZHOVOR=1` s kľúčom `GEMINI_API_KEY` (ďalšie voľby sú v `includes/.env.example`). Potom pribudne „Rozhovor“ v bočnej ponuke a v okne Viac. Mikrofón funguje len cez HTTPS alebo na `localhost`.
 
@@ -546,7 +546,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
-- **4.5** **Rozhovor naživo (skúšobný):** hlasový rozhovor cez Gemini Live, do odpovede sa dá skočiť, predstaví sa ako Varečka, hľadá a číta recepty v appke aj na kuchárskych weboch, na „koniec“ alebo po 5 minútach sa ukončí. Zapína sa `ROZHOVOR=1`, predvolene je vypnutý. Databáza sa nemení.
+- **4.5** **Rozhovor naživo (skúšobný):** hlasový rozhovor cez Gemini Live, do odpovede sa dá skočiť, predstaví sa ako Varečka, má tie isté nástroje a práva ako ona, na „koniec“ alebo po 5 minútach sa ukončí. Zapína sa `ROZHOVOR=1`, predvolene je vypnutý. Databáza sa nemení.
 - **4.4.2** Pri pridávaní a úprave receptu je jeden dátum **Kedy varené** (Dnes / Včera) pod fotkou. Nová fotka dostane ten istý dátum, staršie si nechajú svoj. Databáza sa nemení.
 - **4.4** **Tip z webu:** zásobník 60 receptov (mäsité, bezmäsité, polievky aj dezerty), každý týždeň iných 12, tlačidlo Iný tip. Dopĺňa sa sám na pozadí, väčšinou bez AI.
 - **4.3** **Bezpečnosť a súkromie:** umelú inteligenciu a kuchárky v PDF povoľuje novej rodine správca appky (Správa → Rodiny). Heslo sa nedá hádať z mnohých adries. Odtlačok sa pridá len po zadaní hesla a obnova hesla zruší staré odtlačky aj kľúče Claude. Doplnená Ochrana súkromia. Treba `sql/migracia-4.3.sql`.

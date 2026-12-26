@@ -293,14 +293,10 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         case 'asistent':
             // Odpoveď AI môže trvať aj desiatky sekúnd — session uvoľníme, aby appka medzitým nečakala.
             session_write_close();
-            $menoAsistent = trim((string) ($user['full_name'] ?? '')) !== '' ? $user['full_name'] : ($user['username'] ?? 'Niekto');
             $historia = json_decode((string) ($_POST['historia'] ?? '[]'), true);
             $otazka = (string) ($_POST['text'] ?? '');
             $prepis = null;
-            $asistentPripojenie = [
-                'id' => 0, 'nazov' => 'AI asistent', 'user_id' => $userId, 'meno' => $menoAsistent, 'role' => je_pozeratel() ? 'viewer' : (($user['role'] ?? 'user') === 'viewer' ? 'user' : ($user['role'] ?? 'user')), // 4.0: pozerateľ podľa roly v rodine
-                'poznamka' => 'Pridané cez AI asistenta', 'cez' => 'AI asistenta',
-            ];
+            $asistentPripojenie = asistent_pripojenie($user, (int) $userId);
             // 3.1: fotka do nákupu (po nástroji odfot_na_nakup telefón pošle fotku namiesto otázky)
             if (!empty($_FILES['fotka']['name']) && ($_POST['ucel'] ?? '') === 'nakup') {
                 if (je_pozeratel()) { // 3.8: pozerateľ do nákupu nepridáva
@@ -340,15 +336,15 @@ if (in_array($action, ['add_recipe', 'update_recipe', 'mark_made', 'delete_recip
         /* ---------------- Rozhovor cez Gemini Live (includes/rozhovor.php, 4.5) ---------------- */
         case 'rozhovor_token':
             session_write_close();
-            $meno = trim((string) ($user['full_name'] ?? '')) ?: (string) ($user['username'] ?? '');
-            $result = rozhovor_token((int) $userId, explode(' ', $meno)[0], is_admin());
+            $result = rozhovor_token($pdo, asistent_pripojenie($user, (int) $userId), is_admin());
             break;
 
         case 'rozhovor_hladaj':
             session_write_close();
             set_time_limit(300); // hľadanie na kuchárskych weboch trvá
             $argumenty = json_decode((string) ($_POST['argumenty'] ?? ''), true);
-            $result = rozhovor_nastroj($pdo, (int) $userId, (string) ($_POST['nazov'] ?? ''), is_array($argumenty) ? $argumenty : []);
+            $result = rozhovor_nastroj($pdo, asistent_pripojenie($user, (int) $userId), (string) ($_POST['nazov'] ?? ''),
+                is_array($argumenty) ? $argumenty : [], ($_POST['po_webe'] ?? '') === '1');
             break;
 
         /* ---------------- AI asistent cez MCP (includes/mcp.php, verzia 2.6) ---------------- */
@@ -811,7 +807,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=88">
+    <link rel="stylesheet" href="style.css?v=89">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2157,10 +2153,12 @@ header('X-Recepty-Offline: 1');
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body asistent-rozhovor">
-                <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Nájdem recept v appke aj na internete, nič v appke nezmením. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.</p>
+                <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Viem to isté ako Varečka: recepty, nákup, varenie aj internet. Pred uložením receptu sa opýtam. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.</p>
                 <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.</p>
                 <!-- počas rozhovoru len kruh (počúva / hovorí), text sa ukáže po skončení -->
                 <div class="rozhovor-gula" id="rozhovorGula" aria-hidden="true"></div>
+                <!-- čo Varečka dala na obrazovku a tlačidlá (poznámky, fotka) — vidno aj počas rozhovoru -->
+                <div id="rozhovorVystup" class="rozhovor-vystup"></div>
                 <div id="rozhovorPrepis" class="rozhovor-prepis" aria-live="off"></div>
             </div>
             <div class="asistent-pata">
@@ -2519,9 +2517,9 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
     window.APP_OBJEDNAVKY_ZNAKY = <?= json_encode(OBJEDNAVKY_ZNAKY, JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="suroviny.js?v=32"></script>
-<script src="script.js?v=100"></script>
+<script src="script.js?v=101"></script>
 <?php if ($rozhovorVidno): ?>
-<script src="rozhovor.js?v=3"></script>
+<script src="rozhovor.js?v=4"></script>
 <?php endif; ?>
 </body>
 </html>

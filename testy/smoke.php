@@ -526,7 +526,13 @@ if ($rezim === 'asistent') {
         $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'najdi_recepty', 'argumenty' => json_encode(['dotaz' => $znacka])]);
         over(uspech($o) && str_contains((string) ($o->json()['vysledok'] ?? ''), "#$receptId "), 'Rozhovor nájde recept', $o->popis());
         $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'pridaj_do_nakupu', 'argumenty' => '{}']);
-        over(($o->json()['success'] ?? null) === false, 'Nástroj, ktorý zapisuje, Rozhovor nespustí', $o->popis());
+        over(($o->json()['chyba'] ?? null) === true && ($o->json()['zmeny'] ?? false) === false, 'Zápis bez údajov Rozhovor neurobí', $o->popis());
+        $polozka = ['suroviny' => [['nazov' => 'Mlieko', 'mnozstvo' => 1, 'jednotka' => 'l']]];
+        $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'pridaj_do_nakupu', 'argumenty' => json_encode($polozka), 'po_webe' => '1']);
+        over(str_starts_with((string) ($o->json()['vysledok'] ?? ''), 'Nezapísané') && ($o->json()['zmeny'] ?? false) === false,
+            'Po čítaní z webu Rozhovor v tom istom ťahu nezapíše', $o->popis());
+        $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'pridaj_do_nakupu', 'argumenty' => json_encode($polozka)]);
+        over(uspech($o) && ($o->json()['zmeny'] ?? null) === true, 'Rozhovor pridá do nákupu ako Varečka', $o->popis());
         $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'recept_z_webu', 'argumenty' => json_encode(['url' => 'https://example.com/recept'])]);
         over(uspech($o) && !str_contains((string) ($o->json()['vysledok'] ?? ''), 'Suroviny:'), 'Rozhovor nečíta web, ktorý v appke nie je', $o->popis());
         akcia($p, $csrf, 'rozhovor_token'); // druhý z dvoch povolených

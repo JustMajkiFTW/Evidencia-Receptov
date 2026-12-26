@@ -3947,6 +3947,89 @@ function openAiAsistent() {
     if (aiAsistent) aiAsistent.otvor();
 }
 
+/* ---------- Spoločné pre Varečku a Rozhovor (rozhovor.js, 4.5) ---------- */
+
+/** Tlačidlo „Uložiť do poznámok": zdieľanie telefónu (Poznámky, Google Keep…), inak kopírovanie. */
+function tlacidloExportu(exportData) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'asistent-export';
+    btn.innerHTML = '<i class="bi bi-journal-arrow-down" aria-hidden="true"></i>Uložiť do poznámok';
+    btn.addEventListener('click', async () => {
+        const text = exportData.nazov + '\n\n' + exportData.text;
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: exportData.nazov, text });
+                return;
+            } catch (err) {
+                if (err && err.name === 'AbortError') return; // zavrel ponuku zdieľania
+            }
+        }
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast('Skopírované. Otvor Poznámky alebo Google Keep a vlož to.');
+        } catch (err) {
+            showToast('Zdieľanie tu nejde. Text je v odpovedi, podrž na ňom prst a skopíruj ho.', true);
+        }
+    });
+    return btn;
+}
+
+/**
+ * Fotka do nákupu (3.1): po nástroji odfot_na_nakup tlačidlá Odfotiť a Z galérie.
+ * Fotoaparát smie otvoriť len ťuknutie (iPhone ani Android ho stránke samy neotvoria).
+ */
+function tlacidlaFotky(naFotku) {
+    const wrap = document.createElement('div');
+    wrap.className = 'asistent-fotka';
+    [
+        ['bi-camera-fill', 'Odfotiť', true],
+        ['bi-images', 'Z galérie', false],
+    ].forEach(([ikona, popis, fotoaparat]) => {
+        const label = document.createElement('label');
+        label.className = 'asistent-fotka-tlacidlo';
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        if (fotoaparat) input.setAttribute('capture', 'environment');
+        input.className = 'visually-hidden';
+        input.addEventListener('change', () => {
+            const subor = input.files && input.files[0];
+            input.value = '';
+            if (subor) naFotku(subor);
+        });
+        label.innerHTML = '<i class="bi ' + ikona + '" aria-hidden="true"></i>';
+        label.append(popis, input);
+        wrap.append(label);
+    });
+    return wrap;
+}
+
+/**
+ * 3.9: odkazy na recepty z kuchárskych webov (od 3.10 tie zo Správy → Kuchárske weby) v podrobnostiach sa dajú ťuknúť.
+ * Iné adresy ostanú obyčajný text.
+ */
+function textSOdkazmiNaWeby(text) {
+    const weby = (window.APP_WEBY_DOMENY || []).concat(['varecha.sk']); // 3.10: weby zo Správy → Kuchárske weby
+    const casti = [];
+    let posledny = 0;
+    for (const m of text.matchAll(/https:\/\/[^\s<>"')\]]+/g)) {
+        let host = '';
+        try { host = new URL(m[0]).hostname; } catch (e) { continue; }
+        if (!weby.some((w) => host === w || host.endsWith('.' + w))) continue;
+        casti.push(document.createTextNode(text.slice(posledny, m.index)));
+        const a = document.createElement('a');
+        a.href = m[0];
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = m[0];
+        casti.push(a);
+        posledny = m.index + m[0].length;
+    }
+    casti.push(document.createTextNode(text.slice(posledny)));
+    return casti;
+}
+
 /* ========================================================================
    AI asistent v appke (verzia 2.7). Mikrofón → rozpoznanie reči
    v prehliadači (sk-SK); kde nefunguje (niektoré prehliadače, appka z plochy
@@ -4035,62 +4118,6 @@ const asistent = (function initAsistent() {
         stavEl.textContent = sprava || POPIS[novy]();
     }
 
-    /** Tlačidlo „Uložiť do poznámok": zdieľanie telefónu (Poznámky, Google Keep…), inak kopírovanie. */
-    function tlacidloExportu(exportData) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'asistent-export';
-        btn.innerHTML = '<i class="bi bi-journal-arrow-down" aria-hidden="true"></i>Uložiť do poznámok';
-        btn.addEventListener('click', async () => {
-            const text = exportData.nazov + '\n\n' + exportData.text;
-            if (navigator.share) {
-                try {
-                    await navigator.share({ title: exportData.nazov, text });
-                    return;
-                } catch (err) {
-                    if (err && err.name === 'AbortError') return; // zavrel ponuku zdieľania
-                }
-            }
-            try {
-                await navigator.clipboard.writeText(text);
-                showToast('Skopírované. Otvor Poznámky alebo Google Keep a vlož to.');
-            } catch (err) {
-                showToast('Zdieľanie tu nejde. Text je v odpovedi, podrž na ňom prst a skopíruj ho.', true);
-            }
-        });
-        return btn;
-    }
-
-    /**
-     * Fotka do nákupu (3.1): po nástroji odfot_na_nakup tlačidlá Odfotiť a Z galérie.
-     * Fotoaparát smie otvoriť len ťuknutie (iPhone ani Android ho stránke samy neotvoria).
-     */
-    function tlacidlaFotky() {
-        const wrap = document.createElement('div');
-        wrap.className = 'asistent-fotka';
-        [
-            ['bi-camera-fill', 'Odfotiť', true],
-            ['bi-images', 'Z galérie', false],
-        ].forEach(([ikona, popis, fotoaparat]) => {
-            const label = document.createElement('label');
-            label.className = 'asistent-fotka-tlacidlo';
-            const input = document.createElement('input');
-            input.type = 'file';
-            input.accept = 'image/*';
-            if (fotoaparat) input.setAttribute('capture', 'environment');
-            input.className = 'visually-hidden';
-            input.addEventListener('change', () => {
-                const subor = input.files && input.files[0];
-                input.value = '';
-                if (subor) posliFotku(subor);
-            });
-            label.innerHTML = '<i class="bi ' + ikona + '" aria-hidden="true"></i>';
-            label.append(popis, input);
-            wrap.append(label);
-        });
-        return wrap;
-    }
-
     async function posliFotku(subor) {
         if (stav === 'premysla') return;
         prestanHovorit();
@@ -4106,31 +4133,6 @@ const asistent = (function initAsistent() {
         formData.append('fotka', await downscaleImageFile(subor), 'fotka.jpg');
         formData.append('ucel', 'nakup');
         await spytajSa(formData, 'Pridaj do nákupu suroviny z fotky.', null);
-    }
-
-    /**
-     * 3.9: odkazy na recepty z kuchárskych webov (od 3.10 tie zo Správy → Kuchárske weby) v podrobnostiach sa dajú ťuknúť.
-     * Iné adresy ostanú obyčajný text.
-     */
-    function textSOdkazmiNaWeby(text) {
-        const weby = (window.APP_WEBY_DOMENY || []).concat(['varecha.sk']); // 3.10: weby zo Správy → Kuchárske weby
-        const casti = [];
-        let posledny = 0;
-        for (const m of text.matchAll(/https:\/\/[^\s<>"')\]]+/g)) {
-            let host = '';
-            try { host = new URL(m[0]).hostname; } catch (e) { continue; }
-            if (!weby.some((w) => host === w || host.endsWith('.' + w))) continue;
-            casti.push(document.createTextNode(text.slice(posledny, m.index)));
-            const a = document.createElement('a');
-            a.href = m[0];
-            a.target = '_blank';
-            a.rel = 'noopener noreferrer';
-            a.textContent = m[0];
-            casti.push(a);
-            posledny = m.index + m[0].length;
-        }
-        casti.push(document.createTextNode(text.slice(posledny)));
-        return casti;
     }
 
     /** $podrobnosti (3.3): celý recept, postup, zoznam — len na obrazovke, nahlas sa číta krátka časť. */
@@ -4793,7 +4795,7 @@ const asistent = (function initAsistent() {
                     rozhovorEl.scrollTop = rozhovorEl.scrollHeight;
                 }
                 if (data.fotka === 'nakup') {
-                    rozhovorEl.append(tlacidlaFotky());
+                    rozhovorEl.append(tlacidlaFotky(posliFotku));
                     rozhovorEl.scrollTop = rozhovorEl.scrollHeight;
                 }
                 ukazMeta(data.meta || data.detail);

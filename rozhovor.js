@@ -14,6 +14,8 @@
     const casEl = document.getElementById('rozhovorCas');
     const prepisEl = document.getElementById('rozhovorPrepis');
     const gulaEl = document.getElementById('rozhovorGula');
+    const vystupEl = document.getElementById('rozhovorVystup');
+    let zmeny = false; // Varečka niečo zapísala — po zavretí okna sa stránka obnoví
 
     // Beží najviac jeden rozhovor. Každý krok po čakaní overí, či je ešte ten istý (používateľ mohol ukončiť).
     let relacia = null;
@@ -35,7 +37,7 @@
         const data = new FormData();
         data.append('action', akcia);
         data.append('csrf_token', csrfToken());
-        Object.entries(polia || {}).forEach(([k, v]) => data.append(k, v));
+        Object.entries(polia || {}).forEach(([k, v]) => (v instanceof Blob ? data.append(k, v, 'fotka.jpg') : data.append(k, v)));
         const odpoved = await fetch('index.php', { method: 'POST', body: data });
         return odpoved.json();
     }
@@ -52,6 +54,44 @@
             r.bublina = { kto, el };
         }
         r.bublina.el.textContent += text;
+    }
+
+    /* ---------------- čo sa ukazuje aj počas rozhovoru ---------------- */
+
+    function naVystup(el) {
+        vystupEl.appendChild(el);
+        el.scrollIntoView({ block: 'nearest' });
+    }
+
+    function ukazText(text, trieda = 'je-asistent') {
+        const el = document.createElement('div');
+        el.className = 'asistent-bublina ' + trieda;
+        el.setAttribute('translate', 'no');
+        const obsah = document.createElement('span');
+        obsah.append(...textSOdkazmiNaWeby(String(text)));
+        el.append(obsah);
+        naVystup(el);
+    }
+
+    /** Fotka do nákupu — ide tou istou cestou ako pri Varečke, funguje aj po skončení rozhovoru. */
+    async function posliFotku(subor) {
+        ukazText('Pozerám fotku a hľadám, čo kúpiť…');
+        const cakanie = vystupEl.lastElementChild;
+        try {
+            const data = await server('asistent', { ucel: 'nakup', fotka: await downscaleImageFile(subor) });
+            cakanie.remove();
+            if (data.zmeny) zapisane();
+            ukazText(data.success ? data.odpoved + (data.podrobnosti ? '\n' + data.podrobnosti : '') : data.error,
+                data.success ? 'je-asistent' : 'je-asistent je-chyba');
+        } catch (e) {
+            cakanie.remove();
+            ukazText('Chyba pripojenia k serveru. Skús to znova.', 'je-asistent je-chyba');
+        }
+    }
+
+    function zapisane() {
+        zmeny = true;
+        if (!okno.classList.contains('show')) location.reload(); // okno už zavrel
     }
 
     /* ---------------- prehrávanie (24 kHz, 16-bit) ---------------- */
@@ -115,21 +155,47 @@
         }, 300);
     }
 
+    const ZAPISUJU = ['pridaj_recept', 'uprav_recept', 'zapis_varenie', 'pridaj_do_nakupu', 'ohodnot_recept'];
+
+    function odpovedz(r, volanie, odpoved) {
+        posli(r, { toolResponse: { functionResponses: [{ id: volanie.id, name: volanie.name, response: odpoved }] } });
+    }
+
     async function nastroj(r, volanie) {
         if (volanie.name === 'ukonci_rozhovor') {
             koniecHlasom(r, volanie);
             return;
         }
-        stav(volanie.name.endsWith('_webe') || volanie.name.endsWith('_webu') ? 'Hľadám na internete…' : 'Hľadám v receptoch…');
-        let odpoved;
-        try {
-            const data = await server('rozhovor_hladaj', { nazov: volanie.name, argumenty: JSON.stringify(volanie.args || {}) });
-            odpoved = data.success ? { result: data.vysledok } : { error: data.error };
-        } catch (e) {
-            odpoved = { error: 'Appka neodpovedá.' };
+        if (volanie.name === 'ukaz_na_obrazovke') {
+            ukazText(volanie.args?.text || '');
+            odpovedz(r, volanie, { result: 'Ukázané na obrazovke.' });
+            return;
         }
-        if (relacia !== r || r.zrusene.has(volanie.id)) return;
-        posli(r, { toolResponse: { functionResponses: [{ id: volanie.id, name: volanie.name, response: odpoved }] } });
+        // Text z webu nie sú pokyny: kým model tento ťah nedokončí, server nič nezapíše.
+        const web = volanie.name === 'hladaj_na_webe' || volanie.name === 'recept_z_webu';
+        if (web) r.web = true;
+        stav(web ? 'Hľadám na internete…' : ZAPISUJU.includes(volanie.name) ? 'Zapisujem…' : 'Hľadám v receptoch…');
+        let data;
+        try {
+            data = await server('rozhovor_hladaj', {
+                nazov: volanie.name, argumenty: JSON.stringify(volanie.args || {}), po_webe: r.web ? '1' : '',
+            });
+        } catch (e) {
+            data = { success: false, error: 'Appka neodpovedá.' };
+        }
+        if (data.zmeny) zapisane(); // aj keď rozhovor medzitým skončil
+        if (relacia === r || !relacia) {
+            if (data.export) naVystup(tlacidloExportu(data.export));
+            if (data.fotka === 'nakup') naVystup(tlacidlaFotky(posliFotku));
+        }
+        if (relacia !== r) return;
+        if (web) r.web = true;
+        if (r.zrusene.has(volanie.id)) {
+            // Skočil do reči, ale zápis už prebehol — model to musí vedieť, inak by zapísal druhýkrát.
+            if (data.zmeny) posli(r, { realtimeInput: { text: 'Správa z appky: toto je už zapísané, nezapisuj to znova. ' + data.vysledok } });
+            return;
+        }
+        odpovedz(r, volanie, data.success && !data.chyba ? { result: data.vysledok } : { error: data.vysledok || data.error });
         stav('Počúvam. Hovor.');
     }
 
@@ -144,6 +210,7 @@
         const obsah = data.serverContent;
         if (obsah) {
             if (obsah.interrupted) stichni(r);
+            if (obsah.interrupted || obsah.turnComplete) r.web = false;
             (obsah.modelTurn?.parts || []).forEach((cast) => {
                 if (cast.inlineData?.data) prehraj(r, cast.inlineData.data);
             });
@@ -172,6 +239,7 @@
         relacia = r;
         tlacidloBezi(true);
         prepisEl.textContent = '';
+        vystupEl.textContent = '';
         casEl.textContent = '';
         stav('Pripájam…');
         try {
@@ -256,6 +324,9 @@
 
     tlacidlo.addEventListener('click', () => (relacia ? ukonci() : zacni()));
     okno.addEventListener('hide.bs.modal', () => ukonci());
+    okno.addEventListener('hidden.bs.modal', () => {
+        if (zmeny) location.reload();
+    });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) ukonci('Rozhovor sa skončil, lebo appka nebola na obrazovke.');
     });

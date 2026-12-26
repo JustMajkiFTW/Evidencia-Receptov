@@ -109,7 +109,7 @@ $aiSluzby = array_values(array_unique($aiSluzby));
 
     <?php if (ai_env('ROZHOVOR') === '1' && rozhovor_kluc() !== ''): // 4.5 ?>
     <h2>Rozhovor naživo (skúšobné)</h2>
-    <p>Keď začneš Rozhovor, tvoj hlas ide z telefónu priamo do služby Google Gemini. Google dostane aj tvoje krstné meno a recepty, ktoré v rozhovore hľadáš. Appka si zvuk ani prepis neukladá.</p>
+    <p>Keď začneš Rozhovor, tvoj hlas ide z telefónu priamo do služby Google Gemini. Google dostane aj tvoje krstné meno a to, čo si v rozhovore vypýtaš alebo zapíšeš: recepty, nákupný zoznam, históriu varenia (aj s menami, kto varil) a kuchárky. Appka si zvuk ani prepis neukladá.</p>
     <?php endif; ?>
 
     <h2>Ďalšie služby</h2>

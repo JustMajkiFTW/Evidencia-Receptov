@@ -3880,7 +3880,7 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 
 /* 4.5: skúšobný Rozhovor (Gemini Live) — veľké tlačidlo pre celú šírku */
 .rozhovor-tlacidlo { width: 100%; min-height: 72px; font-size: 1.35rem; font-weight: 700; border-radius: 18px; }
-.rozhovor-prepis { display: flex; flex-direction: column; gap: .5rem; }
+.rozhovor-prepis, .rozhovor-vystup { display: flex; flex-direction: column; gap: .5rem; }
 .rozhovor-cas { font-size: 1.1rem; font-weight: 700; text-align: center; }
 /* počas rozhovoru len kruh: pomaly dýcha, keď počúva, rýchlo pulzuje, keď hovorí */
 .rozhovor-gula { display: none; }
