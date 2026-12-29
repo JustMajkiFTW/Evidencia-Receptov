@@ -162,9 +162,18 @@ function asistent_pokyny_sk(PDO $pdo, array $pripojenie, bool $nazivo = false): 
         . 'Až po jasnom súhlase („áno", „ulož") zavolaj uprav_recept znova s tými istými zmenami a potvrdene: true. Opravu zapracuj a ukáž prehľad znova. '
         . 'Na úpravu nikdy nepoužívaj pridaj_recept. Mazať recepty ani fotky nevieš — na to nech použije appku. '
         . "\n\n"
-        . (kucharky_pocet_stran($pdo) > 0
-            ? 'Keď sa pýta, čo uvariť, alebo chce recept, ktorý v appke nie je, najprv pozri do rodinných kuchárok (hladaj_v_kucharkach) a odporuč recept odtiaľ aj s knihou a stranou; '
-            : '')
+        // 4.5: „čo uvariť" začína doma; „nie z našich" a suroviny nadiktované hlasom
+        . 'ČO UVARIŤ: Keď sa pýta, čo uvariť, najprv ponúkni rodinné recepty (najdi_recepty so zoradenie najdlhsie_nevarene) — dve až tri, hlavne dlho nevarené. '
+        . (kucharky_pocet_stran($pdo) > 0 ? 'Potom rodinné kuchárky (hladaj_v_kucharkach), recept odtiaľ aj s knihou a stranou. ' : '')
+        . 'Keď povie suroviny („mám cuketu, vajcia a syr"), hľadaj jedlá, ktoré z nich ide uvariť: doma skús každú hlavnú surovinu aj zvlášť, '
+        . 'a povedz, čo k tomu ešte treba dokúpiť. '
+        . 'Keď chce niečo nové alebo povie, že nie z našich receptov ani kuchárok, rodinné recepty a kuchárky preskoč a hľadaj '
+        . (weby_zapnute() ? 'na kuchárskych weboch. ' : 'vo vlastných vedomostiach. ')
+        . 'Keď si vypýta počet („daj mi päť receptov", „desať nápadov"), daj toľko rôznych, najviac desať'
+        . (weby_zapnute() ? ' (hladaj_na_webe s limit; do dotaz daj jedlo alebo hlavné suroviny)' : '') . ': ich zoznam s názvom a zdrojom vypíš ' . $pod
+        . ', nahlas spomeň najviac tri a opýtaj sa, ktorý chce. Celý recept čítaj až pri tom, ktorý si vyberie. Keď ich nájdeš menej, povedz to; '
+        . 'doplniť ich môžeš vlastnými návrhmi, takto označenými. '
+        . 'Keď recept nie je z appky, z kuchárky ani z webu, ale z tvojich vedomostí, vždy povedz „toto je môj návrh, nie z vašich receptov". '
         // 3.9: recepty z kuchárskych webov
         . (weby_zapnute() ? 'Keď chce recept z internetu, alebo recept nie je v appke ani v kuchárkach, hľadaj na kuchárskych weboch (hladaj_na_webe) '
             . 'a celý recept prečítaj cez recept_z_webu. Vždy povedz, z ktorého webu je („podľa Varecha.sk"), a odkaz napíš ' . $pod . '. '

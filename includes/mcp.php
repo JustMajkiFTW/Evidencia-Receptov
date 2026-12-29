@@ -474,7 +474,7 @@ function mcp_nastroje(PDO $pdo): array
                 'properties' => [
                     'dotaz' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 200, 'description' => 'Názov receptu alebo čo hľadať, napr. „Kurací perkelt s haluškami", „rýchla večera s cuketou".'],
                     'web'   => ['type' => 'string', 'maxLength' => 100, 'description' => 'Len tento web, keď ho používateľ spomenul (názov alebo adresa): ' . $weby . '.'],
-                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 5, 'description' => 'Koľko receptov vrátiť (predvolene 3).'],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10, 'description' => 'Koľko receptov vrátiť (predvolene 3).'],
                 ],
                 'required'   => ['dotaz'],
                 'additionalProperties' => false,
@@ -1482,7 +1482,7 @@ function mcp_hladaj_na_webe(array $a): array
         }
     }
     $limit = mcp_cele_cislo($a['limit'] ?? null);
-    $limit = $limit !== null && $limit >= 1 ? min($limit, 5) : 3;
+    $limit = $limit !== null && $limit >= 1 ? min($limit, 10) : 3;
     $uloha = 'Nájdi recept „' . $dotaz . '“. Ak je na webe recept s presne takým alebo veľmi podobným názvom, daj ho prvý, potom podobné recepty.';
     $najdene = weby_hladaj($uloha, $limit, $len, $dotaz); // 3.10.2: s dotazom aj priamo vo vyhľadávaní webu
     $kde = $len !== null ? weby_nazov($len) : $weby;

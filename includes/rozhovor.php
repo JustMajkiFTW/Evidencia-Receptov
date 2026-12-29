@@ -71,7 +71,7 @@ function rozhovor_pokyny(PDO $pdo, array $pripojenie): string
         . "ROZHOVOR NAŽIVO: Rozprávaš sa naživo s používateľom menom $meno, často starším človekom.\n"
         . "Na začiatku sa predstav jednou krátkou vetou, napríklad: „Ahoj $meno, tu " . ASISTENT_MENO . ". Čo ideme dnes variť?“\n"
         . $jazyk
-        . "Pri viacerých nájdených receptoch vymenuj najviac tri a opýtaj sa, ktorý chce. "
+        . "Pri viacerých nájdených receptoch vymenuj najviac tri a opýtaj sa, ktorý chce (keď si vypýtal viac, celý zoznam daj na obrazovku). "
         . "Suroviny vymenuj stručne. Postup čítaj po jednom kroku a počkaj, kým bude chcieť ďalší.\n"
         . "Pred hľadaním na internete povedz „Pozriem na internete, chvíľku“.\n"
         . "Keď povie, že chce skončiť (napríklad „koniec“, „ukonči rozhovor“, „dovidenia“, „stačí“), rozlúč sa jednou krátkou vetou "
