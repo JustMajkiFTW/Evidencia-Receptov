@@ -366,10 +366,12 @@
     prepinac.addEventListener('click', () => {
         asistent?.ticho(); // Varečka prestane počúvať aj čítať, mikrofón patrí Rozhovoru
         zobraz(true);
+        tlacidlo.focus(); // kliknuté tlačidlo sa skryje, inak by Esc prestal zatvárať okno
     });
     document.getElementById('rozhovorSpat').addEventListener('click', () => {
         ukonci();
         zobraz(false);
+        prepinac.focus();
     });
     okno.addEventListener('hidden.bs.modal', () => zobraz(false));
 })();
