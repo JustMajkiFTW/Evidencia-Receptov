@@ -13,6 +13,7 @@ window.APP_PREKLAD = {
  "presne": {
   "Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Viem to isté ako Varečka: recepty, nákup, varenie aj internet. Pred uložením receptu sa opýtam. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.": "Ťukni na Začít rozhovor a mluv. Do odpovědi můžeš skočit. Umím to samé co Vařečka: recepty, nákup, vaření i internet. Před uložením receptu se zeptám. Skončíš slovem „konec“. Rozhovor trvá nejvýše 5 minut.",
   "Zapisujem…": "Zapisuji…",
+  "Tu Varečka ukáže recepty, suroviny a zoznamy.": "Tady Vařečka ukáže recepty, suroviny a seznamy.",
   "Rozhovor naživo": "Rozhovor naživo",
   "Späť na písanie": "Zpět na psaní",
   "rozhovor (skúšobné)": "rozhovor (zkušební)",

@@ -347,7 +347,15 @@
         stav(text, chyba);
     }
 
-    tlacidlo.addEventListener('click', () => (relacia ? ukonci() : zacni()));
+    // Rozhovor sa začína hneď po prepnutí; druhé ťuknutie z dvojkliku by ho na tom istom mieste hneď ukončilo.
+    let prepnute = 0;
+    const dvojklik = () => Date.now() - prepnute < 600;
+
+    tlacidlo.addEventListener('click', () => {
+        if (dvojklik()) return;
+        if (relacia) ukonci();
+        else zacni();
+    });
     okno.addEventListener('hide.bs.modal', () => ukonci());
     okno.addEventListener('hidden.bs.modal', () => {
         if (zmeny) setTimeout(obnov, 500);
@@ -364,11 +372,16 @@
     }
 
     prepinac.addEventListener('click', () => {
+        if (!okno.classList.contains('show')) return; // okno sa práve zatvára — mikrofón by ostal zapnutý
+        prepnute = Date.now();
         asistent?.ticho(); // Varečka prestane počúvať aj čítať, mikrofón patrí Rozhovoru
         zobraz(true);
         tlacidlo.focus(); // kliknuté tlačidlo sa skryje, inak by Esc prestal zatvárať okno
+        // Začne sa hneď, priamo v ťuknutí (iPhone inak nepustí zvuk ani mikrofón). Nikde inde sa sám nezačína — míňa denný limit.
+        if (!relacia) zacni();
     });
     document.getElementById('rozhovorSpat').addEventListener('click', () => {
+        if (dvojklik()) return;
         ukonci();
         zobraz(false);
         prepinac.focus();

@@ -807,7 +807,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=91">
+    <link rel="stylesheet" href="style.css?v=92">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2191,13 +2191,19 @@ header('X-Recepty-Offline: 1');
             <?php if ($rozhovorVidno): ?>
             <!-- Rozhovor naživo (4.5, skúšobný) v tom istom okne — prepína tlačidlo vedľa Poslať, ovláda rozhovor.js -->
             <div class="modal-body asistent-rozhovor iba-rozhovor">
+                <!-- na PC sú dva stĺpce: vľavo kruh a tlačidlá, vpravo to, čo Varečka ukáže; na telefóne všetko pod sebou -->
+                <div class="rozhovor-lavo">
                 <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Viem to isté ako Varečka: recepty, nákup, varenie aj internet. Pred uložením receptu sa opýtam. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.</p>
                 <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.</p>
                 <!-- počas rozhovoru len kruh (počúva / hovorí), text sa ukáže po skončení -->
                 <div class="rozhovor-gula" id="rozhovorGula" aria-hidden="true"></div>
+                </div>
+                <div class="rozhovor-obsah">
                 <!-- čo Varečka dala na obrazovku a tlačidlá (poznámky, fotka) — vidno aj počas rozhovoru -->
                 <div id="rozhovorVystup" class="rozhovor-vystup"></div>
                 <div id="rozhovorPrepis" class="rozhovor-prepis" aria-live="off"></div>
+                <p class="rozhovor-prazdne">Tu Varečka ukáže recepty, suroviny a zoznamy.</p>
+                </div>
             </div>
             <div class="asistent-pata iba-rozhovor">
                 <div class="asistent-stav" id="rozhovorStav" role="status">Mikrofón je vypnutý.</div>
@@ -2497,7 +2503,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
 <script src="suroviny.js?v=32"></script>
 <script src="script.js?v=101"></script>
 <?php if ($rozhovorVidno): ?>
-<script src="rozhovor.js?v=6"></script>
+<script src="rozhovor.js?v=7"></script>
 <?php endif; ?>
 </body>
 </html>
