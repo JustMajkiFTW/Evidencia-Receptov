@@ -807,7 +807,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=93">
+    <link rel="stylesheet" href="style.css?v=94">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2208,6 +2208,9 @@ header('X-Recepty-Offline: 1');
             <div class="asistent-pata iba-rozhovor">
                 <div class="asistent-stav" id="rozhovorStav" role="status">Mikrofón je vypnutý.</div>
                 <div class="rozhovor-cas" id="rozhovorCas"></div>
+                <button type="button" class="btn btn-outline-primary rozhovor-skocit" id="rozhovorSkocit">
+                    <i class="bi bi-hand-index-thumb" aria-hidden="true"></i> Skočiť do reči
+                </button>
                 <button type="button" class="btn btn-success btn-lg rozhovor-tlacidlo" id="rozhovorTlacidlo">
                     <i class="bi bi-mic-fill" aria-hidden="true"></i> <span>Začať rozhovor</span>
                 </button>
@@ -2503,7 +2506,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
 <script src="suroviny.js?v=32"></script>
 <script src="script.js?v=101"></script>
 <?php if ($rozhovorVidno): ?>
-<script src="rozhovor.js?v=8"></script>
+<script src="rozhovor.js?v=9"></script>
 <?php endif; ?>
 </body>
 </html>

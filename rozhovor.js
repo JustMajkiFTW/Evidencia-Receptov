@@ -21,6 +21,15 @@
     // Beží najviac jeden rozhovor. Každý krok po čakaní overí, či je ešte ten istý (používateľ mohol ukončiť).
     let relacia = null;
 
+    // Telefón hrá z reproduktora do vlastného mikrofónu a Varečka by si skákala do reči. Kým hovorí,
+    // posiela sa preto ticho a skočiť do reči sa dá tlačidlom (alebo ťuknutím na kruh).
+    const telefon = window.matchMedia('(pointer: coarse)').matches;
+    const skocit = document.getElementById('rozhovorSkocit');
+    const hovori = (ano) => {
+        gulaEl.classList.toggle('hovori', ano);
+        okno.classList.toggle('hovori-nazivo', ano); // na telefóne ukáže tlačidlo Skočiť do reči
+    };
+
     function stav(text, chyba = false) {
         stavEl.textContent = text;
         stavEl.classList.toggle('text-danger', chyba);
@@ -196,15 +205,16 @@
         const zdroj = r.zvuk.createBufferSource();
         zdroj.buffer = buffer;
         zdroj.connect(r.zvuk.destination);
-        r.dalsi = Math.max(r.dalsi, r.zvuk.currentTime + 0.05); // kúsky za sebou bez medzier
+        // kúsky za sebou bez medzier; po pauze malá zásoba, aby kolísanie mobilnej siete netrhalo reč
+        if (r.dalsi < r.zvuk.currentTime) r.dalsi = r.zvuk.currentTime + (telefon ? 0.3 : 0.05);
         zdroj.start(r.dalsi);
         r.poslednyZvuk = Date.now();
         r.dalsi += buffer.duration;
         r.zdroje.add(zdroj);
-        gulaEl.classList.add('hovori');
+        hovori(true);
         zdroj.onended = () => {
             r.zdroje.delete(zdroj);
-            if (!r.zdroje.size) gulaEl.classList.remove('hovori');
+            if (!r.zdroje.size) hovori(false);
         };
     }
 
@@ -213,7 +223,7 @@
         r.zdroje.forEach((z) => { try { z.stop(); } catch (e) { /* už dohral */ } });
         r.zdroje.clear();
         r.dalsi = 0;
-        gulaEl.classList.remove('hovori');
+        hovori(false);
     }
 
     /* ---------------- spojenie ---------------- */
@@ -225,6 +235,8 @@
     function mikrofonPosielaj(r) {
         r.uzol.port.onmessage = (udalost) => {
             const bajty = new Uint8Array(udalost.data);
+            // 0,3 s po reči ešte doznieva ozvena v miestnosti
+            if (telefon && r.dalsi && r.zvuk.currentTime < r.dalsi + 0.3) bajty.fill(0);
             posli(r, { realtimeInput: { audio: { data: btoa(String.fromCharCode.apply(null, bajty)), mimeType: 'audio/pcm;rate=16000' } } });
         };
     }
@@ -300,12 +312,15 @@
         const obsah = data.serverContent;
         if (obsah) {
             if (obsah.interrupted) stichni(r);
+            if (obsah.modelTurn) r.tvori = true;
+            if (obsah.interrupted || obsah.turnComplete) r.tvori = false;
             if (obsah.interrupted || obsah.turnComplete) r.web = false;
             (obsah.modelTurn?.parts || []).forEach((cast) => {
-                if (cast.inlineData?.data) prehraj(r, cast.inlineData.data);
+                if (cast.inlineData?.data && !r.zahod) prehraj(r, cast.inlineData.data);
             });
             prepis(r, 'ja', obsah.inputTranscription?.text);
             prepis(r, 'appka', obsah.outputTranscription?.text);
+            if (obsah.interrupted || obsah.turnComplete) r.zahod = false;
             if (obsah.turnComplete) { r.bublina = null; r.tah = (r.tah || 0) + 1; }
         }
         (data.toolCall?.functionCalls || []).forEach((volanie) => nastroj(r, volanie));
@@ -421,6 +436,15 @@
         if (relacia) ukonci();
         else zacni();
     });
+    function skocDoReci() {
+        const r = relacia;
+        if (!telefon || !r || r.dohravanie || !r.zdroje.size) return;
+        r.zahod = !!r.tvori; // zvyšok tejto odpovede, ktorý ešte príde, už nehrať
+        stichni(r);
+        stav('Počúvam. Hovor.');
+    }
+    gulaEl.addEventListener('click', skocDoReci);
+    skocit.addEventListener('click', skocDoReci);
     okno.addEventListener('hide.bs.modal', () => ukonci());
     okno.addEventListener('hidden.bs.modal', () => {
         if (zmeny) setTimeout(obnov, 500);
