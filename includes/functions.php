@@ -283,9 +283,9 @@ function app_today(): string
 /**
  * 3.25: denný limit na jedného používateľa bez databázy (AI hlas, preklad cez AI) — počítadlo v súbore
  * includes/cache/limity/druh-ID-dátum.txt. Návrat: true = ešte smie (a jedno použitie sa započíta),
- * false = dnes už nie. Keď sa do cache nedá zapisovať, appka nezlyhá (limit sa vtedy nepočíta).
+ * false = dnes už nie. Keď sa do cache nedá zapisovať, appka nezlyhá (limit sa vtedy nepočíta a vráti sa $priChybe).
  */
-function denny_limit_pouzi(string $druh, int $userId, int $max): bool
+function denny_limit_pouzi(string $druh, int $userId, int $max, bool $priChybe = true): bool
 {
     if ($max <= 0) {
         return true;
@@ -294,7 +294,7 @@ function denny_limit_pouzi(string $druh, int $userId, int $max): bool
     if (!is_dir($priecinok)) {
         @mkdir($priecinok, 0775, true);
     }
-    $subor = $priecinok . '/' . preg_replace('/[^a-z0-9_-]/', '', $druh) . '-' . $userId . '-' . app_today() . '.txt';
+    $subor = denny_limit_subor($druh, $userId);
     if (!is_file($subor)) {
         // prvé použitie dňa: staré počítadlá preč
         foreach (glob($priecinok . '/*.txt') ?: [] as $stary) {
@@ -305,7 +305,7 @@ function denny_limit_pouzi(string $druh, int $userId, int $max): bool
     }
     $f = @fopen($subor, 'c+');
     if (!$f) {
-        return true;
+        return $priChybe;
     }
     try {
         flock($f, LOCK_EX);
@@ -321,6 +321,28 @@ function denny_limit_pouzi(string $druh, int $userId, int $max): bool
         flock($f, LOCK_UN);
         fclose($f);
     }
+}
+
+/** Súbor s dnešným počítadlom denného limitu. */
+function denny_limit_subor(string $druh, int $userId): string
+{
+    return __DIR__ . '/cache/limity/' . preg_replace('/[^a-z0-9_-]/', '', $druh) . '-' . $userId . '-' . app_today() . '.txt';
+}
+
+/** 4.5: vráti jedno započítané použitie, keď sa služba nakoniec nepoužila. */
+function denny_limit_vrat(string $druh, int $userId): void
+{
+    $subor = denny_limit_subor($druh, $userId);
+    if (!is_file($subor) || !($f = @fopen($subor, 'c+'))) {
+        return;
+    }
+    flock($f, LOCK_EX);
+    $pocet = (int) stream_get_contents($f);
+    ftruncate($f, 0);
+    rewind($f);
+    fwrite($f, (string) max(0, $pocet - 1));
+    flock($f, LOCK_UN);
+    fclose($f);
 }
 
 /** Dátum z formulára (Y-m-d) → ten istý reťazec, ak je platný a nie je v budúcnosti; inak null. */

@@ -36,6 +36,11 @@ if (preg_match('/"(args|input)":\[\]/', $surove, $mm)) {
 
 // 4.5: token pre Rozhovor (Gemini Live) — ako skutočné API: kľúč v hlavičke a celé nastavenie zamknuté v tokene.
 if ($cesta === '/rozhovor/v1beta/auth_tokens') {
+    if (is_file(sys_get_temp_dir() . '/recepty-test-token-zlyha')) { // test výpadku Googlu
+        http_response_code(503);
+        echo json_encode(['error' => ['code' => 503, 'message' => 'Výpadok']]);
+        exit;
+    }
     $nastavenie = $telo['bidiGenerateContentSetup'] ?? [];
     $nastroje = array_column($nastavenie['tools'][0]['functionDeclarations'] ?? [], 'name');
     if (($_SERVER['HTTP_X_GOOG_API_KEY'] ?? '') === '' || ($telo['uses'] ?? null) !== 1 || isset($telo['fieldMask'])

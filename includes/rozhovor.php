@@ -26,7 +26,8 @@ const ROZHOVOR_REZERVA_SEKUND = 30;           // token platí o chvíľu dlhšie
 const ROZHOVOR_DENNY_LIMIT_PREDVOLENY = 5;
 const ROZHOVOR_HLADANI_ZA_DEN = 100;          // poistka pre nástroje
 const ROZHOVOR_WEB_ZA_DEN = 20;               // hľadanie a čítanie na webe (stojí ďalšie volanie AI)
-const ROZHOVOR_MAX_VYSLEDOK = 8000;           // znakov z nástroja späť do rozhovoru
+const ROZHOVOR_MAX_VYSLEDOK = 20000;          // znakov z nástroja späť do rozhovoru (celý postup, inak by ho úprava skrátila)
+const ROZHOVOR_POKUSOV_ZA_DEN = 30;           // aj neúspešné pokusy o token na používateľa
 
 function rozhovor_kluc(): string
 {
@@ -154,9 +155,18 @@ function rozhovor_token(PDO $pdo, array $pripojenie, bool $podrobnosti = false):
         return ['success' => false, 'error' => 'Rozhovor nie je zapnutý.'];
     }
     $limit = rozhovor_denny_limit();
-    if (!denny_limit_pouzi('rozhovor', $userId, $limit)
-            || (rodina_id() !== null && !denny_limit_pouzi('rozhovor-rodina', (int) rodina_id(), 2 * $limit))) {
-        return ['success' => false, 'error' => 'Dnešný počet rozhovorov je minutý. Zajtra to pôjde znova.'];
+    // Strop na pokusy sa nevracia. Ak sa počítadlo nedá zapísať, platená služba sa radšej nespustí.
+    if (!denny_limit_pouzi('rozhovor-pokusy', $userId, ROZHOVOR_POKUSOV_ZA_DEN, false)) {
+        debug_log('ROZHOVOR: priveľa pokusov za deň alebo sa nedá zapisovať do includes/cache/limity');
+        return ['success' => false, 'error' => 'Rozhovor sa teraz nedá začať. Skús to o chvíľu.'];
+    }
+    $minute = ['success' => false, 'error' => 'Dnešný počet rozhovorov je minutý. Zajtra to pôjde znova.'];
+    if (!denny_limit_pouzi('rozhovor', $userId, $limit)) {
+        return $minute;
+    }
+    if (rodina_id() !== null && !denny_limit_pouzi('rozhovor-rodina', (int) rodina_id(), 2 * $limit)) {
+        denny_limit_vrat('rozhovor', $userId);
+        return $minute;
     }
 
     $teraz = time();
@@ -172,6 +182,10 @@ function rozhovor_token(PDO $pdo, array $pripojenie, bool $podrobnosti = false):
     if ($kod !== 200 || !is_string($token) || $token === '') {
         $detail = 'HTTP ' . $kod . ' ' . ($chyba !== '' ? $chyba : mb_substr($odpoved, 0, 300, 'UTF-8'));
         debug_log('ROZHOVOR: token sa nepodarilo získať (' . $detail . ')');
+        denny_limit_vrat('rozhovor', $userId); // rozhovor nezačal, neráta sa
+        if (rodina_id() !== null) {
+            denny_limit_vrat('rozhovor-rodina', (int) rodina_id());
+        }
         return ['success' => false, 'error' => 'Rozhovor sa teraz nedá začať. Skús to o chvíľu.']
             + ($podrobnosti ? ['detail' => $detail] : []);
     }

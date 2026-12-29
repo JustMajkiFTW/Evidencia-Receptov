@@ -21,6 +21,10 @@ require_once __DIR__ . '/kucharky.php'; // kuchárky v PDF (2.8): nástroj hlada
 require_once __DIR__ . '/vyziva.php';   // výživové hodnoty (3.0): v zobraz_recept, odhad po uložení receptu
 require_once __DIR__ . '/weby.php';     // kuchárske weby (3.9): hladaj_na_webe, recept_z_webu (3.24: letáky zrušené)
 
+/** 4.5: najdlhší postup od asistenta (stĺpec je TEXT, 65 535 bajtov). Dlhší sa neoreže, ale odmietne. */
+const MCP_MAX_POSTUP = 15000;
+const MCP_DLHY_POSTUP = 'Postup je príliš dlhý (najviac 15 000 znakov). Nič som neuložil, recept uprav v appke.';
+
 /** Verzie protokolu MCP, ktoré server pozná (prvá = najnovšia). */
 const MCP_VERZIE_PROTOKOLU = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 /** Koľko adries (pripojení) môže mať jeden používateľ naraz. */
@@ -293,7 +297,7 @@ function mcp_nastroje(PDO $pdo): array
                             'additionalProperties' => false,
                         ],
                     ],
-                    'postup'          => ['type' => 'string', 'maxLength' => 5000, 'description' => 'Postup v krátkych očíslovaných krokoch, prípadne poznámky.'],
+                    'postup'          => ['type' => 'string', 'maxLength' => MCP_MAX_POSTUP, 'description' => 'Postup v krátkych očíslovaných krokoch, prípadne poznámky.'],
                     'kategoria'       => ['type' => 'string', 'description' => 'Jedna z kategórií: ' . $kategorieText . '.'],
                     'porcie'          => ['type' => 'integer', 'minimum' => 1, 'maximum' => 99, 'description' => 'Pre koľko porcií sú množstvá.'],
                     'cas_pripravy'    => ['type' => 'integer', 'minimum' => 1, 'maximum' => 999, 'description' => 'Čas prípravy v minútach.'],
@@ -326,7 +330,7 @@ function mcp_nastroje(PDO $pdo): array
                     'cas_pripravy' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 999, 'description' => 'Nový čas prípravy v minútach.'],
                     'kategoria'  => ['type' => 'string', 'description' => 'Nová kategória: ' . $kategorieText . '.'],
                     'odkaz'      => ['type' => 'string', 'description' => 'Nový odkaz na pôvodný recept na webe (https://…).'],
-                    'postup'     => ['type' => 'string', 'maxLength' => 5000, 'description' => 'CELÝ nový postup (nahradí doterajší). Pri malej zmene vezmi doterajší zo zobraz_recept a uprav ho.'],
+                    'postup'     => ['type' => 'string', 'maxLength' => MCP_MAX_POSTUP, 'description' => 'CELÝ nový postup (nahradí doterajší). Pri malej zmene vezmi doterajší zo zobraz_recept a uprav ho.'],
                     'postup_doplnit' => ['type' => 'string', 'maxLength' => 2000, 'description' => 'Text, ktorý sa pridá na koniec doterajšieho postupu (napr. ďalší očíslovaný krok).'],
                     'suroviny_pridat' => [
                         'type' => 'array', 'maxItems' => 30, 'description' => 'Nové suroviny (ako v pridaj_recept).',
@@ -911,7 +915,10 @@ function mcp_pridaj_recept(PDO $pdo, array $pripojenie, array $a): array
             return ['chyba' => 'Dátum „' . $text($a['naposledy_varene'], 20) . '" nie je platný (RRRR-MM-DD, nie v budúcnosti).'];
         }
     }
-    $postup = is_string($a['postup'] ?? null) ? mb_substr(trim($a['postup']), 0, 5000, 'UTF-8') : '';
+    $postup = is_string($a['postup'] ?? null) ? trim($a['postup']) : '';
+    if (mb_strlen($postup, 'UTF-8') > MCP_MAX_POSTUP) {
+        return ['chyba' => MCP_DLHY_POSTUP];
+    }
 
     // Suroviny: napárovať na číselník (presne, alebo preklep ako pri AI z fotky), nové sa založia pri uložení.
     [$riadky, $nove, $opravene] = mcp_naparuj_suroviny($pdo, is_array($a['suroviny'] ?? null) ? $a['suroviny'] : []);
@@ -1103,12 +1110,16 @@ function mcp_uprav_recept(PDO $pdo, array $pripojenie, array $a): array
     $postup = trim((string) ($r['ingredients'] ?? ''));
     $povodnyPostup = $postup;
     if (is_string($a['postup'] ?? null) && trim($a['postup']) !== '') {
-        $postup = mb_substr(trim($a['postup']), 0, 5000, 'UTF-8');
+        $postup = trim($a['postup']);
     }
     if (is_string($a['postup_doplnit'] ?? null) && trim($a['postup_doplnit']) !== '') {
-        $postup = mb_substr(trim($postup . ($postup !== '' ? "\n" : '') . trim($a['postup_doplnit'])), 0, 5000, 'UTF-8');
+        $postup = trim($postup . ($postup !== '' ? "\n" : '') . trim($a['postup_doplnit']));
     }
     if ($postup !== $povodnyPostup) {
+        // radšej odmietnuť než potichu odrezať koniec
+        if (mb_strlen($postup, 'UTF-8') > MCP_MAX_POSTUP) {
+            return ['chyba' => MCP_DLHY_POSTUP];
+        }
         $zmeny[] = "Postup (nový):\n" . $postup;
     }
 

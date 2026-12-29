@@ -23,8 +23,6 @@ window.APP_PREKLAD = {
   "Rozhovor": "Rozhovor",
   "skúšobné": "zkušební",
   "Rozhovor (skúšobné)": "Rozhovor (zkušební)",
-  "Hovor naživo, hľadá recepty": "Mluv naživo, hledá recepty",
-  "Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Zatiaľ viem len nájsť a prečítať recept, nič v appke nezmením. Rozhovor trvá najviac 5 minút.": "Ťukni na Začít rozhovor a mluv. Do odpovědi můžeš skočit. Zatím umím jen najít a přečíst recept, nic v appce nezměním. Rozhovor trvá nejvýš 5 minut.",
   "Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.": "Tohle je umělá inteligence. Může se splést. Tvůj hlas jde přímo do služby Google.",
   "Mikrofón je vypnutý.": "Mikrofon je vypnutý.",
   "Začať rozhovor": "Začít rozhovor",

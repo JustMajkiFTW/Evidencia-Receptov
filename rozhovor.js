@@ -92,7 +92,28 @@
 
     function zapisane() {
         zmeny = true;
-        if (!okno.classList.contains('show')) location.reload(); // okno už zavrel
+        if (!okno.classList.contains('show')) obnov(); // okno už zavrel
+    }
+
+    /** Obnoví stránku, až keď nie je otvorené žiadne okno — inak by zmizol rozpísaný recept. */
+    let cakaNaOkno = false;
+    function obnov() {
+        if (!document.querySelector('.modal.show')) {
+            location.reload();
+            return;
+        }
+        if (cakaNaOkno) return;
+        cakaNaOkno = true;
+        const poZatvoreni = () => setTimeout(() => {
+            // okná sa aj striedajú (jedno sa zavrie, hneď sa otvorí druhé) — vtedy sa čaká ďalej
+            if (document.querySelector('.modal.show')) document.addEventListener('hidden.bs.modal', poZatvoreni, { once: true });
+            else location.reload();
+        }, 500);
+        // počúvať až po tejto udalosti, inak by sa chytilo práve zatvárané okno
+        setTimeout(() => {
+            if (document.querySelector('.modal.show')) document.addEventListener('hidden.bs.modal', poZatvoreni, { once: true });
+            else location.reload();
+        }, 0);
     }
 
     /* ---------------- prehrávanie (24 kHz, 16-bit) ---------------- */
@@ -146,13 +167,14 @@
 
     /** „Koniec" povedaný hlasom: mikrofón stíchne, počká sa na rozlúčku a rozhovor sa ukončí. */
     function koniecHlasom(r, volanie) {
+        odpovedz(r, volanie, { result: 'ok' });
+        if (r.dohravanie) return; // druhé „koniec" — už sa ukončuje
         r.uzol.port.onmessage = null;
-        posli(r, { toolResponse: { functionResponses: [{ id: volanie.id, name: volanie.name, response: { result: 'ok' } }] } });
         stav('Ukončujem…');
         const zaciatok = Date.now();
         r.dohravanie = setInterval(() => {
             const ticho = Date.now() - zaciatok > 2500 && !r.zdroje.size && Date.now() - r.poslednyZvuk > 1500;
-            if (ticho || Date.now() - zaciatok > 10000) ukonci();
+            if (relacia === r && (ticho || Date.now() - zaciatok > 10000)) ukonci();
         }, 300);
     }
 
@@ -191,13 +213,15 @@
         }
         if (relacia !== r) return;
         if (web) r.web = true;
+        const pocuva = () => { if (!r.dohravanie) stav('Počúvam. Hovor.'); }; // „Ukončujem…" neprepísať
         if (r.zrusene.has(volanie.id)) {
+            pocuva();
             // Skočil do reči, ale zápis už prebehol — model to musí vedieť, inak by zapísal druhýkrát.
             if (data.zmeny) posli(r, { realtimeInput: { text: 'Správa z appky: toto je už zapísané, nezapisuj to znova. ' + data.vysledok } });
             return;
         }
         odpovedz(r, volanie, data.success && !data.chyba ? { result: data.vysledok } : { error: data.vysledok || data.error });
-        stav('Počúvam. Hovor.');
+        pocuva();
     }
 
     function sprava(r, data) {
@@ -326,7 +350,7 @@
     tlacidlo.addEventListener('click', () => (relacia ? ukonci() : zacni()));
     okno.addEventListener('hide.bs.modal', () => ukonci());
     okno.addEventListener('hidden.bs.modal', () => {
-        if (zmeny) location.reload();
+        if (zmeny) setTimeout(obnov, 500);
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) ukonci('Rozhovor sa skončil, lebo appka nebola na obrazovke.');

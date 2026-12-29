@@ -807,7 +807,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=89">
+    <link rel="stylesheet" href="style.css?v=90">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2494,7 +2494,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
 <script src="suroviny.js?v=32"></script>
 <script src="script.js?v=101"></script>
 <?php if ($rozhovorVidno): ?>
-<script src="rozhovor.js?v=4"></script>
+<script src="rozhovor.js?v=5"></script>
 <?php endif; ?>
 </body>
 </html>

@@ -215,14 +215,14 @@ Všetko, čo asistent zapíše, je pod menom prihláseného používateľa, nov�
 
 Od verzie 4.5 je v okne Varečky (ikona v hlavičke) skúšobný **Rozhovor** cez Gemini Live API: hovorí sa naživo (na obrazovke je len pulzujúci kruh, prepis sa ukáže po skončení), do odpovede sa dá skočiť a po 5 minútach sa rozhovor sám ukončí. Predstaví sa ako Varečka, má **tie isté nástroje a práva ako Varečka** (recepty, úpravy, varenie, hodnotenie, nákup aj z fotky, poznámky, kuchárky, weby — najviac 20 hľadaní na webe za deň; pozerateľ len pozerá), po česky hovorí po česky a na „koniec“ rozhovor ukončí. Recept zapíše až po potvrdení; čo sa nedá povedať, ukáže na obrazovke.
 
-Zapína sa v `includes/.env` riadkom `ROZHOVOR=1` s kľúčom `GEMINI_API_KEY` (ďalšie voľby sú v `includes/.env.example`). Potom pribudne „Rozhovor“ v bočnej ponuke a v okne Viac. Mikrofón funguje len cez HTTPS alebo na `localhost`.
+Zapína sa v `includes/.env` riadkom `ROZHOVOR=1` s kľúčom `GEMINI_API_KEY` (ďalšie voľby sú v `includes/.env.example`). Potom pribudne ikona Rozhovoru v hlavičke okna Varečky. Mikrofón funguje len cez HTTPS alebo na `localhost`.
 
 Pred zapnutím:
 
 - Podľa [podmienok Gemini API](https://ai.google.dev/gemini-api/terms) treba pre používateľov v EÚ **platený kľúč** a appku s Gemini API nesmú používať ľudia mladší ako 18 rokov. `ROZHOVOR_LEN_ADMIN=1` ho ukáže len správcovi appky.
 - Rozhovor sa platí podľa dĺžky a Google pri každej odpovedi účtuje aj doterajšiu históriu — v Google konzole si nastav strop výdavkov.
 
-Ako to funguje: kľúč ostáva na serveri. Akcia `rozhovor_token` (prihlásenie, CSRF, denný limit) vypýta od Google jednorazový token a zamkne doň model, pokyny aj nástroje. Token platí na začatie 1 minútu a po 5,5 minúte Google správy odmietne. Prehliadač sa potom spojí WebSocketom priamo s Google. Volanie nástroja pošle prehliadač serveru (`rozhovor_hladaj`), ten hľadá len v receptoch vlastnej rodiny.
+Ako to funguje: kľúč ostáva na serveri. Akcia `rozhovor_token` (prihlásenie, CSRF, denný limit) vypýta od Google jednorazový token a zamkne doň model, pokyny aj nástroje. Token platí na začatie 1 minútu a po 5,5 minúte Google správy odmietne. Prehliadač sa potom spojí WebSocketom priamo s Google. Volanie nástroja pošle prehliadač serveru (`rozhovor_hladaj`), ten ho vykoná s právami používateľa a len v údajoch vlastnej rodiny. Neúspešný pokus o token sa do denného limitu neráta (najviac 30 pokusov za deň).
 
 ## Kuchárky v PDF
 
@@ -401,7 +401,7 @@ Všetky akcie (uloženie receptu, hodnotenie, nákup) idú ako POST na `index.ph
 | `includes/webpush.php` | Odosielanie upozornení (šifrovanie a podpis cez openssl a curl). |
 | `includes/objednavky.php` | Objednané jedlo: načítanie, kontrola a uloženie objednávok aj s fotkou, kto ich môže zmazať. |
 | `includes/ai.php` | Recept z fotky: volanie AI služieb, kontrola odpovede, párovanie surovín, denný limit. |
-| `includes/rozhovor.php` | Skúšobný Rozhovor: jednorazový token pre Gemini Live, nastavenie rozhovoru, nástroje len na čítanie, denný limit. |
+| `includes/rozhovor.php` | Skúšobný Rozhovor: jednorazový token pre Gemini Live, nastavenie rozhovoru, tie isté nástroje ako Varečka (aj zápis), denný limit. |
 | `includes/asistent.php` | AI asistent: rozhovor s AI (Gemini, Claude, OpenAI) s volaním nástrojov appky, prepis nahrávky z iPhonu, text do poznámok, nákup z fotky, denný limit. |
 | `includes/hlas.php` | AI hlas asistenta (3.5): zvuk z Gemini TTS (PCM zabalené do WAV) alebo Google Cloud TTS (MP3), uložené zvuky v `includes/cache/hlas/`, preskočenie služby po minutom limite. |
 | `includes/vyziva.php` | Výživové hodnoty: prepočet dávok na gramy, výpočet receptu na porciu, odhad hodnôt surovín cez AI, uloženie a kontrola. |
@@ -546,7 +546,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
-- **4.5** **Rozhovor naživo (skúšobný):** hlasový rozhovor cez Gemini Live, do odpovede sa dá skočiť, predstaví sa ako Varečka, má tie isté nástroje a práva ako ona, na „koniec“ alebo po 5 minútach sa ukončí; je v okne Varečky (ikona v hlavičke) a mikrofón pri hľadaní receptov je preč. Zapína sa `ROZHOVOR=1`, predvolene je vypnutý. Databáza sa nemení.
+- **4.5** **Rozhovor naživo (skúšobný):** hlasový rozhovor cez Gemini Live, do odpovede sa dá skočiť, predstaví sa ako Varečka, má tie isté nástroje a práva ako ona, na „koniec“ alebo po 5 minútach sa ukončí; je v okne Varečky (ikona v hlavičke) a mikrofón pri hľadaní receptov je preč. Zapína sa `ROZHOVOR=1`, predvolene je vypnutý. Asistent už príliš dlhý postup neoreže, ale odmietne (najviac 15 000 znakov). Databáza sa nemení.
 - **4.4.2** Pri pridávaní a úprave receptu je jeden dátum **Kedy varené** (Dnes / Včera) pod fotkou. Nová fotka dostane ten istý dátum, staršie si nechajú svoj. Databáza sa nemení.
 - **4.4** **Tip z webu:** zásobník 60 receptov (mäsité, bezmäsité, polievky aj dezerty), každý týždeň iných 12, tlačidlo Iný tip. Dopĺňa sa sám na pozadí, väčšinou bez AI.
 - **4.3** **Bezpečnosť a súkromie:** umelú inteligenciu a kuchárky v PDF povoľuje novej rodine správca appky (Správa → Rodiny). Heslo sa nedá hádať z mnohých adries. Odtlačok sa pridá len po zadaní hesla a obnova hesla zruší staré odtlačky aj kľúče Claude. Doplnená Ochrana súkromia. Treba `sql/migracia-4.3.sql`.

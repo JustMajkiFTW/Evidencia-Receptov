@@ -517,6 +517,14 @@ if ($rezim === 'asistent') {
         echo "\nRozhovor (Gemini Live)\n";
         over(str_contains($stranka, 'id="rozhovorPrepinac"') && str_contains($stranka, 'rozhovor.js'), 'So zapnutým ROZHOVOR má okno Varečky ikonu Rozhovor');
         over(akcia($p, 'zly-token', 'rozhovor_token')->kod === 403, 'Token pre Rozhovor bez CSRF tokenu appka nevydá');
+        $vypadok = sys_get_temp_dir() . '/recepty-test-token-zlyha';
+        touch($vypadok);
+        for ($i = 0; $i < 3; $i++) { // viac než denný limit (2)
+            $o = akcia($p, $csrf, 'rozhovor_token');
+        }
+        unlink($vypadok);
+        over(($o->json()['success'] ?? null) === false && !str_contains((string) ($o->json()['error'] ?? ''), 'minutý'),
+            'Keď token zlyhá, pokus sa do denného limitu neráta', $o->popis());
         $o = akcia($p, $csrf, 'rozhovor_token');
         over(uspech($o) && ($o->json()['sekundy'] ?? 0) === 300 && str_starts_with((string) ($o->json()['ws'] ?? ''), 'ws://')
             && str_ends_with((string) ($o->json()['ws'] ?? ''), 'BidiGenerateContentConstrained?access_token=auth_tokens%2Ftestovaci')
@@ -1048,6 +1056,15 @@ if ($mcpVDatabaze) {
     $o = $volaj('uprav_recept', ['id' => $upravaId, 'suroviny_odobrat' => ['Banány'], 'potvrdene' => true]);
     over(($vysledok($o)['isError'] ?? false) === true && str_contains((string) ($vysledok($o)['content'][0]['text'] ?? ''), 'Suroviny receptu:'),
         'Surovina, ktorá v recepte nie je, sa neodoberie (asistent dostane zoznam surovín)', $o->popis());
+    // 4.5: dlhý postup sa neoreže
+    $o = $volaj('uprav_recept', ['id' => $upravaId, 'postup' => str_repeat('a', 6000) . ' KONIEC1', 'potvrdene' => true]);
+    $o = $volaj('uprav_recept', ['id' => $upravaId, 'postup_doplnit' => 'KONIEC2', 'potvrdene' => true]);
+    $postup = (string) (recepty_zo_stranky($p->get('index.php')->telo)[$upravaId]['ingredients'] ?? '');
+    over(str_contains($postup, "KONIEC1\nKONIEC2"), 'Pri doplnení dlhého postupu ostane jeho koniec', $o->popis());
+    $o = $volaj('uprav_recept', ['id' => $upravaId, 'postup_doplnit' => str_repeat('b', 15000), 'potvrdene' => true]);
+    over(($vysledok($o)['isError'] ?? false) === true
+        && (string) (recepty_zo_stranky($p->get('index.php')->telo)[$upravaId]['ingredients'] ?? '') === $postup,
+        'Príliš dlhý postup sa odmietne a recept ostane', $o->popis());
     $o = $volaj('uprav_recept', ['id' => $upravaId, 'nazov' => $nazovMcp]);
     over(($vysledok($o)['isError'] ?? false) === true, 'Premenovanie na názov iného receptu sa odmietne', $o->popis());
     $o = $volaj('uprav_recept', ['id' => $upravaId]);

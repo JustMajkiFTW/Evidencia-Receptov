@@ -3233,12 +3233,10 @@ h5, h6 { font-family: var(--app-font); font-weight: 700; }
 .form-check-input:checked { background-color: var(--app-accent); border-color: var(--app-accent); }
 .shopping-check:checked { background-color: var(--app-akcia); border-color: var(--app-akcia); }
 
-/* Hľadanie receptov: jedno pole so zaoblením 16 px a paprikovým mikrofónom */
+/* Hľadanie receptov: jedno pole so zaoblením 16 px */
 .recepty-hladanie { box-shadow: none !important; }
 .recepty-hladanie .input-group-text,
-.recepty-hladanie .form-control,
-.recepty-hladanie .input-group-text,
-.recepty-hladanie .form-control { background: var(--app-surface) !important; border-color: var(--app-border) !important; min-height: 54px; }
+.recepty-hladanie .form-control { border-width: var(--app-okraj) !important; background: var(--app-surface) !important; border-color: var(--app-border) !important; min-height: 54px; }
 .recepty-hladanie > :first-child { border-radius: 16px 0 0 16px !important; }
 .recepty-hladanie > :last-child { border-radius: 0 16px 16px 0 !important; }
 .asistent-mikrofon { background: var(--app-hlas); color: var(--app-on-hlas); }
