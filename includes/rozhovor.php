@@ -200,6 +200,23 @@ function rozhovor_token(PDO $pdo, array $pripojenie, bool $podrobnosti = false):
     ];
 }
 
+/** Fotky receptov z výsledku nástroja — na PC sa ukážu ako karty, z ktorých sa dá vybrať (4.5). Modelu sa neposielajú. */
+function rozhovor_nahlady(string $nazov, array $data): array
+{
+    $recepty = match ($nazov) {
+        'najdi_recepty', 'hladaj_na_webe' => $data['recepty'] ?? [],
+        'zobraz_recept', 'recept_z_webu'  => [$data],
+        default                           => [],
+    };
+    return array_map(static fn($r) => [
+        'nazov' => (string) (($r['nazov'] ?? '') ?: 'Recept'),
+        'foto'  => ($r['foto'] ?? $r['obrazok'] ?? null) ?: null,
+        'id'    => $r['id'] ?? null,                                  // recept z appky
+        'url'   => isset($r['id']) ? null : ($r['url'] ?? null),      // recept z webu
+        'web'   => isset($r['id']) ? null : ($r['web'] ?? null),
+    ], array_slice($recepty, 0, 10));
+}
+
 /**
  * Volanie nástroja z rozhovoru (prehliadač ho pošle serveru). Tie isté nástroje a práva ako Varečka.
  * $poWebe = model v tomto ťahu čítal z webu, takže nesmie nič zapísať (3.25).
@@ -241,6 +258,7 @@ function rozhovor_nastroj(PDO $pdo, array $pripojenie, string $nazov, array $arg
 
     return [
         'success'  => true,
+        'nahlady'  => $chyba ? [] : rozhovor_nahlady($nazov, (array) ($vysledok['structuredContent'] ?? [])),
         'chyba'    => $chyba,
         'zmeny'    => $zapisuje && !$chyba,
         'vysledok' => mb_substr((string) ($vysledok['content'][0]['text'] ?? ''), 0, ROZHOVOR_MAX_VYSLEDOK, 'UTF-8'),

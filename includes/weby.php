@@ -886,7 +886,7 @@ function weby_hladaj(string $uloha, int $max = 5, ?string $len = null, ?string $
                 debug_log('WEBY: ' . $n['url'] . ' — ' . $r['chyba']);
                 continue;
             }
-            $vysledok[] = ['url' => $r['url'], 'web' => $kluc, 'nazov' => ($r['nazov'] ?? '') ?: $n['nazov']];
+            $vysledok[] = ['url' => $r['url'], 'web' => $kluc, 'nazov' => ($r['nazov'] ?? '') ?: $n['nazov'], 'obrazok' => $r['obrazok'] ?? null];
             if (count($vysledok) >= $max) {
                 return $vysledok;
             }

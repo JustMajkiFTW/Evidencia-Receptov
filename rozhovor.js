@@ -64,6 +64,70 @@
         el.scrollIntoView({ block: 'nearest' });
     }
 
+    /** Fotky receptov (na PC). Hľadania z jednej odpovede sa spoja, ďalšie hľadanie staré karty nahradí. */
+    function ukazNahlady(r, recepty) {
+        let mriezka = vystupEl.querySelector('.rozhovor-nahlady');
+        if (!mriezka || mriezka.relacia !== r || mriezka.tah !== r.tah) {
+            // jeden otvorený recept nesmie zmazať zoznam, z ktorého sa vyberalo
+            if (recepty.length === 1 && mriezka && [...mriezka.children].some((k) => k.dataset.kluc === klucReceptu(recepty[0]))) return;
+            mriezka?.remove();
+            mriezka = document.createElement('div');
+            mriezka.className = 'rozhovor-nahlady';
+            mriezka.relacia = r;
+            mriezka.tah = r.tah;
+        }
+        recepty.forEach((recept) => {
+            const kluc = klucReceptu(recept);
+            if ([...mriezka.children].some((k) => k.dataset.kluc === kluc)) return;
+            mriezka.appendChild(kartaReceptu(recept, kluc));
+        });
+        naVystup(mriezka);
+    }
+
+    const klucReceptu = (recept) => String(recept.id ?? recept.url ?? recept.nazov);
+
+    function kartaReceptu(recept, kluc) {
+        const karta = document.createElement('button');
+        karta.type = 'button';
+        karta.className = 'rozhovor-karta';
+        karta.dataset.kluc = kluc;
+        const bezFotky = () => {
+            const ikona = document.createElement('i');
+            ikona.className = 'bi bi-image rozhovor-karta-bez';
+            ikona.setAttribute('aria-hidden', 'true');
+            return ikona;
+        };
+        if (recept.foto) {
+            const obrazok = document.createElement('img');
+            obrazok.alt = '';
+            obrazok.referrerPolicy = 'no-referrer'; // fotka z webu sa ukazuje priamo odtiaľ
+            obrazok.addEventListener('error', () => obrazok.replaceWith(bezFotky()));
+            obrazok.src = recept.foto;
+            karta.appendChild(obrazok);
+        } else {
+            karta.appendChild(bezFotky());
+        }
+        const nazov = document.createElement('strong');
+        nazov.setAttribute('translate', 'no');
+        nazov.textContent = recept.nazov;
+        const zdroj = document.createElement('small');
+        zdroj.textContent = recept.web || 'Náš recept';
+        karta.append(nazov, zdroj);
+        karta.addEventListener('click', () => vyberRecept(recept));
+        return karta;
+    }
+
+    /** Ťuknutie na kartu: počas rozhovoru to povie Varečke, po skončení recept otvorí. */
+    function vyberRecept(recept) {
+        if (relacia) {
+            posli(relacia, { realtimeInput: { text: `Chcem recept „${recept.nazov}“ (${recept.id ? 'číslo ' + recept.id : recept.url}). Ukáž mi ho.` } });
+        } else if (recept.id) {
+            window.location.href = 'index.php?recept=' + encodeURIComponent(recept.id);
+        } else if (/^https?:\/\//i.test(recept.url || '')) {
+            window.open(recept.url, '_blank', 'noopener,noreferrer');
+        }
+    }
+
     function ukazText(text, trieda = 'je-asistent') {
         const el = document.createElement('div');
         el.className = 'asistent-bublina ' + trieda;
@@ -211,6 +275,7 @@
             if (data.export) naVystup(tlacidloExportu(data.export));
             if (data.fotka === 'nakup') naVystup(tlacidlaFotky(posliFotku));
         }
+        if (data.nahlady?.length && relacia === r) ukazNahlady(r, data.nahlady);
         if (relacia !== r) return;
         if (web) r.web = true;
         const pocuva = () => { if (!r.dohravanie) stav('Počúvam. Hovor.'); }; // „Ukončujem…" neprepísať
@@ -241,7 +306,7 @@
             });
             prepis(r, 'ja', obsah.inputTranscription?.text);
             prepis(r, 'appka', obsah.outputTranscription?.text);
-            if (obsah.turnComplete) r.bublina = null;
+            if (obsah.turnComplete) { r.bublina = null; r.tah = (r.tah || 0) + 1; }
         }
         (data.toolCall?.functionCalls || []).forEach((volanie) => nastroj(r, volanie));
         (data.toolCallCancellation?.ids || []).forEach((id) => r.zrusene.add(id));

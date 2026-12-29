@@ -712,6 +712,7 @@ function mcp_najdi_recepty(PDO $pdo, array $a): array
             'pocet_hodnoteni'  => $hodnotenia[$id]['count'] ?? 0,
             'suroviny'         => array_slice(array_column($suroviny[$id] ?? [], 'nazov'), 0, 15),
             'odkaz'            => mcp_odkaz_receptu($id),
+            'foto'             => ($r['image_path'] ?? '') ?: null,
         ];
     }
 
@@ -759,6 +760,7 @@ function mcp_zobraz_recept(PDO $pdo, array $a): array
     $autor->execute([(int) $r['created_by']]);
 
     $data = [
+        'foto'             => ($r['image_path'] ?? '') ?: null,
         'id'               => $id,
         'nazov'            => $r['name'],
         'kategoria'        => recipe_category_label($kategorie, $r['category']),
@@ -1490,7 +1492,7 @@ function mcp_hladaj_na_webe(array $a): array
         return ['text' => 'Na ' . $kde . ' som na „' . $dotaz . '" teraz nič nenašiel. Skús iné slová, iný web, alebo nech pošle odkaz na recept '
             . '(ten prečítaš cez recept_z_webu).', 'data' => ['recepty' => []]];
     }
-    $recepty = array_map(static fn($n) => ['nazov' => $n['nazov'], 'web' => weby_nazov($n['web']), 'url' => $n['url']], $najdene);
+    $recepty = array_map(static fn($n) => ['nazov' => $n['nazov'], 'web' => weby_nazov($n['web']), 'url' => $n['url'], 'obrazok' => $n['obrazok'] ?? null], $najdene);
     return ['text' => "Recepty na weboch:\n" . implode("\n", array_map(static fn($r) => '- ' . ($r['nazov'] ?: 'Recept') . ' (' . $r['web'] . '): ' . $r['url'], $recepty))
         . "\n(Celý recept prečítaš cez recept_z_webu. Pri recepte vždy povedz, z ktorého webu je.)",
         'data' => ['recepty' => $recepty]];
@@ -1514,7 +1516,7 @@ function mcp_recept_z_webu(array $a): array
     }
     return ['text' => $text . "\n\n(Pri odpovedi aj pri uložení uveď zdroj: " . $r['web_nazov'] . ($r['autor'] ? ', autor ' . $r['autor'] : '') . '.)',
         'data' => ['url' => $r['url'], 'web' => $r['web_nazov'], 'nazov' => $r['nazov'], 'autor' => $r['autor'], 'suroviny' => $r['suroviny'],
-            'postup' => $r['postup'], 'porcie' => $r['porcie'], 'cas' => $r['cas']]];
+            'postup' => $r['postup'], 'porcie' => $r['porcie'], 'cas' => $r['cas'], 'obrazok' => $r['obrazok'] ?? null]];
 }
 
 function mcp_zobraz_nakup(PDO $pdo): array

@@ -3899,6 +3899,20 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 .rozhovor-lavo, .rozhovor-obsah { display: contents; }
 .rozhovor-prazdne { display: none; }
 .rozhovor-vystup > * { scroll-margin-block: 1rem; } /* nová bublina nech nie je nalepená na okraji */
+/* karty s fotkami receptov — len na PC */
+.rozhovor-nahlady { display: none; }
+@media (min-width: 992px) {
+    .rozhovor-nahlady { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .75rem; flex-shrink: 0; }
+    .rozhovor-karta {
+        display: flex; flex-direction: column; gap: .2rem; padding: 0 0 .6rem; overflow: hidden; text-align: left;
+        border: 2px solid var(--app-border); border-radius: 16px; background: var(--app-plocha); color: var(--app-text);
+    }
+    .rozhovor-karta:hover, .rozhovor-karta:focus-visible { border-color: var(--app-accent); }
+    .rozhovor-karta img, .rozhovor-karta-bez { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+    .rozhovor-karta-bez { display: flex; align-items: center; justify-content: center; font-size: 2.4rem; color: var(--app-muted-text); }
+    .rozhovor-karta strong { padding: .3rem .7rem 0; font-size: 1.05rem; line-height: 1.25; }
+    .rozhovor-karta small { padding: 0 .7rem; color: var(--app-muted-text); }
+}
 /* PC: vľavo kruh a tlačidlá, vpravo hneď vedľa to, čo Varečka ukáže, a po skončení prepis.
    Dva stĺpce sú od začiatku, aby tlačidlo Ukončiť pri prvom recepte neodskočilo. */
 @media (min-width: 992px) {
