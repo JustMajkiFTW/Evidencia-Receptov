@@ -19,11 +19,24 @@ $stmt = $pdo->prepare('SELECT * FROM users WHERE id = ?');
 $stmt->execute([$userId]);
 $ja = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
+/** 4.5: overenie hesla s tou istou brzdou pokusov ako pri prihlásení. Vráti chybu, alebo null. */
+function ucet_heslo_chyba(PDO $pdo, array $ja, string $zleHeslo): ?string
+{
+    if (login_is_throttled($pdo, (string) ($ja['username'] ?? ''))) {
+        return 'Priveľa pokusov. Skús to o hodinu.';
+    }
+    if (attempt_password_login($pdo, (string) ($ja['username'] ?? ''), (string) ($_POST['heslo'] ?? '')) === null) {
+        return $zleHeslo;
+    }
+    unset($_SESSION['auth_heslo']); // overenie mohlo heslo prehashovať — inak by človeka odhlásilo
+    return null;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcia'] ?? '') === 'zmazat') {
     if (!csrf_verify($_POST['csrf_token'] ?? null)) {
         stranka_hlaska('Vypršala platnosť formulára. Skús to znova.', 'danger');
-    } elseif (empty($ja['password_hash']) || !password_verify((string) ($_POST['heslo'] ?? ''), (string) $ja['password_hash'])) {
-        stranka_hlaska('Heslo nesedí. Účet ostal.', 'danger');
+    } elseif (($chybaHesla = ucet_heslo_chyba($pdo, $ja, 'Heslo nesedí. Účet ostal.')) !== null) {
+        stranka_hlaska($chybaHesla, 'danger');
     } elseif (empty($_POST['potvrdenie'])) {
         stranka_hlaska('Zaškrtni, že chceš účet naozaj zmazať.', 'danger');
     } else {
@@ -64,8 +77,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcia'] ?? '') === 'email'
     $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')), 'UTF-8');
     if (!csrf_verify($_POST['csrf_token'] ?? null)) {
         stranka_hlaska('Vypršala platnosť formulára. Skús to znova.', 'danger');
-    } elseif (empty($ja['password_hash']) || !password_verify((string) ($_POST['heslo'] ?? ''), (string) $ja['password_hash'])) {
-        stranka_hlaska('Heslo nesedí. E-mail ostal.', 'danger');
+    } elseif (($chybaHesla = ucet_heslo_chyba($pdo, $ja, 'Heslo nesedí. E-mail ostal.')) !== null) {
+        stranka_hlaska($chybaHesla, 'danger');
     } elseif (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         stranka_hlaska('E-mail nie je platný.', 'danger');
     } else {
@@ -113,8 +126,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && str_starts_with($dfAkcia, 'df_') &&
             }
             stranka_hlaska('Kód nesedí.', 'danger');
         }
-    } elseif (empty($ja['password_hash']) || !password_verify((string) ($_POST['heslo'] ?? ''), (string) $ja['password_hash'])) {
-        stranka_hlaska('Heslo nesedí.', 'danger');
+    } elseif (($chybaHesla = ucet_heslo_chyba($pdo, $ja, 'Heslo nesedí.')) !== null) {
+        stranka_hlaska($chybaHesla, 'danger');
     } elseif ($dfAkcia === 'df_vypni') {
         dvojfaktor_vypni($pdo, $userId);
         unset($_SESSION['df_nastavenie']);

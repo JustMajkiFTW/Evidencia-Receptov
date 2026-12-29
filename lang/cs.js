@@ -1355,6 +1355,7 @@ window.APP_PREKLAD = {
   "Žiadosť je odmietnutá.": "Žádost je odmítnutá.",
   "Prístup je zrušený.": "Přístup je zrušený.",
   "Tieto recepty už nevidíte.": "Tyto recepty už nevidíte.",
+  "Fotka má priveľké rozmery. Zmenši ju a skús to znova.": "Fotka má příliš velké rozměry. Zmenši ji a zkus to znovu.",
   "Priveľa pokusov. Skús to o hodinu.": "Příliš mnoho pokusů. Zkus to za hodinu.",
   "Kód na zdieľanie nepoznám. Skontroluj ho.": "Kód ke sdílení neznám. Zkontroluj ho.",
   "To je kód vašej rodiny.": "To je kód vaší rodiny.",

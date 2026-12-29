@@ -210,6 +210,9 @@ function ai_priprav_fotku($file): array
 
     ini_set('memory_limit', '256M');
     $info = @getimagesize($file['tmp_name']);
+    if (fotka_privelka($info)) {
+        return ['error' => FOTKA_PRIVELKA];
+    }
     $zdroj = null;
     switch ($info['mime'] ?? '') {
         case 'image/jpeg':

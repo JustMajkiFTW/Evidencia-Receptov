@@ -148,6 +148,16 @@ function get_recipe_uploads_url(): string
     return 'uploads/recipes/';
 }
 
+/** 4.5: najviac bodov fotky — väčšia by pri otvorení zabrala viac pamäte, než PHP má (48 MP z telefónu prejde). */
+const FOTKA_MAX_BODOV = 50000000;
+const FOTKA_PRIVELKA = 'Fotka má priveľké rozmery. Zmenši ju a skús to znova.';
+
+/** @param array|false $info výsledok getimagesize() */
+function fotka_privelka($info): bool
+{
+    return is_array($info) && (float) $info[0] * (float) $info[1] > FOTKA_MAX_BODOV;
+}
+
 /**
  * Spracuje nahraný súbor z $_FILES['recipe_image']: overí ho, zmenší
  * (max 1200x800, zachová pomer strán) a uloží ako JPEG do uploads/recipes/.
@@ -187,6 +197,9 @@ function process_recipe_image_upload(array $file, ?string $priecinok = null, str
     $imageInfo = @getimagesize($file['tmp_name']);
     if ($imageInfo === false) {
         return ['error' => 'Súbor nie je platný obrázok.'];
+    }
+    if (fotka_privelka($imageInfo)) {
+        return ['error' => FOTKA_PRIVELKA];
     }
 
     $mime = $imageInfo['mime'];

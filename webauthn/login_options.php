@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/webauthn_common.php';
+require_once __DIR__ . '/../includes/dvojfaktor.php'; // počítadlo pokusov
+
+const BIO_MIEN_ZA_HODINU = 20; // 4.5: mená bez biometrie z jednej adresy
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -12,6 +15,13 @@ try {
 
     $allowCredentials = [];
     if ($username !== '') {
+        // Po priveľa neúspešných menách sa neodpovie na žiadne meno, ani správne — inak by sa dali hádať.
+        $pokusy = '#bio|' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        if (dvojfaktor_pocet($pdo, $pokusy) >= BIO_MIEN_ZA_HODINU) {
+            http_response_code(429);
+            echo json_encode(['error' => 'Priveľa pokusov. Skús to o hodinu.']);
+            exit;
+        }
         $stmt = $pdo->prepare(
             'SELECT wc.credential_id, wc.credential_record FROM webauthn_credentials wc
              JOIN users u ON u.id = wc.user_id WHERE u.username = ?'
@@ -19,6 +29,7 @@ try {
         $stmt->execute([$username]);
         $rows = $stmt->fetchAll();
         if (empty($rows)) {
+            dvojfaktor_zapis_pokus($pdo, $pokusy);
             http_response_code(404);
             echo json_encode(['error' => 'Pre tohto používateľa nie je zaregistrovaná biometria.']);
             exit;

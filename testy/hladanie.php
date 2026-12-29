@@ -216,4 +216,13 @@ if (getenv('TEST_DB_NAME')) {
     }
 }
 
+// 4.5: obrovská fotka sa odmietne skôr, než ju PHP otvorí (stačí hlavička PNG s rozmermi 20000×20000)
+$subor = tempnam(sys_get_temp_dir(), 'fotka');
+$ihdr = 'IHDR' . pack('NNCCCCC', 20000, 20000, 8, 2, 0, 0, 0);
+file_put_contents($subor, "\x89PNG\r\n\x1a\n" . pack('N', 13) . $ihdr . pack('N', crc32($ihdr)));
+$upload = ['error' => UPLOAD_ERR_OK, 'size' => filesize($subor), 'tmp_name' => $subor];
+over((process_recipe_image_upload($upload)['error'] ?? '') === FOTKA_PRIVELKA, 'Obrovská fotka receptu sa odmietne');
+over((ai_priprav_fotku($upload)['error'] ?? '') === FOTKA_PRIVELKA, 'Obrovská fotka pre AI sa odmietne');
+unlink($subor);
+
 exit($zlyhania > 0 ? 1 : 0);

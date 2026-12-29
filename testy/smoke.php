@@ -1518,6 +1518,14 @@ over($o->kod === 200 && $o->json() !== null && !isset($o->json()['error']), 'Bio
 
 $o = (new Prehliadac($adresa))->postJson('webauthn/login_options.php', []);
 over($o->kod === 200 && isset($o->json()['challenge']), 'Biometria: príprava prihlásenia', $o->popis());
+for ($i = 0; $i < 22; $i++) {
+    $o = (new Prehliadac($adresa))->postJson('webauthn/login_options.php', ['username' => "nikto$i-$znacka"]);
+}
+over($o->kod === 429, 'Biometria: mená sa nedajú skúšať donekonečna (4.5)', $o->popis());
+$o = (new Prehliadac($adresa))->postJson('webauthn/login_options.php', ['username' => $meno]);
+over($o->kod === 429, 'Biometria: po limite sa neodpovie ani na existujúce meno', $o->popis());
+$o = (new Prehliadac($adresa))->postJson('webauthn/login_options.php', []);
+over($o->kod === 200 && isset($o->json()['challenge']), 'Biometria: prihlásenie bez mena funguje aj po limite', $o->popis());
 
 $o = $p->get('cron.php?key=zly-kluc');
 over($o->kod === 403, 'cron.php s nesprávnym kľúčom odmietne', $o->popis());
@@ -1715,6 +1723,28 @@ if (!$rodiny) {
     };
     over($mailPre($menoClen . '@example.com', "Vitaj, $menoClen!") !== '', 'Po registrácii príde uvítací mail');
     $hesloClen = 'clenske-heslo';
+    // 4.5: heslo v Môj účet sa nedá skúšať donekonečna (zvláštny účet, aby sa nezablokoval člen)
+    $brzda = new Prehliadac($adresa);
+    $o = $brzda->get('registracia.php?kod=' . $kod);
+    $o = $brzda->post('registracia.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'pozvanka' => $kod, 'username' => "brzda$znacka",
+        'email' => "brzda$znacka@example.com", 'password' => 'clenske-heslo', 'password2' => 'clenske-heslo']);
+    $skus = static function (string $heslo) use ($brzda): string {
+        $o = $brzda->get('ucet.php');
+        $brzda->post('ucet.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'zmazat', 'heslo' => $heslo, 'potvrdenie' => '1']);
+        return $brzda->get('ucet.php')->telo;
+    };
+    for ($i = 0; $i < 5; $i++) {
+        $telo = $skus('zle-heslo');
+    }
+    over(str_contains($telo, 'Heslo nesedí'), 'Zlé heslo v Môj účet sa odmietne', hlaska_spravy($telo));
+    $telo = $skus('clenske-heslo');
+    over(str_contains($telo, 'Priveľa pokusov'), 'Po piatich zlých heslách Môj účet ďalšie neskúša (4.5)', hlaska_spravy($telo));
+    // zvláštny účet z rodiny preč, ďalšie kontroly rátajú jej členov
+    $o = $cudzi->get('rodina.php');
+    if (preg_match('~name="clen" value="(\d+)">\s*<label[^>]*><span>Rola pre:</span> <span translate="no">brzda' . $znacka . '<~', $o->telo, $m)) {
+        $cudzi->post('rodina.php', ['csrf_token' => (string) csrf_zo_stranky($o->telo), 'akcia' => 'vyhodit', 'clen' => $m[1]]);
+    }
+    over(!str_contains($cudzi->get('rodina.php')->telo, "brzda$znacka"), 'Správca rodiny člena odoberie', $o->popis());
     $host = new Prehliadac($adresa);
     $o = $host->get('zabudnute-heslo.php');
     if (!$obnova) {

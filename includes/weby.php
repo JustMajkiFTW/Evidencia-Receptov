@@ -370,48 +370,59 @@ function weby_tdm_vyhradene(array $hlavicky, string $html): bool
 
 function weby_http_get(string $url, int $timeout = 15): array
 {
-    $hlavicky = [];
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        // 3.23: hlavičky odpovede (výhrada TDM); pri presmerovaní platia tie posledné
-        CURLOPT_HEADERFUNCTION => static function ($ch, string $riadok) use (&$hlavicky): int {
-            if (preg_match('#^HTTP/#i', $riadok)) {
-                $hlavicky = [];
-            } elseif (strpos($riadok, ':') !== false) {
-                [$meno, $hodnota] = explode(':', $riadok, 2);
-                $hlavicky[strtolower(trim($meno))] = trim($hodnota);
-            }
-            return strlen($riadok);
-        },
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS      => 4,
-        CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS | CURLPROTO_HTTP,
-        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
-        CURLOPT_CONNECTTIMEOUT => 8,
-        CURLOPT_TIMEOUT        => $timeout,
-        CURLOPT_ENCODING       => '',
-        CURLOPT_USERAGENT      => WEBY_AGENT,
-        CURLOPT_HTTPHEADER     => ['Accept: text/html,application/xhtml+xml', 'Accept-Language: sk-SK,sk;q=0.9'],
-        // väčšiu stránku nečítať celú
-        CURLOPT_NOPROGRESS     => false,
-        CURLOPT_XFERINFOFUNCTION => static fn($ch, $spolu, $stiahnute) => $stiahnute > WEBY_STRANKA_MAX ? 1 : 0,
-    ]);
-    $telo = curl_exec($ch);
-    $kod = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $konecna = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-    $chyba = curl_error($ch);
-    curl_close($ch);
-    // presmerovanie mimo povolených webov sa nečíta
-    if ($konecna !== '' && weby_web_z_adresy($konecna) === null) {
-        return [0, '', 'presmerované mimo webu (' . $konecna . ')'];
+    // 4.5: presmerovania sa sledujú po jednom a adresa sa overí PRED požiadavkou, nie až po nej
+    $adresa = $url;
+    $koniec = microtime(true) + $timeout;
+    for ($skok = 0; $skok <= 4; $skok++) {
+        if (weby_web_z_adresy($adresa) === null) {
+            return [0, '', 'presmerované mimo webu (' . $adresa . ')'];
+        }
+        $zostava = (int) ceil($koniec - microtime(true));
+        if ($zostava <= 0) {
+            return [0, '', 'web odpovedal príliš pomaly'];
+        }
+        $hlavicky = [];
+        $ch = curl_init($adresa);
+        curl_setopt_array($ch, [
+            // 3.23: hlavičky odpovede (výhrada TDM)
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $riadok) use (&$hlavicky): int {
+                if (preg_match('#^HTTP/#i', $riadok)) {
+                    $hlavicky = [];
+                } elseif (strpos($riadok, ':') !== false) {
+                    [$meno, $hodnota] = explode(':', $riadok, 2);
+                    $hlavicky[strtolower(trim($meno))] = trim($hodnota);
+                }
+                return strlen($riadok);
+            },
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS | CURLPROTO_HTTP,
+            CURLOPT_CONNECTTIMEOUT => min(8, $zostava),
+            CURLOPT_TIMEOUT        => $zostava,
+            CURLOPT_ENCODING       => '',
+            CURLOPT_USERAGENT      => WEBY_AGENT,
+            CURLOPT_HTTPHEADER     => ['Accept: text/html,application/xhtml+xml', 'Accept-Language: sk-SK,sk;q=0.9'],
+            // väčšiu stránku nečítať celú
+            CURLOPT_NOPROGRESS     => false,
+            CURLOPT_XFERINFOFUNCTION => static fn($ch, $spolu, $stiahnute) => $stiahnute > WEBY_STRANKA_MAX ? 1 : 0,
+        ]);
+        $telo = curl_exec($ch);
+        $kod = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $dalsia = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        $chyba = curl_error($ch);
+        curl_close($ch);
+        if ($kod >= 300 && $kod < 400 && $dalsia !== '') {
+            $adresa = $dalsia;
+            continue;
+        }
+        $telo = is_string($telo) ? $telo : '';
+        // 3.23: výhrada TDM / noai — obsah sa nečíta (robots.txt sa číta vždy)
+        if ($kod === 200 && !str_ends_with((string) parse_url($url, PHP_URL_PATH), '/robots.txt') && weby_tdm_vyhradene($hlavicky, $telo)) {
+            return [451, '', 'web si vyhradil strojové čítanie (tdm-reservation / noai)'];
+        }
+        return [$kod, $telo, $chyba];
     }
-    $telo = is_string($telo) ? $telo : '';
-    // 3.23: výhrada TDM / noai — obsah sa nečíta (robots.txt sa číta vždy)
-    if ($kod === 200 && !str_ends_with((string) parse_url($url, PHP_URL_PATH), '/robots.txt') && weby_tdm_vyhradene($hlavicky, $telo)) {
-        return [451, '', 'web si vyhradil strojové čítanie (tdm-reservation / noai)'];
-    }
-    return [$kod, $telo, $chyba];
+    return [0, '', 'priveľa presmerovaní'];
 }
 
 /* ----------------------------------------------------------------------
@@ -1236,10 +1247,19 @@ function weby_hladaj_gemini(string $pokyny, string $uloha, string $domena): arra
     return ['ok' => false, 'chyba' => implode('; ', $chyby) ?: 'bez odpovede'];
 }
 
+/** 4.5: je to naozaj presmerovanie od Googlu? Inak by appka otvorila hocijakú adresu s týmto textom. */
+function weby_je_google_presmerovanie(string $url): bool
+{
+    $c = parse_url($url);
+    return is_array($c) && strtolower($c['scheme'] ?? '') === 'https'
+        && str_ends_with(strtolower($c['host'] ?? ''), '.google.com')
+        && str_starts_with($c['path'] ?? '', '/grounding-api-redirect/');
+}
+
 /** Adresa presmerovania z výsledkov Google (vertexaisearch…/grounding-api-redirect/…) → skutočná adresa. */
 function weby_rozbal_presmerovanie(string $url): string
 {
-    if (!str_contains($url, 'grounding-api-redirect')) {
+    if (!weby_je_google_presmerovanie($url)) {
         return $url;
     }
     $ch = curl_init($url);
