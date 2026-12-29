@@ -3875,12 +3875,13 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
 /* jedno okno: písanie s Varečkou alebo Rozhovor naživo */
 #asistentModal:not(.v-rozhovore) .iba-rozhovor, #asistentModal.v-rozhovore .iba-chat { display: none !important; }
 .rozhovor-prepinac {
-    width: 56px; height: 56px; margin-left: auto; margin-right: .75rem; flex-shrink: 0;
+    min-width: 54px; min-height: 50px; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
-    border: 1px solid var(--app-accent); border-radius: 16px;
-    background: var(--app-accent-soft); color: var(--app-accent); font-size: 1.6rem;
+    border: 1px solid var(--app-accent); border-radius: 14px;
+    background: var(--app-accent-soft); color: var(--app-accent); font-size: 1.5rem;
 }
-.rozhovor-prepinac + .btn-close { margin-left: 0; }
+.asistent-pisanie .form-control { min-width: 0; }
+.rozhovor-spat { min-height: 50px; padding: .4rem 1.1rem; border-radius: 14px; font-weight: 700; font-size: 1.05rem; }
 #asistentModal.je-nazivo .rozhovor-gula {
     display: block; flex: none; width: 180px; height: 180px; margin: auto; border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, #ffd9a0, var(--app-accent) 70%);

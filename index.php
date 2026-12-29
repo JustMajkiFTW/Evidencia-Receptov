@@ -807,7 +807,7 @@ header('X-Recepty-Offline: 1');
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5.3.0/700.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.0/index.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=90">
+    <link rel="stylesheet" href="style.css?v=91">
 </head>
 <body class="ma-spodnu-listu<?= $pozeratel ? ' je-pozeratel' : '' ?>">
 
@@ -2136,11 +2136,6 @@ header('X-Recepty-Offline: 1');
                 <h5 class="modal-title" id="asistentTitle"><i class="bi bi-stars me-2 text-warning" aria-hidden="true"></i><?= ASISTENT_MENO ?>
                     <small class="asistent-podtitul iba-chat">AI asistentka</small>
                     <?php if ($rozhovorVidno): ?><small class="asistent-podtitul iba-rozhovor">rozhovor (skúšobné)</small><?php endif; ?></h5>
-                <?php if ($rozhovorVidno): ?>
-                <button type="button" class="rozhovor-prepinac" id="rozhovorPrepinac" aria-label="Rozhovor naživo" title="Rozhovor naživo" data-vyzaduje-siet>
-                    <i class="bi bi-soundwave iba-chat" aria-hidden="true"></i><i class="bi bi-chat-dots iba-rozhovor" aria-hidden="true"></i>
-                </button>
-                <?php endif; ?>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavrieť"></button>
             </div>
             <div class="modal-body asistent-rozhovor iba-chat" id="asistentRozhovor" aria-live="polite">
@@ -2178,6 +2173,11 @@ header('X-Recepty-Offline: 1');
                     <input type="text" id="asistentText" class="form-control" placeholder="…alebo napíš otázku" maxlength="1000"
                            autocomplete="off" enterkeyhint="send" aria-label="Otázka pre asistenta">
                     <button type="submit" class="btn btn-primary" aria-label="Poslať"><i class="bi bi-send-fill" aria-hidden="true"></i></button>
+                    <?php if ($rozhovorVidno): ?>
+                    <button type="button" class="rozhovor-prepinac" id="rozhovorPrepinac" aria-label="Rozhovor naživo" title="Rozhovor naživo" data-vyzaduje-siet>
+                        <i class="bi bi-soundwave" aria-hidden="true"></i>
+                    </button>
+                    <?php endif; ?>
                 </form>
                 <!-- AI hlas (3.5): prirodzenejší a iPhone ho prečíta aj v tichom režime; inak hlas telefónu -->
                 <div class="asistent-hlas d-none" id="asistentHlasWrap" role="group" aria-label="Hlas">
@@ -2189,7 +2189,7 @@ header('X-Recepty-Offline: 1');
                 </div>
             </div>
             <?php if ($rozhovorVidno): ?>
-            <!-- Rozhovor naživo (4.5, skúšobný) v tom istom okne — prepína ikona v hlavičke, ovláda rozhovor.js -->
+            <!-- Rozhovor naživo (4.5, skúšobný) v tom istom okne — prepína tlačidlo vedľa Poslať, ovláda rozhovor.js -->
             <div class="modal-body asistent-rozhovor iba-rozhovor">
                 <p class="asistent-pozn">Ťukni na Začať rozhovor a hovor. Do odpovede môžeš skočiť. Viem to isté ako Varečka: recepty, nákup, varenie aj internet. Pred uložením receptu sa opýtam. Skončíš slovom „koniec“. Rozhovor trvá najviac 5 minút.</p>
                 <p class="asistent-pozn asistent-ai-pozn"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Toto je umelá inteligencia. Môže sa pomýliť. Tvoj hlas ide priamo do služby Google.</p>
@@ -2204,6 +2204,9 @@ header('X-Recepty-Offline: 1');
                 <div class="rozhovor-cas" id="rozhovorCas"></div>
                 <button type="button" class="btn btn-success btn-lg rozhovor-tlacidlo" id="rozhovorTlacidlo">
                     <i class="bi bi-mic-fill" aria-hidden="true"></i> <span>Začať rozhovor</span>
+                </button>
+                <button type="button" class="btn btn-outline-secondary rozhovor-spat" id="rozhovorSpat">
+                    <i class="bi bi-chat-dots" aria-hidden="true"></i> Späť na písanie
                 </button>
             </div>
             <?php endif; ?>
@@ -2494,7 +2497,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
 <script src="suroviny.js?v=32"></script>
 <script src="script.js?v=101"></script>
 <?php if ($rozhovorVidno): ?>
-<script src="rozhovor.js?v=5"></script>
+<script src="rozhovor.js?v=6"></script>
 <?php endif; ?>
 </body>
 </html>

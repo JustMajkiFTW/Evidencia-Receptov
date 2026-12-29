@@ -361,16 +361,15 @@
 
     function zobraz(rozhovor) {
         okno.classList.toggle('v-rozhovore', rozhovor);
-        const popis = rozhovor ? 'Späť na písanie' : 'Rozhovor naživo';
-        prepinac.setAttribute('aria-label', popis);
-        prepinac.title = popis;
     }
 
     prepinac.addEventListener('click', () => {
-        const doRozhovoru = !okno.classList.contains('v-rozhovore');
-        if (doRozhovoru) asistent?.ticho(); // Varečka prestane počúvať aj čítať, mikrofón patrí Rozhovoru
-        else ukonci();
-        zobraz(doRozhovoru);
+        asistent?.ticho(); // Varečka prestane počúvať aj čítať, mikrofón patrí Rozhovoru
+        zobraz(true);
+    });
+    document.getElementById('rozhovorSpat').addEventListener('click', () => {
+        ukonci();
+        zobraz(false);
     });
     okno.addEventListener('hidden.bs.modal', () => zobraz(false));
 })();
