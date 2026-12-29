@@ -156,7 +156,8 @@ function rozhovor_token(PDO $pdo, array $pripojenie, bool $podrobnosti = false):
     }
     $limit = rozhovor_denny_limit();
     // Strop na pokusy sa nevracia. Ak sa počítadlo nedá zapísať, platená služba sa radšej nespustí.
-    if (!denny_limit_pouzi('rozhovor-pokusy', $userId, ROZHOVOR_POKUSOV_ZA_DEN, false)) {
+    $strop = $limit > 0 ? max(ROZHOVOR_POKUSOV_ZA_DEN, 3 * $limit) : 0; // 0 = bez limitu
+    if (!denny_limit_pouzi('rozhovor-pokusy', $userId, $strop, false)) {
         debug_log('ROZHOVOR: priveľa pokusov za deň alebo sa nedá zapisovať do includes/cache/limity');
         return ['success' => false, 'error' => 'Rozhovor sa teraz nedá začať. Skús to o chvíľu.'];
     }

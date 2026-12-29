@@ -222,7 +222,7 @@ Pred zapnutím:
 - Podľa [podmienok Gemini API](https://ai.google.dev/gemini-api/terms) treba pre používateľov v EÚ **platený kľúč** a appku s Gemini API nesmú používať ľudia mladší ako 18 rokov. `ROZHOVOR_LEN_ADMIN=1` ho ukáže len správcovi appky.
 - Rozhovor sa platí podľa dĺžky a Google pri každej odpovedi účtuje aj doterajšiu históriu — v Google konzole si nastav strop výdavkov.
 
-Ako to funguje: kľúč ostáva na serveri. Akcia `rozhovor_token` (prihlásenie, CSRF, denný limit) vypýta od Google jednorazový token a zamkne doň model, pokyny aj nástroje. Token platí na začatie 1 minútu a po 5,5 minúte Google správy odmietne. Prehliadač sa potom spojí WebSocketom priamo s Google. Volanie nástroja pošle prehliadač serveru (`rozhovor_hladaj`), ten ho vykoná s právami používateľa a len v údajoch vlastnej rodiny. Neúspešný pokus o token sa do denného limitu neráta (najviac 30 pokusov za deň).
+Ako to funguje: kľúč ostáva na serveri. Akcia `rozhovor_token` (prihlásenie, CSRF, denný limit) vypýta od Google jednorazový token a zamkne doň model, pokyny aj nástroje. Token platí na začatie 1 minútu a po 5,5 minúte Google správy odmietne. Prehliadač sa potom spojí WebSocketom priamo s Google. Volanie nástroja pošle prehliadač serveru (`rozhovor_hladaj`), ten ho vykoná s právami používateľa a len v údajoch vlastnej rodiny. Neúspešný pokus o token sa do denného limitu neráta (pokusov je najviac 30 za deň, pri vyššom limite trojnásobok limitu, pri limite 0 bez stropu).
 
 ## Kuchárky v PDF
 
