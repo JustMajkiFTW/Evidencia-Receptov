@@ -10,6 +10,8 @@ require_once __DIR__ . '/../includes/sprava.php';
 require_once __DIR__ . '/../includes/hlas.php';
 require_once __DIR__ . '/../includes/kucharky.php'; // 4.0: zmazanie rodiny maže aj jej kuchárky (priečinok)
 require_once __DIR__ . '/../includes/dvojfaktor.php';
+require_once __DIR__ . '/../includes/ai.php';
+require_once __DIR__ . '/../includes/rozhovor.php';
 require_admin();
 
 // Hlas Varečky (3.7): ukážka hlasu Google na vypočutie (GET ?ukazka=Sulafat vráti MP3)
@@ -92,6 +94,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('UPDATE users SET role = ? WHERE id = ?')->execute([$novaRola, $userId]);
                 $message = 'Rola zmenená na ' . rola_nazov($novaRola) . '.';
             }
+        } elseif ($action === 'uzivatel_rozhovor') { // 4.5
+            $povolit = !empty($_POST['povolit']);
+            rozhovor_povol($pdo, 'users', (int) ($_POST['user_id'] ?? 0), $povolit);
+            $message = $povolit ? 'Používateľ má povolený Rozhovor.' : 'Rozhovor je pre používateľa vypnutý.';
         } elseif ($action === 'vypni_dvojfaktor') { // 4.1: stratený telefón či nedostupný e-mail
             dvojfaktor_vypni($pdo, (int) ($_POST['user_id'] ?? 0));
             $message = 'Dvojité overenie je vypnuté.';
@@ -192,6 +198,12 @@ function inicialy(string $meno): string
     return $vysledok;
 }
 
+// 4.5: komu je povolený Rozhovor (jemu samému alebo celej rodine)
+$rozhovorZapnuty = ai_env('ROZHOVOR') === '1' && rozhovor_stlpce($pdo);
+$idPovolenych = static fn(string $sql): array => array_flip(array_map('intval', $pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN)));
+$rozhovorOsobne = $rozhovorZapnuty ? $idPovolenych('SELECT id FROM users WHERE rozhovor_povoleny = 1') : [];
+$rozhovorRodiny = $rozhovorZapnuty ? $idPovolenych('SELECT id FROM rodiny WHERE rozhovor_povoleny = 1') : [];
+
 $csrfToken = csrf_token();
 sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
 ?>
@@ -214,6 +226,9 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                                     <?= htmlspecialchars($meno) ?>
                                     <span class="sprava-odznak<?= $u['role'] === 'admin' ? ' je-admin' : ($u['role'] === 'viewer' ? ' je-pozeratel' : '') ?>"><?= htmlspecialchars(rola_nazov($u['role'])) ?></span>
                                     <?php if ($jaSam): ?><span class="sprava-odznak je-ty">Ty</span><?php endif; ?>
+                                    <?php $cezRodinu = isset($rozhovorRodiny[(int) ($u['family_id'] ?? 0)]);
+                                        $osobne = isset($rozhovorOsobne[(int) $u['id']]); ?>
+                                    <?php if ($rozhovorZapnuty && $u['role'] !== 'admin' && ($cezRodinu || $osobne)): ?><span class="sprava-odznak je-ty"><?= $cezRodinu ? 'Rozhovor cez rodinu' : 'Rozhovor' ?></span><?php endif; ?>
                                 </div>
                                 <div class="sprava-pouzivatel-detail">
                                     Prihlasovacie meno <strong><?= htmlspecialchars($u['username']) ?></strong>
@@ -224,6 +239,15 @@ sprava_zaciatok($pdo, 'pouzivatelia', 'Používatelia');
                             </div>
                         </div>
                         <div class="sprava-akcie">
+                            <?php if ($rozhovorZapnuty && $u['role'] !== 'admin'): // správca appky ho má vždy ?>
+                            <form method="post">
+                                <input type="hidden" name="action" value="uzivatel_rozhovor">
+                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                                <input type="hidden" name="user_id" value="<?= (int) $u['id'] ?>">
+                                <input type="hidden" name="povolit" value="<?= $osobne ? '' : '1' ?>">
+                                <button type="submit" class="btn sprava-tlacidlo <?= $osobne ? 'sprava-vedlajsie' : 'sprava-hlavne' ?>"><i class="bi bi-soundwave" aria-hidden="true"></i><?= $osobne ? 'Vypnúť Rozhovor' : 'Povoliť Rozhovor' ?><span class="visually-hidden"> pre <?= htmlspecialchars($meno) ?></span></button>
+                            </form>
+                            <?php endif; ?>
                             <?php if (isset($sDvojfaktorom[(int) $u['id']])): ?>
                             <form method="post">
                                 <input type="hidden" name="action" value="vypni_dvojfaktor">

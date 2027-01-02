@@ -304,6 +304,8 @@ else
             for subor in "${MIGRACIE[@]}"; do
                 import_dvakrat "$DB_STARA" "$subor" "Migrácia $subor"
             done
+            # druhý priechod tou istou databázou: registrácie z prvého by narazili na hodinový limit
+            db_app "$DB_STARA" sql "DELETE FROM login_attempts"
             prechod_appkou "$DB_STARA" plny
         fi
 

@@ -340,6 +340,11 @@
     }
 
     async function zacni() {
+        // Bez povolenia sa nepýta ani mikrofón. Server odmietne token aj tak.
+        if (prepinac.dataset.pristup !== '1') {
+            stav('Nemáš prístup k Rozhovoru. Povoliť ho môže správca appky.', true);
+            return;
+        }
         const r = { zdroje: new Set(), zrusene: new Set(), dalsi: 0, poslednyZvuk: 0, rad: Promise.resolve() };
         relacia = r;
         tlacidloBezi(true);

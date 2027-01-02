@@ -13,6 +13,7 @@ require_once __DIR__ . '/../includes/ai.php';
 require_once __DIR__ . '/../includes/asistent.php';
 require_once __DIR__ . '/../includes/hlas.php';
 require_once __DIR__ . '/../includes/kucharky.php';
+require_once __DIR__ . '/../includes/rozhovor.php';
 require_admin();
 
 $message = null;
@@ -36,6 +37,10 @@ if ($rodinyZapnute && $_SERVER['REQUEST_METHOD'] === 'POST') {
             rodina_zablokuj($pdo, $rodinaId, $zablokovat);
             $message = $zablokovat ? 'Rodina je zablokovaná.' : 'Rodina je odblokovaná.';
         }
+    } elseif ($action === 'rodina_rozhovor') {
+        $povolit = !empty($_POST['povolit']);
+        rozhovor_povol($pdo, 'rodiny', $rodinaId, $povolit);
+        $message = $povolit ? 'Rodina má povolený Rozhovor.' : 'Rozhovor je pre rodinu vypnutý.';
     } elseif ($action === 'rodina_ai') {
         $povolit = !empty($_POST['povolit']);
         rodina_povol_ai($pdo, $rodinaId, $povolit);
@@ -57,6 +62,7 @@ foreach (array_keys(RODINA_LIMITY) as $kluc) {
 }
 $otvorena = (int) ($_POST['rodina_id'] ?? 0);
 $csrfToken = csrf_token();
+$rozhovorZapnuty = ai_env('ROZHOVOR') === '1' && rozhovor_stlpce($pdo);
 $limitText = static fn(int $n): string => $n > 0 ? (string) $n : 'bez limitu';
 
 sprava_zaciatok($pdo, 'rodiny', 'Rodiny');
@@ -88,6 +94,8 @@ sprava_zaciatok($pdo, 'rodiny', 'Rodiny');
                     <?php if (!$aktivna): ?><span class="sprava-odznak je-pozeratel">Zablokovaná</span><?php endif; ?>
                     <?php if ($vlastna): ?><span class="sprava-odznak je-ty">Tvoja</span><?php endif; ?>
                     <?php if (!$ai): ?><span class="sprava-odznak je-pozeratel">Bez AI</span><?php endif; ?>
+                    <?php $smieRozhovor = $rozhovorZapnuty && (int) ($r['rozhovor_povoleny'] ?? 0) === 1; ?>
+                    <?php if ($smieRozhovor): ?><span class="sprava-odznak je-ty">Rozhovor</span><?php endif; ?>
                     <div class="sprava-pouzivatel-detail">
                         Členovia <?= (int) $r['clenov'] ?> / <?= $limitText($max('max_clenov')) ?>
                         · recepty <?= (int) $r['receptov'] ?> / <?= $limitText($max('max_receptov')) ?>
@@ -123,6 +131,17 @@ sprava_zaciatok($pdo, 'rodiny', 'Rodiny');
                         <button type="submit" class="btn sprava-tlacidlo sprava-hlavne"><i class="bi bi-check-lg" aria-hidden="true"></i>Uložiť limity</button>
                     </form>
                 </details>
+                <?php endif; ?>
+                <?php if ($rozhovorZapnuty): ?>
+                <form method="post">
+                    <input type="hidden" name="action" value="rodina_rozhovor">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <input type="hidden" name="rodina_id" value="<?= $id ?>">
+                    <input type="hidden" name="povolit" value="<?= $smieRozhovor ? '' : '1' ?>">
+                    <button type="submit" class="btn sprava-tlacidlo <?= $smieRozhovor ? 'sprava-vedlajsie' : 'sprava-hlavne' ?>">
+                        <i class="bi bi-soundwave" aria-hidden="true"></i><?= $smieRozhovor ? 'Vypnúť Rozhovor' : 'Povoliť Rozhovor' ?>
+                    </button>
+                </form>
                 <?php endif; ?>
                 <?php if (!$vlastna && array_key_exists('ai_povolene', $r)): ?>
                 <form method="post">

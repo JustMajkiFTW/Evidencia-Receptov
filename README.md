@@ -217,9 +217,11 @@ Od verzie 4.5 je v okne Varečky (tlačidlo vedľa Poslať) skúšobný **Rozhov
 
 Zapína sa v `includes/.env` riadkom `ROZHOVOR=1` s kľúčom `GEMINI_API_KEY` (ďalšie voľby sú v `includes/.env.example`). Potom pribudne tlačidlo Rozhovoru vedľa Poslať v okne Varečky. Mikrofón funguje len cez HTTPS alebo na `localhost`.
 
+**Kto ho smie použiť:** správca appky vždy. Ostatným ho povolí celej rodine (Správa → Rodiny) alebo jednému človeku (Správa → Používatelia). Ikonu vidia všetci s AI, bez povolenia im appka napíše, že nemajú prístup. Povolenia sú v stĺpcoch `rodiny.rozhovor_povoleny` a `users.rozhovor_povoleny` — na existujúcej databáze spusti `sql/migracia-4.5.sql` (bez nej má Rozhovor len správca appky).
+
 Pred zapnutím:
 
-- Podľa [podmienok Gemini API](https://ai.google.dev/gemini-api/terms) treba pre používateľov v EÚ **platený kľúč** a appku s Gemini API nesmú používať ľudia mladší ako 18 rokov. `ROZHOVOR_LEN_ADMIN=1` ho ukáže len správcovi appky.
+- Podľa [podmienok Gemini API](https://ai.google.dev/gemini-api/terms) treba pre používateľov v EÚ **platený kľúč** a appku s Gemini API nesmú používať ľudia mladší ako 18 rokov. Preto ho má predvolene len správca appky.
 - Rozhovor sa platí podľa dĺžky a Google pri každej odpovedi účtuje aj doterajšiu históriu — v Google konzole si nastav strop výdavkov.
 
 Ako to funguje: kľúč ostáva na serveri. Akcia `rozhovor_token` (prihlásenie, CSRF, denný limit) vypýta od Google jednorazový token a zamkne doň model, pokyny aj nástroje. Token platí na začatie 1 minútu a po 5,5 minúte Google správy odmietne. Prehliadač sa potom spojí WebSocketom priamo s Google. Volanie nástroja pošle prehliadač serveru (`rozhovor_hladaj`), ten ho vykoná s právami používateľa a len v údajoch vlastnej rodiny. Neúspešný pokus o token sa do denného limitu neráta (pokusov je najviac 30 za deň, pri vyššom limite trojnásobok limitu, pri limite 0 bez stropu).
@@ -546,6 +548,7 @@ Verzie do 3.2.1 vrátane boli vydané pod licenciou MIT a pre ne MIT platí ďal
 
 ## História verzií
 
+- **4.5** **Kto smie Rozhovor:** správca appky ho povolí celej rodine alebo jednému človeku; ostatní uvidia, že nemajú prístup. Databáza: `sql/migracia-4.5.sql`.
 - **4.5** **Rozhovor začne hneď:** po ťuknutí na tlačidlo Rozhovor už netreba druhé ťuknutie na Začať a na PC sa recepty, zoznamy aj prepis ukážu hneď vedľa kruhu. Upozornenie na umelú inteligenciu a Google je vidno aj počas rozhovoru.
 - **4.5** **Varečka radí, čo uvariť:** najprv z rodinných receptov, vie hľadať podľa nadiktovaných surovín, na požiadanie niečo mimo vašich receptov a kuchárok a naraz až 10 receptov z webov; pri vlastnom návrhu to povie.
 - **4.5** **Fotky receptov v Rozhovore:** na PC aj telefóne sa nájdené recepty ukážu ako karty s fotkou; ťuknutím si recept vyberieš.

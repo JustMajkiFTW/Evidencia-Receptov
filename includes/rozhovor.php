@@ -9,10 +9,13 @@
  * takže ho prehliadač nevie zmeniť. Nástroje vykonáva server pod menom prihláseného; pozerateľ
  * dostane len čítacie. Navyše vie písať na obrazovku a na požiadanie rozhovor ukončiť.
  *
+ * Kto ho smie použiť: správca appky vždy; ostatní len keď ho správca povolí ich rodine
+ * (Správa → Rodiny) alebo im (Správa → Používatelia). Ikonu vidia všetci, bez povolenia
+ * appka napíše, že nemajú prístup. Bez migrácie 4.5 ho má len správca appky.
+ *
  * Nastavenie v includes/.env:
  *   ROZHOVOR=1                — zapne režim (bez toho sa v appke neukáže);
  *   GEMINI_API_KEY            — kľúč, alebo vlastný ROZHOVOR_GEMINI_API_KEY len pre rozhovor;
- *   ROZHOVOR_LEN_ADMIN=1      — vidí ho len správca appky;
  *   ROZHOVOR_MODEL            — predvolene gemini-4-live;
  *   ROZHOVOR_HLAS             — predvolene Kore;
  *   ROZHOVOR_DENNY_LIMIT=5    — rozhovorov na používateľa za deň (rodina dvojnásobok, 0 = bez limitu);
@@ -34,12 +37,52 @@ function rozhovor_kluc(): string
     return ai_env('ROZHOVOR_GEMINI_API_KEY') ?: ai_env('GEMINI_API_KEY');
 }
 
-/** Smie prihlásený používateľ rozhovor použiť? */
+const ROZHOVOR_BEZ_PRISTUPU = 'Nemáš prístup k Rozhovoru. Povoliť ho môže správca appky.';
+
+/** Je rozhovor v appke zapnutý (pre rodinu s AI)? Či ho smie tento človek, hovorí rozhovor_povoleny(). */
 function rozhovor_dostupny(): bool
 {
     return ai_env('ROZHOVOR') === '1' && rozhovor_kluc() !== '' && function_exists('curl_init')
-        && rodina_ai_povolena() // 4.3: rodina bez povolenej AI
-        && (ai_env('ROZHOVOR_LEN_ADMIN') !== '1' || is_admin());
+        && rodina_ai_povolena(); // 4.3: rodina bez povolenej AI
+}
+
+/** Je v databáze povolenie Rozhovoru? (sql/migracia-4.5.sql) */
+function rozhovor_stlpce(PDO $pdo): bool
+{
+    static $je = null;
+    if ($je === null) {
+        try {
+            $pdo->query('SELECT rozhovor_povoleny FROM users LIMIT 0');
+            $pdo->query('SELECT rozhovor_povoleny FROM rodiny LIMIT 0');
+            $je = true;
+        } catch (Throwable $e) {
+            $je = false;
+        }
+    }
+    return $je;
+}
+
+/** Smie tento používateľ rozhovor použiť? Správca appky vždy, inak povolenie jeho alebo jeho rodiny. */
+function rozhovor_povoleny(PDO $pdo, int $userId): bool
+{
+    if (is_admin()) {
+        return true;
+    }
+    if (!rozhovor_stlpce($pdo)) {
+        return false; // platená služba: bez migrácie radšej nikto ďalší
+    }
+    $stmt = $pdo->prepare('SELECT u.rozhovor_povoleny = 1 OR COALESCE(r.rozhovor_povoleny, 0) = 1
+        FROM users u LEFT JOIN rodiny r ON r.id = u.family_id WHERE u.id = ?');
+    $stmt->execute([$userId]);
+    return (int) $stmt->fetchColumn() === 1;
+}
+
+/** Správca appky povolí alebo zruší Rozhovor rodine ($tabulka = rodiny) alebo používateľovi (users). */
+function rozhovor_povol(PDO $pdo, string $tabulka, int $id, bool $povolit): void
+{
+    if (rozhovor_stlpce($pdo) && in_array($tabulka, ['rodiny', 'users'], true)) {
+        $pdo->prepare("UPDATE $tabulka SET rozhovor_povoleny = ? WHERE id = ?")->execute([$povolit ? 1 : 0, $id]);
+    }
 }
 
 function rozhovor_adresa(): string
@@ -154,6 +197,9 @@ function rozhovor_token(PDO $pdo, array $pripojenie, bool $podrobnosti = false):
     if (!rozhovor_dostupny()) {
         return ['success' => false, 'error' => 'Rozhovor nie je zapnutý.'];
     }
+    if (!rozhovor_povoleny($pdo, $userId)) {
+        return ['success' => false, 'error' => ROZHOVOR_BEZ_PRISTUPU];
+    }
     $limit = rozhovor_denny_limit();
     // Strop na pokusy sa nevracia. Ak sa počítadlo nedá zapísať, platená služba sa radšej nespustí.
     $strop = $limit > 0 ? max(ROZHOVOR_POKUSOV_ZA_DEN, 3 * $limit) : 0; // 0 = bez limitu
@@ -225,6 +271,9 @@ function rozhovor_nastroj(PDO $pdo, array $pripojenie, string $nazov, array $arg
 {
     if (!rozhovor_dostupny()) {
         return ['success' => false, 'error' => 'Rozhovor nie je zapnutý.'];
+    }
+    if (!rozhovor_povoleny($pdo, (int) $pripojenie['user_id'])) {
+        return ['success' => false, 'error' => ROZHOVOR_BEZ_PRISTUPU];
     }
     if (!in_array($nazov, array_column(asistent_nastroje($pdo, $pripojenie), 'name'), true)) {
         return ['success' => false, 'error' => 'Neznáma funkcia.'];

@@ -543,6 +543,41 @@ if ($rezim === 'asistent') {
         over(uspech($o) && ($o->json()['zmeny'] ?? null) === true, 'Rozhovor pridá do nákupu ako Varečka', $o->popis());
         $o = akcia($p, $csrf, 'rozhovor_hladaj', ['nazov' => 'recept_z_webu', 'argumenty' => json_encode(['url' => 'https://example.com/recept'])]);
         over(uspech($o) && !str_contains((string) ($o->json()['vysledok'] ?? ''), 'Suroviny:'), 'Rozhovor nečíta web, ktorý v appke nie je', $o->popis());
+        // 4.5: Rozhovor smie len ten, komu (alebo ktorej rodine) ho povolí správca appky
+        $menoBez = 'hovor' . bin2hex(random_bytes(3));
+        $sprava = static fn(string $stranka, array $polia): Odpoved => $p->post($stranka,
+            ['csrf_token' => (string) csrf_zo_stranky($p->get($stranka)->telo)] + $polia);
+        $o = $sprava('admin/index.php', ['action' => 'create_user', 'username' => $menoBez, 'password' => 'heslo-rozhovor-1', 'role' => 'user', 'full_name' => '']);
+        $idBez = preg_match('~<strong>' . $menoBez . '</strong>.*?name="user_id" value="(\d+)"~s', $o->telo, $m) ? $m[1] : '';
+        $idRodiny = preg_match('~je-ty">Tvoja</span>.*?name="rodina_id" value="(\d+)"~s', $p->get('admin/rodiny.php')->telo, $m) ? $m[1] : '';
+        over($idBez !== '' && $idRodiny !== '', 'Nový člen a vlastná rodina sú v Správe', $o->popis());
+        $b = new Prehliadac($adresa);
+        $o = $b->post('login.php', ['action' => 'password_login', 'csrf_token' => (string) csrf_zo_stranky($b->get('login.php')->telo),
+            'username' => $menoBez, 'password' => 'heslo-rozhovor-1']);
+        $o = $b->get('index.php');
+        $csrfBez = (string) csrf_zo_stranky($o->telo);
+        over(str_contains($o->telo, 'id="rozhovorPrepinac" data-pristup="0"'), 'Bez povolenia je ikona Rozhovoru označená bez prístupu', $o->popis());
+        $zobraz = ['nazov' => 'zobraz_recept', 'argumenty' => json_encode(['id' => $receptId])];
+        $odmietnuty = static fn(Odpoved $o): bool => ($o->json()['success'] ?? null) === false && str_contains((string) ($o->json()['error'] ?? ''), 'Nemáš prístup');
+        $o = akcia($b, $csrfBez, 'rozhovor_token');
+        over($odmietnuty($o), 'Bez povolenia appka token nevydá', $o->popis());
+        $o = akcia($b, $csrfBez, 'rozhovor_hladaj', $zobraz);
+        over($odmietnuty($o), 'Bez povolenia nejdú ani nástroje Rozhovoru', $o->popis());
+        $o = $b->post('admin/index.php', ['action' => 'uzivatel_rozhovor', 'csrf_token' => $csrfBez, 'user_id' => $idBez, 'povolit' => '1']);
+        over($o->kod === 403, 'Sám si Rozhovor povoliť nemôže', $o->popis());
+        $sprava('admin/rodiny.php', ['action' => 'rodina_rozhovor', 'rodina_id' => $idRodiny, 'povolit' => '1']);
+        $o = akcia($b, $csrfBez, 'rozhovor_hladaj', $zobraz);
+        over(uspech($o), 'Povolenie pre rodinu Rozhovor sprístupní', $o->popis());
+        $sprava('admin/rodiny.php', ['action' => 'rodina_rozhovor', 'rodina_id' => $idRodiny, 'povolit' => '']);
+        $o = akcia($b, $csrfBez, 'rozhovor_hladaj', $zobraz);
+        over($odmietnuty($o), 'Po vypnutí pre rodinu appka znova odmietne', $o->popis());
+        $sprava('admin/index.php', ['action' => 'uzivatel_rozhovor', 'user_id' => $idBez, 'povolit' => '1']);
+        $o = akcia($b, $csrfBez, 'rozhovor_token');
+        over(uspech($o), 'Povolenie pre používateľa Rozhovor sprístupní', $o->popis());
+        $sprava('admin/index.php', ['action' => 'uzivatel_rozhovor', 'user_id' => $idBez, 'povolit' => '']);
+        $o = akcia($b, $csrfBez, 'rozhovor_token');
+        over($odmietnuty($o), 'Po vypnutí pre používateľa appka znova odmietne', $o->popis());
+
         akcia($p, $csrf, 'rozhovor_token'); // druhý z dvoch povolených
         $o = akcia($p, $csrf, 'rozhovor_token');
         over(($o->json()['success'] ?? null) === false && str_contains((string) ($o->json()['error'] ?? ''), 'minutý'),

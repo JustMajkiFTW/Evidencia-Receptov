@@ -2174,7 +2174,7 @@ header('X-Recepty-Offline: 1');
                            autocomplete="off" enterkeyhint="send" aria-label="Otázka pre asistenta">
                     <button type="submit" class="btn btn-primary" aria-label="Poslať"><i class="bi bi-send-fill" aria-hidden="true"></i></button>
                     <?php if ($rozhovorVidno): ?>
-                    <button type="button" class="rozhovor-prepinac" id="rozhovorPrepinac" aria-label="Rozhovor naživo" title="Rozhovor naživo" data-vyzaduje-siet>
+                    <button type="button" class="rozhovor-prepinac" id="rozhovorPrepinac" data-pristup="<?= rozhovor_povoleny($pdo, (int) $currentUserId) ? '1' : '0' ?>" aria-label="Rozhovor naživo" title="Rozhovor naživo" data-vyzaduje-siet>
                         <i class="bi bi-soundwave" aria-hidden="true"></i>
                     </button>
                     <?php endif; ?>
@@ -2506,7 +2506,7 @@ document.getElementById('passkeyLabelConfirmBtn').addEventListener('click', asyn
 <script src="suroviny.js?v=32"></script>
 <script src="script.js?v=101"></script>
 <?php if ($rozhovorVidno): ?>
-<script src="rozhovor.js?v=9"></script>
+<script src="rozhovor.js?v=10"></script>
 <?php endif; ?>
 </body>
 </html>

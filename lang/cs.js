@@ -41,6 +41,7 @@ window.APP_PREKLAD = {
   "Spojenie sa prerušilo. Skús to znova.": "Spojení se přerušilo. Zkus to znovu.",
   "Spojenie sa nepodarilo. Skús to znova.": "Spojení se nepodařilo. Zkus to znovu.",
   "Rozhovor sa nepodarilo začať. Skús to znova.": "Rozhovor se nepodařilo začít. Zkus to znovu.",
+  "Nemáš prístup k Rozhovoru. Povoliť ho môže správca appky.": "Nemáš přístup k Rozhovoru. Povolit ho může správce appky.",
   "Rozhovor nie je zapnutý.": "Rozhovor není zapnutý.",
   "Dnešný počet rozhovorov je minutý. Zajtra to pôjde znova.": "Dnešní počet rozhovorů je vyčerpaný. Zítra to půjde znovu.",
   "Rozhovor sa teraz nedá začať. Skús to o chvíľu.": "Rozhovor se teď nedá začít. Zkus to za chvíli.",
