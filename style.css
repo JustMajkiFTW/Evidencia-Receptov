@@ -3920,8 +3920,6 @@ body.prehliadka-bezi .toast-container { z-index: 2100 !important; }
     .rozhovor-karta small { align-self: stretch; padding: 0 .7rem; }
 }
 /* telefón: kým Varečka hovorí, mikrofón nepočúva — do reči sa skočí týmto */
-.rozhovor-skocit { display: none; width: 100%; min-height: 56px; border-radius: 16px; font-weight: 700; font-size: 1.15rem; }
-@media (pointer: coarse) { #asistentModal.je-nazivo.hovori-nazivo .rozhovor-skocit { display: block; } }
 /* telefón: keď sú na obrazovke karty, kruh sa zmenší, aby bolo z čoho vyberať */
 @media (max-width: 991.98px) {
     #asistentModal.je-nazivo .iba-rozhovor:has(.rozhovor-nahlady) .rozhovor-gula { width: 72px; height: 72px; margin: 0 auto; box-shadow: 0 0 16px var(--app-accent); }

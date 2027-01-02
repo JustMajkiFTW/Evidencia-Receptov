@@ -15,7 +15,6 @@ window.APP_PREKLAD = {
   "Zapisujem…": "Zapisuji…",
   "Tu Varečka ukáže recepty, suroviny a zoznamy.": "Tady Vařečka ukáže recepty, suroviny a seznamy.",
   "Rozhovor naživo": "Rozhovor naživo",
-  "Skočiť do reči": "Skočit do řeči",
   "Náš recept": "Náš recept",
   "Späť na písanie": "Zpět na psaní",
   "rozhovor (skúšobné)": "rozhovor (zkušební)",

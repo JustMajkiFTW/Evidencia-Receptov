@@ -21,14 +21,8 @@
     // Beží najviac jeden rozhovor. Každý krok po čakaní overí, či je ešte ten istý (používateľ mohol ukončiť).
     let relacia = null;
 
-    // Telefón hrá z reproduktora do vlastného mikrofónu a Varečka by si skákala do reči. Kým hovorí,
-    // posiela sa preto ticho a skočiť do reči sa dá tlačidlom (alebo ťuknutím na kruh).
     const telefon = window.matchMedia('(pointer: coarse)').matches;
-    const skocit = document.getElementById('rozhovorSkocit');
-    const hovori = (ano) => {
-        gulaEl.classList.toggle('hovori', ano);
-        okno.classList.toggle('hovori-nazivo', ano); // na telefóne ukáže tlačidlo Skočiť do reči
-    };
+    const hovori = (ano) => gulaEl.classList.toggle('hovori', ano);
 
     function stav(text, chyba = false) {
         stavEl.textContent = text;
@@ -191,6 +185,46 @@
 
     /* ---------------- prehrávanie (24 kHz, 16-bit) ---------------- */
 
+    /**
+     * Android: potlačenie ozveny v Chrome nevidí zvuk priamo z Web Audio, takže Varečka počula samu
+     * seba a skákala si do reči. Zvuk preto ide cez spojenie WebRTC sám so sebou do <audio> — taký
+     * už potlačenie ozveny pozná. Keď sa to nepodarí, hrá sa priamo ako inde.
+     */
+    async function vystupBezOzveny(r) {
+        if (!/Android/i.test(navigator.userAgent) || !window.RTCPeerConnection) return;
+        const a = new RTCPeerConnection();
+        const b = new RTCPeerConnection();
+        const zavri = () => { a.close(); b.close(); };
+        try {
+            const ciel = r.zvuk.createMediaStreamDestination();
+            const prehravac = new Audio();
+            a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate).catch(() => {});
+            b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate).catch(() => {});
+            const prisiel = new Promise((hotovo) => { b.ontrack = (e) => hotovo(e.streams[0]); });
+            const spojene = new Promise((hotovo, zle) => {
+                b.onconnectionstatechange = () => { if (b.connectionState === 'connected') hotovo(); };
+                setTimeout(() => zle(new Error('spojenie nevzniklo')), 3000);
+            });
+            a.addTrack(ciel.stream.getAudioTracks()[0], ciel.stream);
+            await a.setLocalDescription(await a.createOffer());
+            await b.setRemoteDescription(a.localDescription);
+            await b.setLocalDescription(await b.createAnswer());
+            await a.setRemoteDescription(b.localDescription);
+            await spojene;
+            prehravac.srcObject = await prisiel;
+            await prehravac.play();
+            if (relacia !== r) {
+                zavri();
+                return;
+            }
+            r.vystup = ciel;
+            r.zavriVystup = () => { prehravac.pause(); prehravac.srcObject = null; zavri(); };
+        } catch (e) {
+            zavri();
+            console.warn('Rozhovor: potlačenie ozveny sa nepodarilo zapnúť', e);
+        }
+    }
+
     function prehraj(r, base64) {
         const bajty = atob(base64);
         const pocet = bajty.length >> 1;
@@ -204,7 +238,7 @@
         }
         const zdroj = r.zvuk.createBufferSource();
         zdroj.buffer = buffer;
-        zdroj.connect(r.zvuk.destination);
+        zdroj.connect(r.vystup || r.zvuk.destination);
         // kúsky za sebou bez medzier; po pauze malá zásoba, aby kolísanie mobilnej siete netrhalo reč
         if (r.dalsi < r.zvuk.currentTime) r.dalsi = r.zvuk.currentTime + (telefon ? 0.3 : 0.05);
         zdroj.start(r.dalsi);
@@ -235,8 +269,6 @@
     function mikrofonPosielaj(r) {
         r.uzol.port.onmessage = (udalost) => {
             const bajty = new Uint8Array(udalost.data);
-            // 0,3 s po reči ešte doznieva ozvena v miestnosti
-            if (telefon && r.dalsi && r.zvuk.currentTime < r.dalsi + 0.3) bajty.fill(0);
             posli(r, { realtimeInput: { audio: { data: btoa(String.fromCharCode.apply(null, bajty)), mimeType: 'audio/pcm;rate=16000' } } });
         };
     }
@@ -312,15 +344,12 @@
         const obsah = data.serverContent;
         if (obsah) {
             if (obsah.interrupted) stichni(r);
-            if (obsah.modelTurn) r.tvori = true;
-            if (obsah.interrupted || obsah.turnComplete) r.tvori = false;
             if (obsah.interrupted || obsah.turnComplete) r.web = false;
             (obsah.modelTurn?.parts || []).forEach((cast) => {
-                if (cast.inlineData?.data && !r.zahod) prehraj(r, cast.inlineData.data);
+                if (cast.inlineData?.data) prehraj(r, cast.inlineData.data);
             });
             prepis(r, 'ja', obsah.inputTranscription?.text);
             prepis(r, 'appka', obsah.outputTranscription?.text);
-            if (obsah.interrupted || obsah.turnComplete) r.zahod = false;
             if (obsah.turnComplete) { r.bublina = null; r.tah = (r.tah || 0) + 1; }
         }
         (data.toolCall?.functionCalls || []).forEach((volanie) => nastroj(r, volanie));
@@ -378,6 +407,8 @@
             if (relacia !== r) return;
             r.uzol = new AudioWorkletNode(r.zvuk, 'rozhovor-mikrofon', { numberOfOutputs: 0 });
             r.zvuk.createMediaStreamSource(prud).connect(r.uzol);
+            await vystupBezOzveny(r);
+            if (relacia !== r) return;
 
             const data = await server('rozhovor_token');
             if (relacia !== r) return;
@@ -424,6 +455,7 @@
         clearInterval(r.dohravanie);
         r.prud?.getTracks().forEach((t) => t.stop());
         stichni(r);
+        r.zavriVystup?.();
         r.ws?.close(1000);
         r.zvuk?.close().catch(() => {});
         r.zamok?.release().catch(() => {});
@@ -441,15 +473,6 @@
         if (relacia) ukonci();
         else zacni();
     });
-    function skocDoReci() {
-        const r = relacia;
-        if (!telefon || !r || r.dohravanie || !r.zdroje.size) return;
-        r.zahod = !!r.tvori; // zvyšok tejto odpovede, ktorý ešte príde, už nehrať
-        stichni(r);
-        stav('Počúvam. Hovor.');
-    }
-    gulaEl.addEventListener('click', skocDoReci);
-    skocit.addEventListener('click', skocDoReci);
     okno.addEventListener('hide.bs.modal', () => ukonci());
     okno.addEventListener('hidden.bs.modal', () => {
         if (zmeny) setTimeout(obnov, 500);
