@@ -180,7 +180,11 @@ function rozhovor_nastavenie(PDO $pdo, array $pripojenie): array
         ],
         'systemInstruction' => ['parts' => [['text' => rozhovor_pokyny($pdo, $pripojenie)]]],
         'tools'             => rozhovor_nastroje($pdo, $pripojenie),
-        'realtimeInputConfig' => ['activityHandling' => 'START_OF_ACTIVITY_INTERRUPTS'], // skočenie do reči
+        // skočenie do reči; nízka citlivosť, nech ju neprerušia zvyšky ozveny a hluk v kuchyni
+        'realtimeInputConfig' => [
+            'activityHandling'           => 'START_OF_ACTIVITY_INTERRUPTS',
+            'automaticActivityDetection' => ['startOfSpeechSensitivity' => 'START_SENSITIVITY_LOW'],
+        ],
         // prepis oboch strán, aby bolo na obrazovke vidieť, čo zaznelo
         'inputAudioTranscription'  => (object) [],
         'outputAudioTranscription' => (object) [],
